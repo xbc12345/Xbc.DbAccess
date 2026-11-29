@@ -6,7 +6,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 1:N 集合导航外键同步（SyncOneToManyForeignKeys）的测试：
-    /// 验证父实体插入（含自增回填）/更新时，按值优先级同步已赋值子集合中每个子实体的外键列（OtherKey 列）——
+    /// 验证父实体插入（含自增回填）/更新时，按值优先级同步已赋值子集合中每个子实体的外键列（OtherKey 列），
     /// 子外键为默认值时回填父键值（ThisKey 列），已有值时以子外键为准（键值不一致时输出诊断警告）。
     /// </summary>
     public class EntitySetOneToManySyncTests : EntityTestBase

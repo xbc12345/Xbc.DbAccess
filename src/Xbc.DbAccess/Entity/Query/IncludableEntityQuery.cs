@@ -310,7 +310,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重，与 EF Core 的 Distinct 口径一致）。
+        /// 去重：对查询结果整体做 DISTINCT，按全部映射列组合去重（与 EF Core 的 Distinct 一致）。
         /// </summary>
         public IIncludableEntityQuery<T, TPrevious> Distinct()
         {

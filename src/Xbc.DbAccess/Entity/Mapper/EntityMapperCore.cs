@@ -80,7 +80,7 @@ namespace Xbc.DbAccess.Entity
 
             public ProjectionMapperKey(Type entityType, Type resultType, ColumnMetadata[] columns, Type[] fieldTypes, MemberInfo[] members, ConstructorInfo constructor, int converterVersion)
             {
-                // 数组零克隆（所有权转移）：字典键在缓存中长期存活，「构造后不可变」由所有权契约保证而非复制——
+                // 数组零克隆（所有权转移）：字典键在缓存中长期存活，「构造后不可变」由所有权契约保证而非复制。
                 // 唯一调用方 GetOrAddProjectionMapper 构造键后不再读写传入数组（fieldTypes 为其本方法新建且仅在编译期读取，
                 // columns/members 来自 plan 且解析层独占新建、构建后不再改写），持有原数组即持有不可变内容。
                 // 若未来出现第二个调用方，须先满足同样的所有权契约（传入后不再触碰），否则恢复克隆
@@ -138,7 +138,7 @@ namespace Xbc.DbAccess.Entity
                         hash = hash * 31 + RuntimeHelpers.GetHashCode(columns[i]);
                         hash = hash * 31 + fieldTypes[i].GetHashCode();
 
-                        // 成员绑定与列数组平行（解析层保证同长），在第 i 列位置紧邻混入——哈希成分序与 Equals 的比较序同构
+                        // 成员绑定与列数组平行（解析层保证同长），在第 i 列位置紧邻混入，哈希成分序与 Equals 的比较序一致
                         if (members != null)
                             hash = hash * 31 + RuntimeHelpers.GetHashCode(members[i]);
                     }
@@ -342,7 +342,7 @@ namespace Xbc.DbAccess.Entity
                 ConverterVersion: DbValueConverterRegistry.Version);
 
             // TryGetValue 命中路径零闭包分配；miss 时预构造 Lazy（ExecutionAndPublication 保证单键单次编译），
-            // 命中即续期（清理永远不动刚续期的热条目），续期后直接返回——清扫仅由插入路径触发
+            // 命中即续期（清理永远不动刚续期的热条目），续期后直接返回，清扫仅由插入路径触发
             if (MapperCache.TryGetValue(key, out var entry))
             {
                 Volatile.Write(ref entry.LastAccessTicks, StopwatchClock.ElapsedTicks);
@@ -412,7 +412,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 创建列索引到列元数据的映射。遍历数据读取器的所有列，将匹配到的实体属性列建立索引。
         /// <para>未匹配的列会输出调试警告，但不抛出异常（允许查询返回实体未映射的额外列）；
-        /// 同一属性被多个结果集列匹配（结果集存在重复列名）时输出重复映射警告——按位置语义后列赋值覆盖前列，
+        /// 同一属性被多个结果集列匹配（结果集存在重复列名）时输出重复映射警告，按位置语义后列赋值覆盖前列，
         /// 同值重复无害，同名不同值（如 SELECT Name, Age AS Name）会静默错数据，依赖警告暴露。</para>
         /// </summary>
         /// <param name="entityType">实体类型。</param>
@@ -522,7 +522,7 @@ namespace Xbc.DbAccess.Entity
                 DbDataReaderMethodCache["IsDBNull"],
                 Expression.Constant(columnIndex));// 生成：reader.IsDBNull(columnIndex)
 
-            // 创建列值读取表达式（策略分派入口：列转换器/JSON/全局转换器/强类型直读/通用兜底，详见 CreateColumnReadExpression）
+            // 创建列值读取表达式（策略分派入口：列转换器/JSON/全局转换器/强类型直读/通用兜底，见 CreateColumnReadExpression）
             var columnReadExpr = CreateColumnReadExpression(readerParam, columnIndex, columnMetadata, fieldType);
 
             // 根据 DbNullHandling 配置处理
@@ -632,8 +632,8 @@ namespace Xbc.DbAccess.Entity
             var propertyType = columnMetadata.PropertyType;
             var underlyingType = columnMetadata.UnderlyingType ?? propertyType;
 
-            // 1-3 为列级三开关，互斥（元数据构建期校验，任意组合显式失败），排列顺序与写路径 ConvertToDb
-            // 的列级开关段保持同构，便于对照——三者均先于全局注册查表（列级显式配置优先）
+            // 1-3 为列级三开关，互斥（元数据构建期校验，任意组合显式失败），排列顺序与写路径 ConvertToDb 一致，便于对照，
+            // 三者均先于全局注册查表（列级显式配置优先）
             // 1.EnumAsString 列：经兜底表达式把名称字符串解析为枚举
             if (columnMetadata.EnumAsString)
                 return CreateEntityValueConverterExpression(readerParam, columnIndex, columnMetadata);
@@ -897,7 +897,7 @@ namespace Xbc.DbAccess.Entity
             Guard.ThrowIfNull(plan, nameof(plan));
 
             // 形态与结果类型一致性守卫：Positional 形态要求结果类型为匿名类型、元组或带绑定构造的命名类型（解析层按位置构造形态产出 Positional，
-            // 此处防止调用方构造不一致组合——Scalar/MemberBinding 均要求非匿名、非元组且无绑定构造，同式覆盖）
+            // 此处防止调用方构造不一致组合，Scalar/MemberBinding 均要求非匿名、非元组且无绑定构造，同式覆盖）
             // 等价校验：两布尔必须同真同假（合法组合仅对角线两格），XOR 为真即错配
             var isPositionalShape = plan.ResultShape == ProjectionPlan.Shape.Positional;
             var isPositionalResult = TypeHelper.IsAnonymousType(typeof(TResult)) || TypeHelper.IsValueTuple(typeof(TResult)) || plan.Constructor != null;
@@ -935,7 +935,7 @@ namespace Xbc.DbAccess.Entity
                 plan.Constructor,
                 DbValueConverterRegistry.Version);
 
-            // 命中即续期（清理永远不动刚续期的热条目），续期后直接返回——清扫仅由插入路径触发
+            // 命中即续期（清理永远不动刚续期的热条目），续期后直接返回，清扫仅由插入路径触发
             // （TryGetValue 命中路径零闭包分配；miss 时预构造 Lazy，同 GetOrAddMapper 的单键单次编译语义）
             if (ProjectionMapperCache.TryGetValue(key, out var entry))
             {
@@ -955,7 +955,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 创建投影映射委托，编译为 <see cref="Func{DbDataReader, TResult}"/> 委托：按计划声明的结果形态分派——
+        /// 创建投影映射委托，编译为 <see cref="Func{DbDataReader, TResult}"/> 委托：按计划声明的结果形态分派为
         /// 命名类型初始化器（无参构造 + 按成员名赋值）、位置构造（匿名类型/元组的唯一公共构造函数或命名类型编译器绑定的带参构造，按位置映射）、单列标量（直读）。
         /// <para>组合合法性由 <see cref="ProjectionPlan"/> 构造守卫保证（形态 ⇔ 列数 ⇔ 成员绑定互锁），形态与结果类型的
         /// 一致性（Positional ⇔ 匿名类型、元组或带参构造命名类型）由 <see cref="GetOrAddProjectionMapper"/> 入口校验，本方法不再重复判定。</para>
@@ -975,7 +975,7 @@ namespace Xbc.DbAccess.Entity
             {
                 case ProjectionPlan.Shape.MemberBinding:
                     {
-                        // 命名类型初始化器分支：无参构造实例化后按成员绑定赋值——绑定序 = 列序，绑定目标（MemberInfo）是解析层
+                        // 命名类型初始化器分支：无参构造实例化后按成员绑定赋值，绑定顺序与列序一致，绑定目标（MemberInfo）是解析层
                         // 经 ReflectionHelper.ResolveWritableMember 的解析产物（可写属性优先、可写字段兜底的唯一解析点），此处直接绑定，
                         // 不再按名字二次推导（两层推导规则漂移的分歧隐患在结构上消除）。
                         // 赋值机制是成员 setter：无参构造没有参数可承载映射，「列 → 成员」须由 Members 显式携带。
@@ -1007,8 +1007,8 @@ namespace Xbc.DbAccess.Entity
                 case ProjectionPlan.Shape.Positional:
                     {
                         // 位置构造分支：按构造参数位置映射列，【位置】即映射，无需成员名。
-                        // 构造函数由解析层统一捕获固化进计划（命名构造：编译器绑定的 NewExpression.Constructor，多构造重载已各自消歧；
-                        // 匿名/元组：类型唯一公共构造——匿名构造参数与属性一一对应是语言保证，元组构造参数与元素一一对应是 CLR 形态保证），
+                        // 构造函数由解析层统一捕获固化进计划（命名构造：编译器绑定的 NewExpression.Constructor，多构造重载时由编译器按实参类型选定其一；
+                        // 匿名/元组：类型唯一公共构造，匿名构造参数与属性一一对应是语言保证，元组构造参数与元素一一对应是 CLR 形态保证），
                         // plan 工厂互锁校验构造参数数 = 列数，此处直接采用。
                         // 示例（投影选择器表达式）：x => new { x.Id, x.Name } / x => ValueTuple.Create(x.Id, x.Name) / x => new Dto(x.Id, x.Name) ⇒ 
                         // reader => new TResult(reader.GetInt32(0), reader.GetString(1))

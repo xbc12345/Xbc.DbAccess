@@ -9,7 +9,7 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展（匿名对象属性映射为命令参数）：
-    /// 将多种形态的参数对象统一转换为 <see cref="DbParameter"/> 数组，支持的形态详见 <see cref="ConvertToDbParameters"/>。
+    /// 将多种形态的参数对象统一转换为 <see cref="DbParameter"/> 数组，支持的形态见 <see cref="ConvertToDbParameters"/>。
     /// <para>Text 命令下自动将集合参数展开为 IN 子句的多个参数（如 @Ids 展开为 @Ids_0、@Ids_1）。</para>
     /// </summary>
     internal static class DbParameterConversionExtensions
@@ -223,7 +223,7 @@ namespace Xbc.DbAccess
         {
             // 不能整串 Replace：若 SQL 中存在以当前参数名为前缀的其他参数（如 @Id 与 @IdList），
             // 整串替换会破坏该参数名，产生损坏的 SQL；引用内的占位符文本（如字面量 '参考 @Ids 写法'）
-            // 同样不能替换——单遍扫描维护引用状态，仅对引用外的词边界匹配替换
+            // 同样不能替换，单遍扫描维护引用状态，仅对引用外的词边界匹配替换
             // （分段 Append：补括号若用 $"({replacement})" 插值会先分配与列表等长的临时串再拷贝，大集合场景翻倍开销）
             var sb = new StringBuilder(sql.Length);
             var copyIndex = 0;

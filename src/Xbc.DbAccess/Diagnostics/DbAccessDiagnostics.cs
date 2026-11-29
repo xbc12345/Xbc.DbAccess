@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.Diagnostics
     public static class DbAccessDiagnostics
     {
         /// <summary>
-        /// 慢查询告警阈值；null（默认）禁用。计时口径与 <c>xbc.dbaccess.sql.duration</c> 指标一致，不含连接获取时间。
+        /// 慢查询告警阈值；null（默认）禁用。计时方式与 <c>xbc.dbaccess.sql.duration</c> 指标一致，不含连接获取时间。
         /// </summary>
         public static TimeSpan? SlowQueryThreshold { get; set; }
 

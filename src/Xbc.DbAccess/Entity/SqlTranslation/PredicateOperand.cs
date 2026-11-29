@@ -49,7 +49,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 构造计数域列操作数（长度/日期部分数值/Math 包裹）：SQL 文本与源列配对同 <see cref="ForColumn"/>，
-        /// 差异在值侧参数化——比较值为属性域派生的计数而非属性域值，原样绑定不经列转换链（DbType 交提供程序推断）。
+        /// 差异在值侧参数化：比较值为属性域派生的计数而非属性域值，原样绑定不经列转换链（DbType 交提供程序推断）。
         /// </summary>
         /// <param name="column">源列元数据。</param>
         /// <param name="sql">操作数 SQL 文本（函数包裹片段）。</param>
@@ -73,7 +73,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 将值按本操作数参数化：有源列时委托 ColumnMetadata 的分配器重载（参数名取列名 + 列转换链 + DbType 口径），
+        /// 将值按本操作数参数化：有源列时委托 ColumnMetadata 的分配器重载（参数名取列名，值经列转换链转换并按列 DbType 绑定），
         /// 计数域形态值原样绑定（参数名取列名，DbType 交提供程序推断），
         /// 无源列（COUNT 类聚合）时值原样交提供程序推断、参数名取随片段携带的基名。
         /// </summary>

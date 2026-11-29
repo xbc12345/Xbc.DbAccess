@@ -10,9 +10,9 @@ namespace Xbc.DbAccess.Entity
     {
         /// <summary>
         /// 以全列 DISTINCT 派生表包裹内层查询（SELECT DISTINCT * FROM (内层) 别名）：DISTINCT 是内层 SELECT 的正常形态，
-        /// 五方言均无限制；包裹机制统一加别名（Oracle 派生表强制别名的要求同时满足），别名带随机段防撞（与 q/k/p 生成同规矩）。
-        /// <para>行序契约：内层不得含裸 ORDER BY（DISTINCT 下排序列必须在 select 列表内，包裹前经 PrepareWrappableBaseSql
-        /// 保证）；外层排序引用派生表暴露的列——DISTINCT 内层以 * 暴露全列，引用合法。</para>
+        /// 五方言均无限制；包裹统一加随机段别名防撞（Oracle 派生表强制别名的要求同时满足）。
+        /// <para>调用前提：内层 SQL 已去尾分号且不含裸 ORDER BY（DISTINCT 下排序列必须在 select 列表内，由
+        /// PrepareWrappableBaseSql 保证）；DISTINCT 内层以 * 暴露全列，外层排序引用任意列均合法。</para>
         /// </summary>
         /// <param name="innerSql">被包裹的内层查询 SQL（已去尾分号与空白，无裸 ORDER BY）。</param>
         /// <returns>全列 DISTINCT 包裹后的 SQL。</returns>
@@ -48,7 +48,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>包含 ORDER BY 子句时返回 true。</returns>
         internal static bool ContainsOrderByClause(string sql)
         {
-            // 算法：单遍扫描维护引用状态（''/""/`` 双写转义），仅在引用外做词边界与 BY 验证——
+            // 算法：单遍扫描维护引用状态（''/""/`` 双写转义），仅在引用外做词边界与 BY 验证：
             // 定位独立成词的 ORDER（词首、词尾均不紧贴标识符字符），ORDER 与 BY 之间的空白（空格/换行）忽略，
             // 紧随的 BY 同样独立成词即判定命中；词边界规则与 \bORDER\s+BY\b 正则等价
             // （REORDER/ORDERED/ORDERBY/ORDER BYE 均不命中）
@@ -93,7 +93,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 终结执行前的窗口状态校验（无副作用）：窗口必须伴随排序（无排序时窗口返回不确定行序），Skip 必须配 Take（单独 OFFSET 的合法性因数据库而异）。
-        /// <para>返回是否处于窗口态，调用方以返回值决定是否走窗口构建路径——窗口态判断与校验规则的单一来源，实体查询基类与投影执行器共用。</para>
+        /// <para>返回是否处于窗口态，调用方以返回值决定是否走窗口构建路径；窗口态判断与校验规则的单一来源，实体查询基类与投影执行器共用。</para>
         /// </summary>
         /// <param name="orderings">查询级排序链。</param>
         /// <param name="skip">窗口跳过行数；null 表示未设置。</param>

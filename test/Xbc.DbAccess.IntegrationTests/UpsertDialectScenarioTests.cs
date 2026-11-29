@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// Upsert 方言语义的真库回归（契约注释声明的方言分叉此前未经真库锁定）：
-    /// 主键不同但唯一键相撞的实体执行 UpsertAsync 时——MySQL 的冲突判定覆盖所有唯一键
+    /// 主键不同但唯一键相撞的实体执行 UpsertAsync 时，MySQL 的冲突判定覆盖所有唯一键
     /// （ON DUPLICATE KEY UPDATE），命中唯一键走更新路径（受影响 2 行、冲突行被更新、主键不覆盖）；
     /// 其余方言为严格主键冲突（ON CONFLICT(主键) / MERGE ON 主键），唯一键撞车抛驱动唯一约束异常、数据不变。
     /// 唯一索引经原生 DDL 建立（不依赖实体特性）。
@@ -42,7 +42,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             if (Dialect == RealDbDialect.MySql)
             {
-                // MySQL：ON DUPLICATE KEY UPDATE 的冲突判定覆盖所有唯一键——命中唯一键走更新路径，
+                // MySQL：ON DUPLICATE KEY UPDATE 的冲突判定覆盖所有唯一键，命中唯一键走更新路径，
                 // 受影响行数 2，冲突行（Id=1）的非主键列被更新、主键不覆盖
                 var affected = await entitySet.UpsertAsync(colliding);
                 Assert.Equal(2, affected);
@@ -54,7 +54,7 @@ namespace Xbc.DbAccess.IntegrationTests
             }
             else
             {
-                // 其余方言：严格主键冲突（冲突目标 = 主键）——主键不撞则走插入路径，唯一键撞车抛驱动唯一约束异常
+                // 其余方言：严格主键冲突（冲突目标 = 主键），主键不撞则走插入路径，唯一键撞车抛驱动唯一约束异常
                 await Assert.ThrowsAnyAsync<Exception>(() => entitySet.UpsertAsync(colliding));
 
                 Assert.Equal(1, await entitySet.AsQuery().CountAsync());

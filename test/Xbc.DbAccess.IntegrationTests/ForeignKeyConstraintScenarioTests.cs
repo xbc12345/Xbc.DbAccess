@@ -27,7 +27,7 @@ namespace Xbc.DbAccess.IntegrationTests
             if (Dialect == RealDbDialect.Sqlite)
             {
                 // SQLite 不支持 ALTER TABLE ADD CONSTRAINT：重建表并在建表时内联外键定义
-                // （类型口径对齐 DdlGenerator 的 SQLite 映射：自增主键 INTEGER PRIMARY KEY AUTOINCREMENT、decimal → NUMERIC）
+                // （类型规则对齐 DdlGenerator 的 SQLite 映射：自增主键 INTEGER PRIMARY KEY AUTOINCREMENT、decimal → NUMERIC）
                 await DbAccess.ExecuteNonQueryAsync($"DROP TABLE {Qi("it_fk_order")}");
                 await DbAccess.ExecuteNonQueryAsync(
                     $"CREATE TABLE {Qi("it_fk_order")} ({Qi("Id")} INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, {Qi("CustomerId")} INTEGER NOT NULL, {Qi("Amount")} NUMERIC NOT NULL, CONSTRAINT {Qi("fk_fk_order_customer")} FOREIGN KEY ({Qi("CustomerId")}) REFERENCES {Qi("it_fk_customer")} ({Qi("Id")}))");

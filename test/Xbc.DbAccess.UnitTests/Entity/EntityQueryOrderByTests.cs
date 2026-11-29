@@ -279,7 +279,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task FirstAsync_WithSkip_ReturnsNthRowByOrder()
         {
-            // First 应用 Skip：排序后跳过 2 行取第 3 条（窗口语义 = OFFSET 2 FETCH 1）
+            // First 应用 Skip：排序后跳过 2 行取第 3 条（窗口语义是 OFFSET 2 FETCH 1）
             var user = await DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers")
                 .OrderBy(u => u.Age)
                 .Skip(2)
@@ -581,7 +581,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void BuildWindowSql_MultiLineQuerySql_IndentsEveryLine_SqlServer2008()
         {
-            // ROW_NUMBER 形态：内嵌 SQL 同样独立成行、嵌套两层缩进（与其他形态同构，不因行内嵌破坏缩进）
+            // ROW_NUMBER 形态：内嵌 SQL 同样独立成行、嵌套两层缩进（与其他形态相同，不因行内嵌破坏缩进）
             var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT *\nFROM Users\nWHERE Age > 18", 5, 10, "Id ASC");
 
             Assert.Matches(@"(?m)^        SELECT \*\r?$", sql);

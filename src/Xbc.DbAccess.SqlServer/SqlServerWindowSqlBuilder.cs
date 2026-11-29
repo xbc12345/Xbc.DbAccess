@@ -71,7 +71,7 @@ namespace Xbc.DbAccess.SqlServer
                 rowNumberBuilder.AppendLine($") {outerAlias}");
                 rowNumberBuilder.AppendLine($"WHERE {rowNumberAlias} > {offset} AND {rowNumberAlias} <= {endRow}");
 
-                // 顶层排序契约：行序必须等于排序键序——过滤后的行集若不显式 ORDER BY，行序在 SQL 语义上
+                // 顶层排序契约：行序必须等于排序键序，过滤后的行集若不显式 ORDER BY，行序在 SQL 语义上
                 // 不保证（优化器无契约保留 ROW_NUMBER 的计算序），与 OFFSET/FETCH 路径（有顶层 ORDER BY）一致；
                 // 包裹场景（appendRowOrder=false）行序由外层保证，省略尾部排序
                 if (appendRowOrder)

@@ -10,9 +10,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 查询去重（Distinct）的 SQLite 真库端到端测试 + 方言 SQL 快照：
-    /// 实体/投影/分组三路径的 DISTINCT 出口形态（12 号设计 §4 出口矩阵）、列集锚定分叉（Select 前 = 源行集 / Select 后 = 投影列集）、
+    /// 实体/投影/分组三路径的 DISTINCT 出口形态（DISTINCT 出口矩阵）、Select 前对源全列去重与 Select 后对投影列去重的分叉、
     /// 窗口包裹（先去重后取页）、分组外层前缀（窗口豁免）、聚合子查询包裹、Keyset/Include 组合、
-    /// 窗口态消歧守卫（实体/投影抛、分组豁免）、复制式派生与幂等。
+    /// 窗口态校验（实体/投影抛、分组豁免）、源查询重复执行两次结果一致与幂等。
     /// </summary>
     public class EntityQueryDistinctTests : EntityTestBase
     {
@@ -79,7 +79,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             ");
         }
 
-        /// <summary>基础查询（Set 起源，SELECT 全部映射列——全行因 Id 唯一而恒不重复）。</summary>
+        /// <summary>基础查询（Set 起源，SELECT 全部映射列，全行因 Id 唯一而不会重复）。</summary>
         private IEntityQuery<UserEntity> Query()
         {
             return DbAccess.Set<UserEntity>().AsQuery();
@@ -100,7 +100,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var source = DuplicateSource();
             var deduped = source.Distinct();
 
-            // 源 16 行（8 行 ×2），DISTINCT 后 4 个唯一城市对；复制式派生：源查询执行两次均为 16 行
+            // 源 16 行（8 行 ×2），DISTINCT 后 4 个唯一城市对；源查询重复执行两次结果一致：均为 16 行
             Assert.Equal(16, (await source.ToListAsync()).Count);
             var rows = await deduped.ToListAsync();
             Assert.Equal(4, rows.Count);
@@ -125,7 +125,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Entity_Distinct_ThenWindow_DedupesBeforePaging()
         {
-            // 链序唯一性（守卫后唯一合法顺序 先 Distinct 后 Skip/Take）：语义 = 去重后的稳定页——
+            // 调用顺序（守卫后必须按先 Distinct 后 Skip/Take 的顺序）：语义是去重后的稳定页，
             // OFFSET 作用于去重后行集（4 行），若误作先取页后去重，offset 将作用于 16 行
             var page = await DuplicateSource()
                 .Distinct()
@@ -209,7 +209,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Entity_Guard_WindowThenDistinct_Throws()
         {
-            // 消歧守卫：窗口态后调 Distinct 抛，文案指路唯一合法顺序
+            // 校验：窗口态后调 Distinct 抛，文案指路正确顺序
             var ex = Assert.Throws<InvalidOperationException>(() => Query()
                 .OrderBy(u => u.City)
                 .Skip(1)
@@ -221,12 +221,12 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 投影路径（列集锚定分叉：Select 前 = 源行集 / Select 后 = 投影列集）
+        #region 投影路径（Select 前对源全列去重、Select 后对投影列去重）
 
         [Fact]
         public async Task Projection_AfterSelect_DistinctOnProjectionColumns()
         {
-            // Select 之后调用（列集 = Select 项）：外层裁剪前缀 SELECT DISTINCT 投影列组——
+            // Select 之后调用（对投影列去重）：外层裁剪前缀 SELECT DISTINCT 投影列组，
             // 8 行源投影为 4 个唯一城市对（Shanghai×3、Beijing×3 折叠）
             var rows = await Query()
                 .Select(u => new { u.City, u.Country })
@@ -240,8 +240,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Projection_BeforeSelect_DistinctOnSourceColumns()
         {
-            // Select 之前调用（列集 = 全列）：源查询 DISTINCT 化——源全行因 Id 唯一恒不重复，
-            // 去重后投影不再折叠（8 行）——与 Select 后调用（4 行）对照证明列集锚定分叉
+            // Select 之前调用（对源全列去重）：源查询 DISTINCT 化，源全行因 Id 唯一不会重复，
+            // 去重后投影不再折叠（8 行）；与 Select 后调用（4 行）对照证明去重列集的分叉
             var rows = await Query()
                 .Distinct()
                 .Select(u => new { u.City, u.Country })
@@ -283,7 +283,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Projection_Guard_WindowThenDistinct_Throws()
         {
-            // 消歧守卫（投影路径）：窗口态后调 Distinct 抛，文案指路
+            // 校验（投影路径）：窗口态后调 Distinct 抛，文案指路
             var ex = Assert.Throws<InvalidOperationException>(() => Query()
                 .OrderBy(u => u.City)
                 .Skip(1)
@@ -297,7 +297,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Projection_Distinct_OrderByNonProjectedColumn_NoFrameworkGuard()
         {
-            // DISTINCT 下外层排序引用未投影列：框架不守卫（设计 §5），合法性交数据库裁定——
+            // DISTINCT 下外层排序引用未投影列：框架不拦截，合法性交数据库裁定，
             // SQLite 容忍该形态（按派生表列排序执行）；更严格的方言（如 SQL Server）由数据库报错
             var rows = await Query()
                 .OrderBy(u => u.Name)
@@ -353,7 +353,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Group_AfterSelect_WithKeyDistinct_NoOpRedundant()
         {
-            // 投影含键列：键列在分组 SELECT 中恒唯一，DISTINCT 退化为无害冗余（语义恒正确，行数不变）
+            // 投影含键列：键列在分组 SELECT 中不会重复，DISTINCT 退化为无害冗余（语义始终正确，行数不变）
             var rows = await Query()
                 .GroupBy(u => u.City)
                 .Select(g => new { City = g.Key, Cnt = g.Count() })
@@ -367,8 +367,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Group_WindowThenDistinct_ExemptFromGuard()
         {
-            // 分组路径豁免窗口守卫（设计 §4.1）：键列在分组层恒唯一，DISTINCT 只有组页后的裁剪外层才有真实折叠作用，
-            // 位置天然唯一（窗口外层，先取组页后去重）——窗口态调用合法
+            // 分组路径豁免窗口守卫：键列在分组层不会重复，DISTINCT 只有组页后的裁剪外层才有实际去重效果，
+            // 位置不会重复（窗口外层，先取组页后去重），窗口态调用合法
             var rows = await Query()
                 .GroupBy(u => u.City)
                 .OrderByDescending(g => g.Count())
@@ -387,7 +387,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Group_BeforeGroupBy_DistinctAnchorsToClientRowset()
         {
-            // Distinct 在 GroupBy 之前调用（调用位置不敏感，§2）：锚定裁剪后的客户端行集而非源行集——
+            // Distinct 在 GroupBy 之前调用（调用位置不敏感）：作用于裁剪后的客户端行集而非源行集，
             // 源行不去重（分组计数不受影响），distinct 状态经 GroupBy 传入落到裁剪外层前缀
             var rows = await Query()
                 .Distinct()
@@ -417,7 +417,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void WrapDistinctAllColumns_Shape_AliasAndIndent()
         {
-            // 全列 DISTINCT 包裹形态：SELECT DISTINCT * FROM (内层) 别名——别名带随机段、无 AS（Oracle 派生表别名规则同满足）、内层逐行缩进
+            // 全列 DISTINCT 包裹形态：SELECT DISTINCT * FROM (内层) 别名，别名带随机段、无 AS（Oracle 派生表别名规则同满足）、内层逐行缩进
             var sql = EntityQuerySqlHelpers.WrapDistinctAllColumns("SELECT *\nFROM Users\nWHERE Age > 18");
 
             Assert.Matches(@"(?m)^SELECT DISTINCT \* FROM \(\r?$", sql);

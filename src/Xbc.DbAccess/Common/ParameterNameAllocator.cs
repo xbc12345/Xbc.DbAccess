@@ -32,7 +32,7 @@ namespace Xbc.DbAccess.Common
         /// <summary>
         /// 初始化分配器，登记一批已有数据库参数占用的名称空间，使后续 <see cref="Allocate"/> 分配的名称与其防撞。
         /// <para>参数名剥去方言参数前缀后按裸名登记（<see cref="Allocate"/> 的分配名同样清洗后比较，
-        /// SQL 撞名条件为两者相等）——若直接以全名登记（<c>@Age</c>），分配域中的裸名 <c>Age</c> 与其永不相等，防撞会静默失效。</para>
+        /// SQL 撞名条件为两者相等）。若直接以全名登记（<c>@Age</c>），分配域中的裸名 <c>Age</c> 与其永不相等，防撞会静默失效。</para>
         /// </summary>
         /// <param name="reservedParameters">已有参数集合（原始参数即可），null 时等价于无初始占用，无名参数跳过。</param>
         /// <param name="parameterPrefix">方言参数前缀（IDbParameterBuilder.ParameterPrefix）。</param>

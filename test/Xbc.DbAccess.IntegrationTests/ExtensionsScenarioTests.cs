@@ -9,7 +9,7 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// 扩展方法面（Extensions/ 目录）的真库查漏：插值扩展全家桶（NonQuery/Scalar/Reader/DataSet 四形态——
+    /// 扩展方法面（Extensions/ 目录）的真库查漏：插值扩展全家桶（NonQuery/Scalar/Reader/DataSet 四形态，
     /// 此前仅 Scalar 有专项）、<see cref="IDbAccess.ExecuteScalarAsync{T}"/> 的泛型类型矩阵（long/decimal/string/DateTime）、
     /// 手写多语句的 <see cref="DbDataReader.NextResult"/> 多结果集遍历（Oracle 普通批处理不返回多结果集，跳过）。
     /// </summary>
@@ -40,8 +40,8 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             var (name, amount) = Seed;
 
-            // 契约口径：插值孔只能是值（标量/集合/null），列名/表名等标识符语义不能进孔——参数无法表达标识符，
-            // 误用形态（$"...{Qi("col")}..."）会在运行期以 SQL 语法错误暴露（各方言形态不同：SQL Server 报
+            // 契约约定：插值孔只能是值（标量/集合/null），列名/表名等标识符语义不能进孔（参数无法表达标识符，
+            // 误用写法（$"...{Qi("col")}..."）会在运行期以 SQL 语法错误暴露（各方言形态不同：SQL Server 报
             // 「必须声明表变量 @fs_0」、SQLite near "@fs_0" 等）。标识符段经 string.Format 预烘焙为字面文本，
             // 值段保持插值孔（FormattableString 的所有槽位都会参数化）
             var updateText = string.Format("UPDATE {0} SET {1} = {{0}} WHERE {2} = {{1}}",

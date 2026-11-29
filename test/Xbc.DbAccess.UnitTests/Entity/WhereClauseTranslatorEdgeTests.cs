@@ -151,7 +151,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_NonBooleanColumnAsPredicate_Throws()
         {
-            // 手搭裸 int 列谓词（int 不能隐转 bool，编译器挡住）——布尔列裸谓词合法、数值列拒绝
+            // 手搭裸 int 列谓词（int 不能隐转 bool，编译器挡住），布尔列裸谓词合法、数值列拒绝
             var row = Expression.Parameter(typeof(EdgeRow), "row");
             var age = Expression.Property(row, nameof(EdgeRow.Age));
             var lambda = Expression.Lambda(age, row);

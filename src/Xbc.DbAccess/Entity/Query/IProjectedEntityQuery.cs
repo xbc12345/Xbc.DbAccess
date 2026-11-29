@@ -23,16 +23,14 @@ namespace Xbc.DbAccess.Entity
         Task<List<TResult>> ToListAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 去重：DISTINCT 作用于投影列集整体（组合去重，与 EF Core 的 Distinct 口径一致），复制式派生（幂等，重复调用同态实例）。
-        /// <para>列集锚定按链上调用位置分两种形态：Select 之后调用（本方法，列集 = Select 项）时 DISTINCT 作用于客户端所见行集
-        /// （外层裁剪前缀）；Select 之前在实体查询上调用的 DISTINCT（列集 = 全列）随 Select 传入执行器，DISTINCT 作用于源行集
-        /// （语义 = 全列去重 → 取页 → 投影）。两种形态接线点跟随列集锚定，不相互偷换。</para>
-        /// <para>窗口态（Skip/Take 已设置）后调用抛 <see cref="InvalidOperationException"/>（消歧守卫，唯一合法顺序为
-        /// 先 Distinct 后 Skip/Take）；分组投影（GroupBy 链的 Select 终结）豁免该守卫——键列在分组层恒唯一，
-        /// DISTINCT 只有组页后的裁剪外层才有真实折叠作用，位置天然唯一。排序与 DISTINCT 正交，任意顺序合法；
-        /// DISTINCT 下外层排序引用未投影列时交数据库报错（不守卫）。详见设计文档 12-DistinctDesign.md。</para>
+        /// 去重：DISTINCT 作用于投影列集整体（与 EF Core 的 Distinct 一致），无参算子，返回新查询实例，原实例不变。
+        /// <para>按调用位置分两种语义：Select 之后调用，对投影结果去重（去重后返回给调用方的行）；
+        /// 在实体查询上先 Distinct 再 Select，对源表全列去重（先去重、后取页、再投影）。</para>
+        /// <para>已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take；
+        /// 分组投影（GroupBy 链的 Select 终结）不受此限制：键列在分组结果里不会重复，去重发生在取组页之后。
+        /// DISTINCT 下排序引用未投影的列时交数据库报错。</para>
         /// </summary>
-        /// <returns>带去重状态的新查询实例（不可变构建器，原实例不变）。</returns>
+        /// <returns>带去重状态的新查询实例。</returns>
         IProjectedEntityQuery<TResult> Distinct();
     }
 }

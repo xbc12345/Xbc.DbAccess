@@ -106,7 +106,7 @@ namespace Xbc.DbAccess.Entity
         public bool IsJson { get; private set; }
 
         /// <summary>
-        /// 列的存储值是否经转换器变换（列级 <c>[Column(ConverterType)]</c> 或全局注册），此时存储值与属性值不同构。
+        /// 列的存储值是否经转换器变换（列级 <c>[Column(ConverterType)]</c> 或全局注册），此时存储值与属性值不同。
         /// <para>谓词值域语义按本判据分流：值域形态（等值/比较/IN/LIKE/判空/字符串变换）的值侧
         /// 经列转换链（<c>ConvertToDb</c>）与存储值同域比较，LIKE 在转换产物上转义并追加通配符；
         /// 计数域值（Length/日期部分数值/Math 包裹的数值）原样绑定不经转换链；空串内联排除本属性列（须参数化与存储值同域）。
@@ -158,7 +158,7 @@ namespace Xbc.DbAccess.Entity
 
             // 编译产物等价于手写代码：value => (object)converterInstance.ConvertTo((TParam)value)
             // 转换器实例常量须显式转换到方法声明类型才能作为调用目标；
-            // 值参数按方法参数类型（而非属性类型）转换：装箱 Nullable 与装箱基础类型同构，
+            // 值参数按方法参数类型（而非属性类型）转换：装箱 Nullable 与装箱基础类型的运行时类型相同，
             // 方法签名按基础类型声明，直接转换到方法参数类型才能完成拆箱
             var valueParameter = Expression.Parameter(typeof(object), "value");
             var body = Expression.Convert(
@@ -239,10 +239,10 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 将属性值转换为数据库值。
         /// <para>主键列值原样返回（含 null，调用方以 ?? DBNull 兜底）；非主键列依次应用列级存储开关
-        ///（EnumAsString/IsJson，与 ConverterType 三者互斥）、转换器（列级显式优先于全局注册，两者可共存）
+        ///（EnumAsString/IsJson，与 ConverterType 三者互斥）、转换器（列级显式优先于全局注册，两者可同时配置）
         /// 与标准类型归一。</para>
         /// <para>转换链有两种消费终点：参数化终点经 <see cref="CreateParameter(IDbParameterBuilder, string, object)"/>（转换 + DbType 判定一次完成，
-        /// 写路径与等值/比较/IN/判空等值域谓词）；中间产物终点直接取转换文本继续加工——LIKE 将产物转义、
+        /// 写路径与等值/比较/IN/判空等值域谓词）；中间产物终点直接取转换文本继续加工，LIKE 将产物转义、
         /// 追加通配符后以无 DbType 直绑（模式非属性域原值，须绕开列 DbType 绑定）。
         /// 本方法 internal 仅为中间产物消费而开放，唯一消费方是谓词翻译的 LIKE 通路。</para>
         /// </summary>
@@ -272,7 +272,7 @@ namespace Xbc.DbAccess.Entity
             if (IsJson)
                 return JsonColumnSerializer.Serialize(propertyValue, PropertyType);
 
-            // 2. 转换器族（列级与全局可共存，列级显式优先）：自定义转换器构建期已固化为编译委托
+            // 2. 转换器族（列级与全局可同时配置，列级显式优先）：自定义转换器构建期已固化为编译委托
             if (convertToFunc != null)
                 return convertToFunc(propertyValue);
 
@@ -288,10 +288,10 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 将属性域值经列转换链（<see cref="ConvertToDb"/>）参数化，参数名由调用方分配（IN 的列名_索引后缀等形态由参数名承载）。
-        /// DbType 口径：null 值或转换后存储值的运行时类型与列声明类型（可空列取底层类型）一致时沿用列 DbType；
+        /// DbType 判定规则：null 值或转换后存储值的运行时类型与列声明类型（可空列取底层类型）一致时沿用列 DbType；
         /// 不一致（有损类型提升的域外值如 int 列收 3.7、转换链变形的存储形态如 EnumAsString 名称字符串/JSON 文本/转换器产物）
         /// 置 null 交提供程序按值推断。声明 DbType 描述的是存储列类型，判定必须基于实际绑定的转换产物而非属性域值，
-        /// 否则属性域类型命中"同构"时会把声明 DbType 错绑到变形后的存储值上。
+        /// 否则属性域类型与声明类型相同时会把声明 DbType 错绑到变形后的存储值上。
         /// </summary>
         /// <param name="parameterBuilder">参数构建器。</param>
         /// <param name="parameterName">参数名。</param>
@@ -301,7 +301,7 @@ namespace Xbc.DbAccess.Entity
         {
             var dbValue = ConvertToDb(propertyValue);
 
-            // null/DBNull 与同构值沿用声明 DbType；变形/域外值交提供程序按值推断
+            // null/DBNull 与运行时类型一致的值沿用声明 DbType；变形/域外值交提供程序按值推断
             var useDeclaredDbType = dbValue == null
                 || dbValue is DBNull
                 || dbValue.GetType() == (UnderlyingType ?? PropertyType);

@@ -47,7 +47,7 @@ namespace Xbc.DbAccess.Oracle
         /// <returns></returns>
         public override DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
-            // bool → 1/0 归一为 decimal（与 NUMBER 列域一致）；显式配置的 DbType.Boolean 同步剥离——
+            // bool → 1/0 归一为 decimal（与 NUMBER 列域一致）；显式配置的 DbType.Boolean 同步剥离，
             // ODP.NET 对 Boolean DbType 映射 PL/SQL BOOLEAN，与 NUMBER 列比较时抛 ORA-00932（读路径按非零转 true 已兼容）
             value = NormalizeBoolean(value);
             if (dbType == DbType.Boolean)

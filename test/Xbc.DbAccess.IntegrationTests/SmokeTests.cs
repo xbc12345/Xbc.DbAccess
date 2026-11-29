@@ -163,7 +163,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             var entitySet = new EntitySet<SmokeSeqUser>(DbAccess);
 
-            // 插入路径：非主键自增列由数据库生成并回填——支持取回子句的方言（Pg/SqlServer）单语句取回，
+            // 插入路径：非主键自增列由数据库生成并回填，支持取回子句的方言（Pg/SqlServer）单语句取回，
             // MySQL/Oracle 语句执行后按主键回读补齐（各方言取回行为一致）
             var inserted = new SmokeSeqUser { Code = "A1", Name = "First" };
             var affectedRows = await entitySet.UpsertAsync(inserted);

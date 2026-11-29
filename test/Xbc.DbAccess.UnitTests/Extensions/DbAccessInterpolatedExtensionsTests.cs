@@ -91,7 +91,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_HoleInsideLiteral_Throws()
         {
-            // '%{0}%' 替换为参数引用后是普通文本不会绑定值——显式拒绝，引导把含通配符的整个模式作为孔值
+            // '%{0}%' 替换为参数引用后是普通文本不会绑定值，显式拒绝，引导把含通配符的整个模式作为孔值
             var ex = Assert.Throws<NotSupportedException>(
                 () => DbAccessInterpolatedExtensions.BuildInterpolated(
                     CreateDbAccessStub().Object, $"SELECT * FROM T WHERE Name LIKE '%{"%张%"}'"));

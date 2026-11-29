@@ -169,7 +169,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
         protected override DbConnection DbConnection { get; set; }
 
-        // 注意：全限定 System.Data.Common 的参数集合类型——Xbc.DbAccess 命名空间下存在同名类型（框架自有 DbParameterCollection），
+        // 注意：全限定 System.Data.Common 的参数集合类型，Xbc.DbAccess 命名空间下存在同名类型（框架自有 DbParameterCollection），
         // 非限定名会被父命名空间解析优先抢占导致 override 签名不匹配
         protected override System.Data.Common.DbParameterCollection DbParameterCollection => null!;
 

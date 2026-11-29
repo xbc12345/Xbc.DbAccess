@@ -7,9 +7,9 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 分组层 SQL 构建共享器：GroupedEntityQuery（CountAsync 终结）与 GroupedProjectionQuery（投影终结）共用的分组层组装。
-    /// <para>组装规则见设计文档 §4.2：分组 SELECT 暴露「全部键列（自然名）+ 引用到的聚合（生成别名）」超集，
+    /// <para>组装规则：分组 SELECT 暴露「全部键列（自然名）+ 引用到的聚合（生成别名）」超集，
     /// GROUP BY 键列组，HAVING 谓词 AND 合并；排序引用片段为分组 SELECT 列的方言引用
-    /// （键列名/聚合别名）——五方言窗口构建器对 orderBy 的求值位置均在分组查询之外的派生表层，
+    /// （键列名/聚合别名），五方言窗口构建器对 orderBy 的求值位置均在分组查询之外的派生表层，
     /// 裸聚合片段在外层不可引用，别名机制是排序合法性的前提。</para>
     /// </summary>
     internal static class GroupedLayerBuilder
@@ -68,7 +68,7 @@ namespace Xbc.DbAccess.Entity
             var sqlDialect = dbAccess.ProviderFactory.SqlDialect;
             var parameterBuilder = dbAccess.ProviderFactory.ParameterBuilder;
 
-            // ① 分组 SELECT 列表：全部键列（自然名引用，按列名去重——两个键成员可指向同列）+ 聚合片段（生成别名）
+            // ① 分组 SELECT 列表：全部键列（自然名引用，按列名去重，两个键成员可指向同列）+ 聚合片段（生成别名）
             var selectParts = new List<string>();
             var groupByParts = new List<string>();
             var seenKeyColumns = new HashSet<string>(StringComparer.Ordinal);
@@ -202,7 +202,7 @@ namespace Xbc.DbAccess.Entity
         private readonly List<GroupedOrderingTarget> orderings;// 分组排序目标链
         private readonly int? skip;// 窗口跳过组数（OFFSET 语义）
         private readonly int? take;// 窗口取组数（FETCH/LIMIT 语义）
-        private readonly bool distinct;// 去重状态（GroupBy 之前设置的 Distinct，锚定客户端所见行集，随 Select 落到裁剪外层前缀）
+        private readonly bool distinct;// 去重状态（GroupBy 之前设置的 Distinct，随 Select 落到裁剪外层对最终返回行去重）
 
         /// <summary>
         /// 以源查询的执行上下文与分组键列初始化分组查询。
@@ -387,9 +387,8 @@ namespace Xbc.DbAccess.Entity
                     appendRowOrder: false).ConfigureAwait(false);
             }
 
-            // DISTINCT 状态在组数出口真实生效（设计 §5 红线：不允许收了状态却产出不含 DISTINCT 的 SQL）：
-            // 包裹在窗口之外（窗口态时作用于窗口内组行，与聚合终结出口矩阵一致）。分组层每键一行、键列恒唯一，
-            // 此包裹语义恒真（优化器可消除），区别于「静默忽略」——SQL 中 DISTINCT 真实存在
+            // DISTINCT 状态在组数出口以包裹真实生效（不允许收了状态却产出不含 DISTINCT 的 SQL）：
+            // 包裹在窗口之外（窗口态时作用于窗口内组行）。分组层每键一行，此包裹通常被优化器消除，无害
             if (distinct)
                 innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);
 
@@ -413,8 +412,8 @@ namespace Xbc.DbAccess.Entity
             var (outputColumns, members, constructor, shape) = AggregateSqlTranslator.ParseSelectSelector(
                 selector, keyColumns, typeof(TResult), entityMetadata, sqlDialect);
 
-            // distinct 状态（GroupBy 之前设置的 Distinct）落到分组投影的裁剪外层前缀：键列在分组层恒唯一，
-            // DISTINCT 只有组页后的裁剪外层（客户端所见行集）才有真实折叠作用（设计 §4.1）
+            // distinct 状态（GroupBy 之前设置的 Distinct）落到分组投影的裁剪外层：分组层键列唯一，
+            // DISTINCT 对最终返回行去重只能在取组页之后
             return new GroupedProjectionQuery<T, TResult>(
                 dbAccess, originalSql, originalParameters,
                 keyColumns, havingPredicates, orderings, skip, take,

@@ -170,7 +170,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ProjectionPlan_MemberCountMismatch_Throws()
         {
-            // 命名类型分支：投影列数（1）与成员绑定数（2）不一致——互锁守卫在计划构造时即显式失败（守卫已从 mapper 上移到计划）
+            // 命名类型分支：投影列数（1）与成员绑定数（2）不一致，互锁守卫在计划构造时即显式失败（守卫已从 mapper 上移到计划）
             var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(

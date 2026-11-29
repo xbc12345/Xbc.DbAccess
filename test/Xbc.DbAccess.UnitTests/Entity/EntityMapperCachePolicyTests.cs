@@ -140,7 +140,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(1).Object, AgeScalarPlan);
                 XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, long>(CreateLongAgeReader(1L).Object, AgeScalarPlan);
 
-                // 默认（未设置策略）：两形态共存无淘汰，显式清扫为无操作——与治理前的原行为一致
+                // 默认（未设置策略）：两形态共存无淘汰，显式清扫为无操作，与治理前的原行为一致
                 Assert.Equal(2, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
                 XbcDbEntity.EntityMapperCachePolicy.Sweep();
                 Assert.Equal(2, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);

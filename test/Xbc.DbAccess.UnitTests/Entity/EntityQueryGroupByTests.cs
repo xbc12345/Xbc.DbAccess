@@ -290,7 +290,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task GroupBy_HavingSumCondition_IsParameterizedAndCorrect()
         {
             // 闭包值参数化：SUM(Qty) > 3 过滤出 (2,West) 4 与 (3,East) 5
-            // （数值比较用 int 列——System.Data.SQLite 将 decimal 参数绑定为 TEXT，属 SQLite 提供商既有行为，不属分组功能范畴）
+            // （数值比较用 int 列，System.Data.SQLite 将 decimal 参数绑定为 TEXT，属 SQLite 提供商既有行为，不属分组功能范畴）
             var threshold = 3;
             var rows = await Query()
                 .GroupBy(u => new { u.CustomerId, u.Region })
@@ -330,7 +330,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 .Select(g => new { g.Key.CustomerId, g.Key.Approved, Cnt = g.Count() })
                 .ToListAsync();
 
-            // 组内 Approved：客户 1（true）、客户 2（false）、客户 3（true）——裸谓词只放行 true 组
+            // 组内 Approved：客户 1（true）、客户 2（false）、客户 3（true），裸谓词只放行 true 组
             Assert.Equal(2, rows.Count);
             Assert.Contains(rows, r => r.CustomerId == 1L && r.Approved && r.Cnt == 2);
             Assert.Contains(rows, r => r.CustomerId == 3L && r.Approved && r.Cnt == 1);
@@ -361,7 +361,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 .Select(g => new { g.Key.CustomerId })
                 .ToListAsync();
 
-            // 组内 Qty 合计：客户 1（3）、客户 2（7）、客户 3（5）——只有客户 1 通过 Sum < 5
+            // 组内 Qty 合计：客户 1（3）、客户 2（7）、客户 3（5），只有客户 1 通过 Sum < 5
             var row = Assert.Single(rows);
             Assert.Equal(1L, row.CustomerId);
         }
@@ -509,7 +509,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task GroupBy_HavingOrComposition_FiltersByEitherBranch()
         {
-            // OR 组合：Qty 和 >= 7 或键 == 3——c2(7✓)、c3(5✗ 但键命中✓)；c1(3✗) 被滤
+            // OR 组合：Qty 和 >= 7 或键 == 3：c2(7✓)、c3(5✗ 但键命中✓)；c1(3✗) 被滤
             var rows = await Query()
                 .GroupBy(u => new { u.CustomerId })
                 .Having(g => g.Sum(x => x.Qty) >= 7 || g.Key.CustomerId == 3)
@@ -524,7 +524,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task GroupBy_HavingNegation_ExcludesMatchedGroups()
         {
-            // NOT 包裹：!(Qty 和 < 5)——c1(3) 被排除，c2(7)、c3(5) 保留
+            // NOT 包裹：!(Qty 和 < 5)，c1(3) 被排除，c2(7)、c3(5) 保留
             var rows = await Query()
                 .GroupBy(u => new { u.CustomerId })
                 .Having(g => !(g.Sum(x => x.Qty) < 5))
@@ -720,7 +720,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GroupedQuery_ConverterColumnAggregate_Throws()
         {
-            // 转换器列的存储值与属性值不同构：聚合资格守卫拒绝（Max 对字符串列合法，转换器列被拦下）
+            // 转换器列的存储值与属性值不同：聚合资格守卫拒绝（Max 对字符串列合法，转换器列被拦下）
             Assert.Throws<NotSupportedException>(
                 () => Query().GroupBy(u => new { u.CustomerId }).Select(g => g.Max(x => x.Token)));
         }

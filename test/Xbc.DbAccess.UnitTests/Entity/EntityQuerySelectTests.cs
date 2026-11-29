@@ -98,7 +98,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：四个构造重载由编译器按实参类型各自消歧（同名属性只读，构造体内赋值）。</summary>
+        /// <summary>带参构造投影的测试载体：四个构造重载由编译器按实参类型各自选定（同名属性只读，构造体内赋值）。</summary>
         public sealed class CtorDto
         {
             public string Name { get; }
@@ -128,7 +128,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：同参个数重载（两个 int / 两个 string），验证编译期按实参类型消歧而非参数个数。</summary>
+        /// <summary>带参构造投影的测试载体：同参个数重载（两个 int / 两个 string），验证编译期按实参类型区分重载而非参数个数。</summary>
         public sealed class TwinCtorDto
         {
             public int A { get; }
@@ -499,7 +499,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var rows = await Query().OrderBy(u => u.Id).Select(u => ValueTuple.Create(u.Token, u.Status, u.Tag)).ToListAsync();
 
-            // 转换器列剥 enc: 前缀，枚举名列按名称还原，NULL 列投影为 null——与匿名类型投影语义一致
+            // 转换器列剥 enc: 前缀，枚举名列按名称还原，NULL 列投影为 null，与匿名类型投影语义一致
             Assert.Equal(new[] { "a", "b", "c", "d", "e" }, rows.Select(r => r.Item1));
             Assert.Equal(new[] { SelectUserStatus.One, SelectUserStatus.Nine, SelectUserStatus.Nine, SelectUserStatus.One, SelectUserStatus.One }, rows.Select(r => r.Item2));
             Assert.Equal(new[] { "t1", null, "t3", "t4", "t5" }, rows.Select(r => r.Item3));
@@ -533,7 +533,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TupleProjection_NestedCreate_Throws()
         {
-            // 9 元素必经嵌套 Create：外层结果类型为 TRest 嵌套形态（8 泛型参数），构建期即拒绝——
+            // 9 元素必经嵌套 Create：外层结果类型为 TRest 嵌套形态（8 泛型参数），构建期即拒绝，
             // TRest 守卫先于逐列解析触发，比"内层调用不是映射列"更准确（9 元素本身已超出 7 元素平铺上限）
             Assert.Throws<NotSupportedException>(
                 () => Query().Select(u => ValueTuple.Create(u.Id, u.Score, u.Id, u.Score, u.Id, u.Score, u.Id, ValueTuple.Create(u.Score, u.Score))));
@@ -622,7 +622,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task CtorProjection_ConverterEnumNullableColumns_AppliesEntityConversion()
         {
-            // 转换器列剥 enc: 前缀，枚举名列按名称还原，NULL 列投影为 null——与匿名类型投影语义一致
+            // 转换器列剥 enc: 前缀，枚举名列按名称还原，NULL 列投影为 null，与匿名类型投影语义一致
             var rows = await Query().OrderBy(u => u.Id).Select(u => new MixedCtorDto(u.Token, u.Status, u.Tag)).ToListAsync();
 
             Assert.Equal(new[] { "a", "b", "c", "d", "e" }, rows.Select(r => r.Token));

@@ -391,7 +391,7 @@ namespace Xbc.DbAccess
 
             // 该 TryRemove 是许可证归还的唯一判别闸：活动连接销毁（借用方持有的连接未走回池）移除成功 → 名额尚未归还，此处归还；
             // 回池路径（Recycled 处理器）已先行移除字典并显式归还名额 → 移除失败只统计不归还。
-            // 两处归还以此互斥为前提——新增销毁路径时必须二选一（先移除字典走显式归还，或直接 ActualDispose 走本闸），勿双归还
+            // 两处归还以此互斥为前提，新增销毁路径时必须二选一（先移除字典走显式归还，或直接 ActualDispose 走本闸），勿双归还
             if (activeConnections.TryRemove(e.ResourceId, out _))
             {
                 // 活动连接销毁：归还借用名额，唤醒等待者

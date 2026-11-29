@@ -242,7 +242,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void CreateParameter_同构值声明DbType_应沿用声明DbType()
+        public void CreateParameter_类型一致值声明DbType_应沿用声明DbType()
         {
             var metadata = BuildMetadata("Id", b => b.DbType = DbType.Int32);
             var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Id", 42);
@@ -253,7 +253,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void CreateParameter_转换链变形存储值_声明DbType置Null交提供程序推断()
         {
-            // EnumAsString 名称字符串与属性域枚举不同构：声明 DbType 描述存储列，判定须基于转换产物
+            // EnumAsString 名称字符串与属性域枚举类型不同：声明 DbType 描述存储列，判定须基于转换产物
             //（矛盾配置如声明 Int32 不得强绑到字符串存储值上，交提供程序按值推断）
             var metadata = BuildEnumMetadata(b =>
             {

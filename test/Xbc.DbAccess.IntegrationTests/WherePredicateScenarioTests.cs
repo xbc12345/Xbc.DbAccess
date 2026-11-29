@@ -40,7 +40,7 @@ namespace Xbc.DbAccess.IntegrationTests
         {
             SkipIfDialectUnavailable();
 
-            // LIKE 字面转义：数据里的 % 与 _ 是普通字符，不当作通配符——
+            // LIKE 字面转义：数据里的 % 与 _ 是普通字符，不当作通配符，
             // Contains("%") 命中含字面 % 的三行（rate 50% / rate 75% / 100% raw），
             // 若 % 未转义（任意串），将命中全部 4 行
             var rows = await Rows.Where(r => r.Label.Contains("%")).ToListAsync();
@@ -80,7 +80,7 @@ namespace Xbc.DbAccess.IntegrationTests
             Assert.Equal(2, hit.Count);
             Assert.All(hit, r => Assert.Contains(r.Id, ids));
 
-            // 空集合（IN ()）：框架显式守卫拒绝——翻译期即抛异常，不生成恒假 SQL（用户需先检查集合非空）
+            // 空集合（IN ()）：框架显式守卫拒绝，翻译期即抛异常，不生成恒假 SQL（用户需先检查集合非空）
             Assert.Throws<InvalidOperationException>(() => Rows.Where(r => Array.Empty<int>().Contains(r.Id)));
         }
 

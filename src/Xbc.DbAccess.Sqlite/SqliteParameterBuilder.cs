@@ -38,7 +38,7 @@ namespace Xbc.DbAccess.Sqlite
         /// <returns></returns>
         public override DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
-            // DateTimeOffset → ISO 文本归一；显式配置的 DbType.DateTimeOffset 同步剥离——
+            // DateTimeOffset → ISO 文本归一；显式配置的 DbType.DateTimeOffset 同步剥离，
             // System.Data.SQLite 不支持 DateTimeOffset DbType（设置即抛异常），归一后的文本按 String 绑定；
             // 若直接绑定会落库为区域格式文本（'2026/3/1 0:30:00 +08:00'），strftime 返回 NULL、字典序范围比较错乱
             if (value is DateTimeOffset dto)

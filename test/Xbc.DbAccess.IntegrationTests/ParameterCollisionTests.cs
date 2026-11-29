@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 参数名撞名回归：框架生成的组合参数名（批量插入的"列名_行号"、并发令牌的"列名_Old"、IN 展开的"参数名_索引"）
-    /// 与真实列名/用户参数名冲突时，必须经参数名分配器自动让位，保证参数不错位、不重名——
+    /// 与真实列名/用户参数名冲突时，必须经参数名分配器自动让位，保证参数不错位、不重名，
     /// 一旦错位即发生不可逆的数据损坏（值写错列），这是本测试类的核心守护目标。
     /// </summary>
     public abstract class ParameterCollisionTestsBase : RealDbTestBase
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess.IntegrationTests
             await entitySet.InsertRangeAsync(rows);
 
             // IN 展开：集合参数 Ids 展开为 Ids_0、Ids_1，与用户参数 Ids_0 撞名；
-            // 声明顺序两个方向都要验证——分配器登记了全部属性名，展开名应让位为 Ids_0_2
+            // 声明顺序两个方向都要验证（分配器登记了全部属性名，展开名应让位为 Ids_0_2）
             var prefix = DbAccess.ProviderFactory.ParameterBuilder.ParameterPrefix;
             var sql = $"SELECT COUNT(*) FROM {Qi("it_param_collision_row")} WHERE {Qi("Id")} IN ({prefix}Ids) AND {Qi("Age")} <> {prefix}Ids_0";
 

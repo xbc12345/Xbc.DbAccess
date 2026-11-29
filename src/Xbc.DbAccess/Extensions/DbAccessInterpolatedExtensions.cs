@@ -8,12 +8,12 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展：
     /// 插值孔在编译期即与 SQL 骨架结构分离（编译器产出 Format 骨架 + 值数组，不拼最终文本），
-    /// 孔一律转为数据库参数、值永不进入 SQL 文本——注入面被编译器产品形态封死而非靠校验。
+    /// 孔一律转为数据库参数、值永不进入 SQL 文本，注入面在编译期就被结构分离封死，不依赖运行时校验。
     /// <para>与 string 版裸 SQL 入口的信任等级不同（string = 可信文本透传，本类 = 结构分离参数化），
     /// 故以独立方法名区分而非同名重载：C# 规范规定插值字符串优先绑定 string 重载（对 string 的转换优于
     /// 对 FormattableString），同名重载既无法捕获现有调用点，也会让两个信任等级混在一个方法名下。</para>
     /// <para>方法只接受 FormattableString 参数（string 无隐式转换）：调用点必须内联 $"" 插值，
-    /// 先物化字符串再传入会编译失败——最常见的误用形态被编译期封死。</para>
+    /// 先物化字符串再传入会编译失败，最常见的误用由此在编译期拦下。</para>
     /// <para>语义约束：插值孔只能是值（标量/集合/null）；孔位于字符串字面量内时显式拒绝
     /// （参数引用写入字面量不会绑定值，如 '%@fs_0%' 只是普通文本），应把含通配符的整个模式作为孔值；
     /// 孔也不能承载列名/表名等标识符语义（参数无法表达标识符，运行期 SQL 语法错误暴露）。
@@ -113,7 +113,7 @@ namespace Xbc.DbAccess
         /// 返回的字典经 <see cref="DbParameterConversionExtensions.ConvertToDbParameters"/> 现有管道转换
         /// （名称清洗、方言前缀、集合展开为 IN 参数列表均复用既有机制）。
         /// <para>Format 是 FormattableString 的转义骨架：源码字面花括号在骨架中只会以 <c>{{</c> 与 <c>}}</c>
-        /// 的转义形式出现——即骨架中未转义的 <c>{N}</c> 无歧义地就是孔（含 JSON 字面量的
+        /// 的转义形式出现，即骨架中未转义的 <c>{N}</c> 必定是孔（含 JSON 字面量的
         /// <c>{{"a":1}}</c> 不会被误判），花括号解析无需 SQL 词法参与；但 SQL 引号仍是源码原文，
         /// 孔是否落在字面量内须经引用状态机判定（字面量内的孔显式拒绝）。</para>
         /// </summary>
@@ -130,7 +130,7 @@ namespace Xbc.DbAccess
             var format = interpolatedSql.Format;
             var args = interpolatedSql.GetArguments();
 
-            // 无孔形态：ToString 即最终文本——string.Format 语义下 {{ 与 }} 转义仍会还原（0 参时无值可格式化，
+            // 无孔形态：ToString 即最终文本，string.Format 语义下 {{ 与 }} 转义仍会还原（0 参时无值可格式化，
             // 文化无关），转义语义委托 BCL 不维护手写扫描器；代价仅一次字符串分配，对 SQL 执行量级可忽略
             if (args.Length == 0)
                 return (interpolatedSql.ToString(), null);
@@ -145,7 +145,7 @@ namespace Xbc.DbAccess
             {
                 var c = format[i];
 
-                // {{ 与 }} 是 FormattableString 骨架级转义（编译器对源码字面花括号的编码），与 SQL 引用无关——
+                // {{ 与 }} 是 FormattableString 骨架级转义（编译器对源码字面花括号的编码），与 SQL 引用无关，
                 // 字面量内同样必须反转义（如 JSON 字面量 '{{"a":1}}' 应还原为 {"a":1}），故先于引用状态处理
                 if (c == '{' && i + 1 < format.Length && format[i + 1] == '{')
                 {

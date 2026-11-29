@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.Common
     internal static class SqlIdentifierHelper
     {
         /// <summary>
-        /// 是否为 SQL 标识符字符（Unicode 字母、数字、下划线）——词边界判定的统一约定，关键词检测、参数占位符匹配等场景共用。
+        /// 是否为 SQL 标识符字符（Unicode 字母、数字、下划线），词边界判定的统一约定，关键词检测、参数占位符匹配等场景共用。
         /// <para>刻意采用 Unicode 字母集而非 ASCII：用户可能以中文等书写标识符（如参数名 @名称），按 ASCII 判断会误断词边界。</para>
         /// </summary>
         /// <param name="c">待判定字符。</param>

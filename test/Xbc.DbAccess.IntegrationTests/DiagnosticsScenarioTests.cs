@@ -10,7 +10,7 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// 诊断面（ActivitySource / Metrics / 慢查询告警 / 泄漏查询）的真库回归——单元层全用 mock，真库执行路径未跑过：
+    /// 诊断面（ActivitySource / Metrics / 慢查询告警 / 泄漏查询）的真库回归，单元层全用 mock，真库执行路径未跑过：
     /// SQL 执行 span 的 OTel 语义约定 tag（db.system/db.operation/db.statement）、失败 span 的 exception 事件与 error.type、
     /// 池仪表经真实池统计的观测、慢查询阈值触发的 Warn 日志路由、连接追踪开启下泄漏查询的快照可用性。
     /// </summary>

@@ -101,7 +101,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Fact]
         public void IndentLines_NewlineInsideStringLiteral_LeftUntouched()
         {
-            // 字面量内的换行不缩进、不转换——避免匹配值漂移
+            // 字面量内的换行不缩进、不转换，避免匹配值漂移
             var sql = "SELECT *\nFROM Users\nWHERE Memo = '第一行\r\n第二行'";
 
             Assert.Equal("    SELECT *\n    FROM Users\n    WHERE Memo = '第一行\r\n第二行'", SqlFormatter.IndentLines(sql));

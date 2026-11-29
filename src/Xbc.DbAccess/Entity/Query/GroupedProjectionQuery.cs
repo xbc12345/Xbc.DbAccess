@@ -10,7 +10,7 @@ namespace Xbc.DbAccess.Entity
     /// 分组投影执行器（键列、聚合列与键/聚合多列组合）：以分组层 SQL（SELECT 键列与聚合别名 + GROUP BY/HAVING）为源，
     /// 外层按 Select 项配对序裁剪（SELECT 项引用 FROM (分组层) p），复用分组排序与窗口路径；
     /// 列值读取经 <see cref="EntityMapper{T}"/> 的统一投影 mapper（COUNT 类聚合列无源列元数据，走 mapper 裸读取分支）。
-    /// <para>执行骨架与 <see cref="ProjectedEntityQuery{T, TResult}"/> 逐行同构（单条截断/全量投影两段构建、派生表包裹追加外层排序），
+    /// <para>执行骨架与 <see cref="ProjectedEntityQuery{T, TResult}"/> 一致（单条截断/全量投影两段构建、派生表包裹追加外层排序），
     /// 差异仅 SQL 组装层与参数清单（HAVING 参数并入执行参数）。</para>
     /// </summary>
     /// <typeparam name="T">投影源实体类型。</typeparam>
@@ -209,9 +209,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 去重（Select 之后调用，列集锚定 Select 项）：裁剪外层 SELECT 前缀加 DISTINCT，作用于客户端所见行集。
-        /// <para>分组路径豁免窗口守卫（设计 §4.1）：键列在分组层恒唯一，DISTINCT 只有组页后的裁剪外层才有真实折叠作用，
-        /// 位置天然唯一（窗口外层，先取组页后去重），无链序歧义可消——窗口态调用合法。</para>
+        /// 去重（Select 之后调用）：对裁剪后的投影输出整体做 DISTINCT（纯聚合投影下聚合值可重复，去重在此才有真实作用）。
+        /// <para>分组路径不做「先 Distinct 后分页」限制：键列在分组结果里不会重复，去重发生在取组页之后，任意顺序语义一致。</para>
         /// </summary>
         public IProjectedEntityQuery<TResult> Distinct()
         {
@@ -224,7 +223,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 构建单条截断的分组投影 SQL：分组层经排序截取后派生表裁剪包裹（仅 ExecuteSingleAsync 窗口分支调用）。
         /// </summary>
-        /// <param name="fetch">截取组数，由调用方算好——Single 系 2 组（多条检测）与查询级 Take 的交集、First 系 1 组；调用前提为排序链非空（窗口态强制排序或纯排序），截断与排序是各方言的语法单元不可拆分。</param>
+        /// <param name="fetch">截取组数，由调用方算好：Single 系 2 组（多条检测）与查询级 Take 的交集、First 系 1 组；调用前提为排序链非空（窗口态强制排序或纯排序），截断与排序是各方言的语法单元不可拆分。</param>
         /// <returns>分组投影 SQL 与执行参数。</returns>
         private async Task<(string Sql, DbParameter[] Parameters)> BuildSingleProjectionSqlAsync(int fetch)
         {
@@ -245,7 +244,7 @@ namespace Xbc.DbAccess.Entity
         {
             var layer = BuildGroupedLayer();
 
-            // 窗口分支（窗口态已由入口校验）：截取包在分组结果外层（排序引用片段作为窗口 orderBy——键列名/聚合别名在包裹层可见），
+            // 窗口分支（窗口态已由入口校验）：截取包在分组结果外层（排序引用片段作为窗口 orderBy，键列名/聚合别名在包裹层可见），
             // 走无行序模式（appendRowOrder=false）（ROW_NUMBER 兼容形态的尾部裸 ORDER BY 在派生表内是语法错误），行序由包裹层追加的排序兑现
             if (skip.HasValue || take.HasValue)
             {
@@ -280,10 +279,10 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 以派生表包裹分组层（SELECT Select 项引用 FROM (分组层 SQL) 别名）；Select 项引用为键列自然名与聚合生成别名
         /// （结构性防注入），分组层暴露的超集在此外层裁剪为恰好 Select 项数列，位置映射契约由此保持。
-        /// <para>outputDistinct 时 SELECT 前缀加 DISTINCT（设计 §4.1：分组路径唯一接线点，窗口态时 DISTINCT 在窗口外层，
-        /// 先取组页后去重；纯聚合投影行可重复时有真实折叠作用，含键列时退化为无害冗余）。</para>
-        /// <para>有排序时在外层追加 ORDER BY 兑现行序（窗口层 appendRowOrder=false 的行序契约在此补齐）；
-        /// DISTINCT 下排序列必须在 select 列表内——排序引用未投影的聚合时交数据库报错（设计 §5，不守卫）。</para>
+        /// <para>outputDistinct 时 SELECT 前缀加 DISTINCT：分组路径唯一的去重接线点，窗口态时 DISTINCT 在窗口外层
+        /// （先取组页后去重）；纯聚合投影的行可重复时去重有实际作用，投影含键列时为无害冗余。</para>
+        /// <para>有排序时在外层追加 ORDER BY 兑现行序（窗口层不追加的行序在此补齐）；
+        /// DISTINCT 下排序列必须在 select 列表内，排序引用未投影的聚合时交数据库报错（不守卫）。</para>
         /// </summary>
         private string WrapTrimSelect(string innerSql, GroupedLayerBuilder.GroupedLayer layer)
         {

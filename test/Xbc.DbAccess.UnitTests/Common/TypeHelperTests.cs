@@ -96,7 +96,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         /// <summary>IsValueTuple 反例载体：普通 struct。</summary>
-        // 探针字段仅供反射读取，永不赋值——CS0649 属预期
+        // 探针字段仅供反射读取，永不赋值，CS0649 属预期
 #pragma warning disable CS0649
         private struct TypeHelperProbeStruct
         {

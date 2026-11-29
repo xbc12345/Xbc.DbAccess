@@ -24,7 +24,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public string Tag { get; set; }
 
-            // 带自定义转换器的列：keyset 键集列守卫的测试载体（存储值与属性值不同构）
+            // 带自定义转换器的列：keyset 键集列守卫的测试载体（存储值与属性值不同）
             [XbcDbEntity.Column(ConverterType = typeof(KeysetTokenConverter))]
             public string Token { get; set; }
 
@@ -46,10 +46,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等不同构存储）。
+        /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等存储值与属性值不一致的场景）。
         /// </summary>
         /// <summary>
-        /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等不同构存储）。
+        /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等存储值与属性值不一致的场景）。
         /// </summary>
         private sealed class KeysetTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
@@ -264,7 +264,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 cursor = page[0];
             }
 
-            // 从末行游标连续向前翻页：回翻各页前插拼接应与全序（除起点末行自身）完全一致——
+            // 从末行游标连续向前翻页：回翻各页前插拼接应与全序（除起点末行自身）完全一致，
             // 向前翻页只取游标之前的行，起点行不在遍历结果中（与 After 全量遍历互为补集）
             Assert.Equal(ExpectedMixedOrder.Take(ExpectedMixedOrder.Length - 1), visited);
         }

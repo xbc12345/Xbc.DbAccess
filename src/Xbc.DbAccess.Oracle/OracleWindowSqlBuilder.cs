@@ -74,7 +74,7 @@ namespace Xbc.DbAccess.Oracle
                 sqlBuilder.AppendLine($"    WHERE ROWNUM <= {endRow}");
                 sqlBuilder.AppendLine($") WHERE {rowNumberAlias} > {offset}");
 
-                // 顶层排序契约：行序必须等于排序键序——最外层若不显式 ORDER BY，过滤后行集的行序在 SQL 语义上
+                // 顶层排序契约：行序必须等于排序键序，最外层若不显式 ORDER BY，过滤后行集的行序在 SQL 语义上
                 // 不保证（ROWNUM 的分配序无输出序契约），与 OFFSET/FETCH 路径（有顶层 ORDER BY）一致；
                 // 包裹场景（appendRowOrder=false）行序由外层保证，嵌套派生表形态本身可再包裹，省略尾部排序
                 if (appendRowOrder)

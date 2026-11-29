@@ -46,7 +46,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 await Journal.InsertAsync(new TxnJournal { Tag = "outer", Note = "n1" });
                 Assert.Equal(1, await CountInTransactionAsync());
 
-                // 子事务（保存点）：插入后回滚到保存点——子变更撤销、外层变更保留
+                // 子事务（保存点）：插入后回滚到保存点，子变更撤销、外层变更保留
                 await using (var child = await DbAccess.BeginTransactionAsync())
                 {
                     await Journal.InsertAsync(new TxnJournal { Tag = "inner", Note = "n2" });
@@ -71,7 +71,7 @@ namespace Xbc.DbAccess.IntegrationTests
         {
             SkipIfDialectUnavailable();
 
-            // 子提交释放保存点：变更并入外层事务——外层回滚后全部丢弃（无残留）
+            // 子提交释放保存点：变更并入外层事务，外层回滚后全部丢弃（无残留）
             await using (var root = await DbAccess.BeginTransactionAsync(IsolationLevel.ReadCommitted))
             {
                 await Journal.InsertAsync(new TxnJournal { Tag = "outer", Note = "n1" });
@@ -153,7 +153,7 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
 
             // bulk 的真库事务语义：原生路径（SqlBulkCopy / COPY / LOAD DATA）从框架事务包装器解包出当前
-            // 提供程序连接与事务复用——与普通语句同事务，外层回滚一并撤销（含 SQLite 逐条路径的环境路由）
+            // 提供程序连接与事务复用：与普通语句同事务，外层回滚一并撤销（含 SQLite 逐条路径的环境路由）
             await using (var root = await DbAccess.BeginTransactionAsync(IsolationLevel.ReadCommitted))
             {
                 await Journal.InsertAsync(new TxnJournal { Tag = "ordinary", Note = "n1" });

@@ -41,7 +41,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             [XbcDbEntity.Column(EnumAsString = true)]
             public RowLevel Level { get; set; }
 
-            // 带自定义转换器的列：存储值与属性值不同构，键/聚合拒绝
+            // 带自定义转换器的列：存储值与属性值不同，键/聚合拒绝
             [XbcDbEntity.Column(ConverterType = typeof(GroupTokenConverter))]
             public string Token { get; set; }
 
@@ -328,7 +328,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ParseKey_EnumAsStringColumn_Allowed()
         {
-            // EnumAsString 的存储值就是语义值（名称/数值确定），键合法（与排序守卫口径一致）
+            // EnumAsString 的存储值就是语义值（名称/数值确定），键合法（与排序守卫规则一致）
             var keys = ParseKey(x => x.Level);
 
             Assert.Equal("Level", Assert.Single(keys).Column.ColumnName);

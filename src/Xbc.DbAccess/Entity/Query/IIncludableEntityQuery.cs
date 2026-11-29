@@ -67,10 +67,9 @@ namespace Xbc.DbAccess.Entity
         IIncludableEntityQuery<T, TPrevious> Take(int count);
 
         /// <summary>
-        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重），无参算子、复制式派生（幂等，重复调用同态实例）。
-        /// <para>语义锚定客户端所见行集：父查询去重后导航装配照常（拆查 IN 键取自父查询键列，DISTINCT 父行键仍唯一）；
-        /// 已设置窗口（Skip/Take）后调用抛 <see cref="InvalidOperationException"/>（消歧守卫，唯一合法顺序为先 Distinct 后 Skip/Take）。
-        /// 详见设计文档 12-DistinctDesign.md。</para>
+        /// 去重：对主查询结果整体做 DISTINCT（全部映射列组合去重）。无参算子，返回新查询实例，原实例不变。
+        /// <para>先去重、后导航装配（拆查的 IN 键取自去重后的父行键，键值仍唯一，装配不受影响）。
+        /// 已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take。</para>
         /// </summary>
         /// <returns>带去重状态的新查询实例（不可变构建器，原实例不变，导航链随实例传递）。</returns>
         IIncludableEntityQuery<T, TPrevious> Distinct();

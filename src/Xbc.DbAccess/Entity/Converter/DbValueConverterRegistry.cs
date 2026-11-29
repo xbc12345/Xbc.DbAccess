@@ -6,7 +6,7 @@ namespace Xbc.DbAccess.Entity
     /// <para>全局转换器的优先级低于列级自定义转换器（[Column(ConverterType)]），高于默认类型转换。</para>
     /// <para>谓词语义（含 T 为 string 的全局转换器）：值域形态（等值/比较/IN/LIKE/判空/字符串变换）
     /// 的比较值经转换链与存储值同域比较；计数域值（Length/日期部分数值/Math 的数值）原样绑定不经转换链；
-    /// 详见 <see cref="ColumnAttribute.ConverterType"/> 文档。</para>
+    /// 见 <see cref="ColumnAttribute.ConverterType"/> 文档。</para>
     /// </summary>
     public static class DbValueConverterRegistry
     {
@@ -45,7 +45,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 注册数据库值转换器。
         /// </summary>
-        /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包口径一致，
+        /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包规则一致，
         /// <c>Register&lt;int?&gt;</c> 与 <c>Register&lt;int&gt;</c> 互为同键）。</typeparam>
         /// <param name="converter">转换器实例。</param>
         public static void Register<T>(IDbValueConverter<T> converter)
@@ -67,7 +67,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 注册数据库值转换器（使用委托）。
         /// </summary>
-        /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包口径一致，
+        /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包规则一致，
         /// <c>Register&lt;int?&gt;</c> 与 <c>Register&lt;int&gt;</c> 互为同键）。</typeparam>
         /// <param name="convertFrom">数据库值转换为实体类型的函数。</param>
         /// <param name="convertTo">实体类型转换为数据库值的函数。</param>
@@ -109,7 +109,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 获取数据库值转换为实体类型的转换器。
         /// </summary>
-        /// <param name="type">目标属性类型（可空类型按基础类型查表，与注册口径一致）。</param>
+        /// <param name="type">目标属性类型（可空类型按基础类型查表，与注册规则一致）。</param>
         /// <returns>转换器委托，如果不存在则返回 null。</returns>
         public static Func<object, object> GetFromConverter(Type type)
         {
@@ -123,7 +123,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 获取实体类型转换为数据库值的转换器。
         /// </summary>
-        /// <param name="type">源属性类型（可空类型按基础类型查表，与注册口径一致）。</param>
+        /// <param name="type">源属性类型（可空类型按基础类型查表，与注册规则一致）。</param>
         /// <returns>转换器委托，如果不存在则返回 null。</returns>
         public static Func<object, object> GetToConverter(Type type)
         {
@@ -136,7 +136,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 解析注册表键：可空值类型按基础类型归一。
-        /// <para>注册/注销与查询共用此口径，框架内全部查询侧均以解包后的基础类型查表，
+        /// <para>注册/注销与查询共用此规则，框架内全部查询侧均以解包后的基础类型查表，
         /// 注册侧若以原样可空类型作键会永不命中，转换器静默失效。</para>
         /// </summary>
         private static Type ResolveKey(Type type)

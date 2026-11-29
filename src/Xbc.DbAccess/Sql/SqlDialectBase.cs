@@ -47,7 +47,7 @@ namespace Xbc.DbAccess
         public abstract ISavepointSqlDialect Savepoint { get; }
 
         /// <inheritdoc />
-        /// <remarks>自增取回方言为各自的无状态单例（与保存点方言同构：独立类承载协议，方言以属性挂载）。</remarks>
+        /// <remarks>自增取回方言为各自的无状态单例（与保存点方言相同：独立类承载协议，方言以属性挂载）。</remarks>
         public abstract IInsertIdentityDialect InsertIdentity { get; }
 
         /// <inheritdoc />

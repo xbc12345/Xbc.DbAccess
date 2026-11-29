@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 赋值表达式（<c>Expression&lt;Func&lt;T,TValues&gt;&gt;</c>）到 SET 子句赋值清单的翻译器，条件更新的前置设施。支持的表达式形态与异常类型详见 <see cref="Translate"/>。
+    /// 赋值表达式（<c>Expression&lt;Func&lt;T,TValues&gt;&gt;</c>）到 SET 子句赋值清单的翻译器，条件更新的前置设施。支持的表达式形态与异常类型见 <see cref="Translate"/>。
     /// </summary>
     internal static class SetClauseTranslator
     {
@@ -16,7 +16,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="assignment">赋值表达式，如 <c>x => new { Age = 18 }</c>。</param>
         /// <param name="metadata">实体元数据。</param>
-        /// <returns>按表达式出现顺序排列的赋值清单，元素为 (目标列, 属性域值) 元组——值为求值结果未应用列转换链，参数化时经 ColumnMetadata.CreateParameter 统一转换与绑定，参数命名由调用方经共享的参数名分配器完成。</returns>
+        /// <returns>按表达式出现顺序排列的赋值清单，元素为 (目标列, 属性域值) 元组；值为求值结果未应用列转换链，参数化时经 ColumnMetadata.CreateParameter 统一转换与绑定，参数命名由调用方经共享的参数名分配器完成。</returns>
         public static List<(ColumnMetadata Column, object Value)> Translate(LambdaExpression assignment, EntityMetadata metadata)
         {
             Guard.ThrowIfNull(assignment, nameof(assignment));

@@ -32,7 +32,7 @@ namespace Xbc.DbAccess
     /// </para>
     /// <para>
     /// 互斥关系（每个请求恰好一种结局）：<see cref="TotalRequests"/> = <see cref="TotalHits"/> + <see cref="TotalCreated"/> + <see cref="TotalExhausted"/> + <see cref="TotalCreateFailed"/> + <see cref="TotalCancelled"/>
-    /// （例外：池释放窗口期的飞行请求可能无结局计数——入口检查与信号量销毁的竞态，恒等式允许个位数偏差）。
+    /// （例外：池释放窗口期的飞行请求可能无结局计数，入口检查与信号量销毁存在竞态，恒等式允许个位数偏差）。
     /// </para>
     /// <para>
     /// 交叉关系（<see cref="TotalQueued"/> 是过程指标，与 <see cref="TotalHits"/> 在路径 B 重叠）：

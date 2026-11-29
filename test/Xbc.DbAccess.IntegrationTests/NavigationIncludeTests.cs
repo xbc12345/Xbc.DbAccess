@@ -150,7 +150,7 @@ namespace Xbc.DbAccess.IntegrationTests
             await SeedAsync(new EntitySet<ItNavCustomer>(DbAccess), new EntitySet<ItNavProduct>(DbAccess), entitySet, new EntitySet<ItNavOrderDetail>(DbAccess));
 
             // DISTINCT 父查询 + Include 拆查：重复源（UNION ALL ×2 = 6 行）经 DISTINCT 折叠为 3 行，
-            // 拆查 IN 键取自去重后的父行键——折叠与装配在同一链上语义正确
+            // 拆查 IN 键取自去重后的父行键，折叠与装配在同一链上语义正确
             var columns = $"{Qi("OrderId")}, {Qi("CustomerId")}, {Qi("Amount")}";
             var sql = $"SELECT {columns} FROM {Qi("it_nav_order")} UNION ALL SELECT {columns} FROM {Qi("it_nav_order")}";
 
@@ -173,7 +173,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var orders = new EntitySet<ItNavOrder>(DbAccess);
 
             // 种子 1200 客户各 1 订单：键数超过 SQLite(999)/Oracle(1000) 参数上限时 Include 拆查按上限分批
-            // （多次 IN 查询合并装配，跨批无重复无遗漏）；Pg/SqlServer/MySQL 上限更高则单批——同一断言覆盖两种执行形态
+            // （多次 IN 查询合并装配，跨批无重复无遗漏）；Pg/SqlServer/MySQL 上限更高则单批，同一断言覆盖两种执行形态
             var customerRows = Enumerable.Range(1, 1200).Select(i => new ItNavCustomer { Name = $"C{i:0000}" }).ToList();
             await customers.InsertRangeAsync(customerRows);
             await orders.InsertRangeAsync(customerRows.Select(c => new ItNavOrder { CustomerId = c.CustomerId, Amount = c.CustomerId }));
@@ -206,7 +206,7 @@ namespace Xbc.DbAccess.IntegrationTests
             // 内存侧：两个订单的外键已被回填为本方主键值
             Assert.All(customer.Orders, o => Assert.Equal(customer.CustomerId, o.CustomerId));
 
-            // 数据库侧：对方实体不入库（调用方负责）——订单表无行
+            // 数据库侧：对方实体不入库（调用方负责），订单表无行
             Assert.Equal(0, await orders.AsQuery().CountAsync());
 
             // 调用方入库后：外键已正确关联，Include 复核装配

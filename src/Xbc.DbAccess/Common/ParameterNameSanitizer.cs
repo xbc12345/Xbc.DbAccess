@@ -3,8 +3,8 @@ using System.Text;
 namespace Xbc.DbAccess.Common
 {
     /// <summary>
-    /// 参数名清理器：将任意基名（列名、字典键等）转换为各 provider 公认的合法参数名基名，规则详见 <see cref="CreateSafeName"/>。
-    /// 极端情况下不同基名清理后可能相同——仅当一方的非法字符序列转义后恰好与另一方的字面 "u+4位十六进制" 片段吻合
+    /// 参数名清理器：将任意基名（列名、字典键等）转换为各 provider 公认的合法参数名基名，规则见 <see cref="CreateSafeName"/>。
+    /// 极端情况下不同基名清理后可能相同，仅当一方的非法字符序列转义后恰好与另一方的字面 "u+4位十六进制" 片段吻合
     /// （如 "My Col" 转义为 "Myu0020Col" 与字面命名 "Myu0020Col"），此时命令构建因参数重名显式失败。
     /// </summary>
     internal static class ParameterNameSanitizer

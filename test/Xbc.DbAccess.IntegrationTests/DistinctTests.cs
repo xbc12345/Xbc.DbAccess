@@ -6,9 +6,9 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// 查询去重（Distinct）的真库回归：五方言上三路径的 DISTINCT 出口形态——
+    /// 查询去重（Distinct）的真库回归：五方言上三路径的 DISTINCT 出口形态：
     /// 实体全列包裹（无状态 / 纯排序 / 窗口内层先去重后取页 / Keyset 先去重再键集定位 / 聚合子查询包裹）、
-    /// 投影列集锚定分叉（Select 前 = 源行集、Select 后 = 裁剪外层前缀）、分组裁剪外层前缀（窗口态豁免守卫）。
+    /// Select 前对源全列去重与 Select 后对投影列去重的分叉（Select 前 = 源行集、Select 后 = 裁剪外层前缀）、分组裁剪外层前缀（窗口态豁免守卫）。
     /// SQL Server / Oracle 子类额外覆盖低版本兼容路径（ROW_NUMBER 包裹 / ROWNUM 三层嵌套）与 DISTINCT 层的组合。
     /// </summary>
     public abstract class DistinctTestsBase : RealDbTestBase
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             await SeedAsync(new EntitySet<DistinctUser>(DbAccess));
 
-            // 唯一合法顺序（先 Distinct 后 Skip/Take）：语义 = 去重后的稳定页——OFFSET 作用于去重后行集（4 行），
+            // 正确顺序（必须按先 Distinct 后 Skip/Take 的顺序）：语义是去重后的稳定页，OFFSET 作用于去重后行集（4 行），
             // 若误作先取页后去重，offset 将作用于 16 行重复源
             var page = await DuplicatePairSource()
                 .Distinct()
@@ -157,7 +157,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
         #endregion
 
-        #region 投影路径（列集锚定分叉）
+        #region 投影路径（Select 前对源全列去重、Select 后对投影列去重）
 
         [SkippableFact]
         public async Task Projection_AfterSelect_DistinctOnProjectionColumns()
@@ -165,7 +165,7 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             await SeedAsync(new EntitySet<DistinctUser>(DbAccess));
 
-            // Select 之后调用（列集 = Select 项）：外层裁剪前缀 SELECT DISTINCT 投影列组——
+            // Select 之后调用（对投影列去重）：外层裁剪前缀 SELECT DISTINCT 投影列组，
             // 8 行源投影为 4 个唯一城市对（Shanghai×3、Beijing×3 折叠）
             var rows = await new EntitySet<DistinctUser>(DbAccess).AsQuery()
                 .Select(u => new { u.City, u.Country })
@@ -182,8 +182,8 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             await SeedAsync(new EntitySet<DistinctUser>(DbAccess));
 
-            // Select 之前调用（列集 = 全列）：源查询 DISTINCT 化——源全行因 Id 唯一恒不重复，
-            // 去重后投影不再折叠（8 行）——与 Select 后调用（4 行）对照证明列集锚定分叉
+            // Select 之前调用（对源全列去重）：源查询 DISTINCT 化，源全行因 Id 唯一不会重复，
+            // 去重后投影不再折叠（8 行）；与 Select 后调用（4 行）对照证明去重列集的分叉
             var rows = await new EntitySet<DistinctUser>(DbAccess).AsQuery()
                 .Distinct()
                 .Select(u => new { u.City, u.Country })
@@ -246,7 +246,7 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             await SeedAsync(new EntitySet<DistinctUser>(DbAccess));
 
-            // 投影含键列：键列在分组 SELECT 中恒唯一，DISTINCT 退化为无害冗余（语义恒正确，行数不变）
+            // 投影含键列：键列在分组 SELECT 中不会重复，DISTINCT 退化为无害冗余（语义始终正确，行数不变）
             var rows = await new EntitySet<DistinctUser>(DbAccess).AsQuery()
                 .GroupBy(u => u.City)
                 .Select(g => new { City = g.Key, Cnt = g.Count() })
@@ -263,8 +263,8 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             await SeedAsync(new EntitySet<DistinctUser>(DbAccess));
 
-            // 分组路径豁免窗口守卫：键列在分组层恒唯一，DISTINCT 只有组页后的裁剪外层才有真实折叠作用，
-            // 位置天然唯一（窗口外层，先取组页后去重）——窗口态调用合法
+            // 分组路径豁免窗口守卫：键列在分组层不会重复，DISTINCT 只有组页后的裁剪外层才有实际去重效果，
+            // 位置不会重复（窗口外层，先取组页后去重），窗口态调用合法
             var rows = await new EntitySet<DistinctUser>(DbAccess).AsQuery()
                 .GroupBy(u => u.City)
                 .OrderByDescending(g => g.Count())
@@ -287,7 +287,7 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             await SeedAsync(new EntitySet<DistinctUser>(DbAccess));
 
-            // Distinct 在 GroupBy 之前调用（锚定客户端所见行集而非源行集）：源行不去重，组数不受影响（语义空转但状态真实生效于 SQL）
+            // Distinct 在 GroupBy 之前调用（作用于客户端所见行集而非源行集）：源行不去重，组数不受影响（语义空转但状态真实生效于 SQL）
             Assert.Equal(3, await new EntitySet<DistinctUser>(DbAccess).AsQuery().GroupBy(u => u.Country).CountAsync());
             Assert.Equal(3, await new EntitySet<DistinctUser>(DbAccess).AsQuery().Distinct().GroupBy(u => u.Country).CountAsync());
         }

@@ -50,7 +50,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             await DbAccess.ExecuteNonQueryAsync(BuildViewSql());
 
-            // 种子：3 客户（北京 2 单、上海 1 单、广州 0 单——LEFT JOIN 零订单行）
+            // 种子：3 客户（北京 2 单、上海 1 单、广州 0 单，LEFT JOIN 零订单行）
             var customers = new List<ViewCustomer>
             {
                 new ViewCustomer { Name = "Acme", City = "Beijing", Level = 3 },
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess.IntegrationTests
         {
             SkipIfDialectUnavailable();
 
-            // 视图 + 查询链：手写报表视图（过滤谓词在 SQL 内——Where 属 EntitySet 层）作为实体查询源，
+            // 视图 + 查询链：手写报表视图（过滤谓词在 SQL 内，Where 属 EntitySet 层）作为实体查询源，
             // 叠加排序与投影裁剪
             var rows = await DbAccess.FromSql<CustomerReportRow>(
                     $"SELECT * FROM {Qi(ViewName)} WHERE {Qi("TotalAmount")} > 0")
@@ -124,7 +124,7 @@ namespace Xbc.DbAccess.IntegrationTests
             Assert.Equal("Acme", page[1].Name);
             Assert.Equal(350m, page[1].TotalAmount);
 
-            // 窗口起点（偏移 0）为零订单行：LEFT JOIN 零订单行的报表值——COALESCE 兜底 0、CASE 兜底 0
+            // 窗口起点（偏移 0）为零订单行：LEFT JOIN 零订单行的报表值，COALESCE 兜底 0、CASE 兜底 0
             var zeroRow = await DbAccess.FromSql<CustomerReportRow>($"SELECT * FROM {Qi(ViewName)}")
                 .OrderBy(r => r.TotalAmount)
                 .ThenBy(r => r.CustomerId)
@@ -155,7 +155,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             // 手写复杂 SQL（CASE 派生列 + IN 子查询 + 比较过滤 + 手写 ORDER BY）直接作为实体查询源：
             // 「高质量订单」= 金额 >= 100 且属于 Level >= 2 客户的订单，按状态归类并标注客户名。
-            // 行序在 SQL 内定义——框架排序链（OrderBy）以裸列名引用派生表列，JOIN 源存在跨表同名列（Id）时产生歧义（SQLite 报错），
+            // 行序在 SQL 内定义，框架排序链（OrderBy）以裸列名引用派生表列，JOIN 源存在跨表同名列（Id）时产生歧义（SQLite 报错），
             // 手写多表 SQL 的行序应写进 SQL 或为源列取唯一别名
             var sql = $@"SELECT o.{Qi("Id")}, o.{Qi("Amount")},
                                 CASE WHEN o.{Qi("Status")} = 'Paid' THEN 1 ELSE 0 END AS {Qi("IsPaid")},

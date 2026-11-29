@@ -263,7 +263,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             public override int Depth => 0;
             public override int FieldCount => 2;
             public override bool HasRows => true;
-            // 关闭调用后（即使抛异常）驱动侧状态已流转为已关闭——与真实驱动行为一致
+            // 关闭调用后（即使抛异常）驱动侧状态已流转为已关闭，与真实驱动行为一致
             public override bool IsClosed => closed;
             public override int RecordsAffected => -1;
             public override object this[int ordinal] => throw new NotSupportedException();
@@ -288,7 +288,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             public override char GetChar(int ordinal) => 'A';
             public override Guid GetGuid(int ordinal) => StubGuid;
-            // 注意：DbDataReader.GetColumnSchema() 非 virtual——基类实现经 GetSchemaTable()(null) 得出空集合，
+            // 注意：DbDataReader.GetColumnSchema() 非 virtual，基类实现经 GetSchemaTable()(null) 得出空集合，
             // 转传测试（GetColumnSchema_PassThrough）断言空集合同样锁定该路径
 
             public override bool GetBoolean(int ordinal) => throw new NotSupportedException();

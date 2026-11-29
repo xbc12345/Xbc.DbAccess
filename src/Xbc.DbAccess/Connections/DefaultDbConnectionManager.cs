@@ -39,7 +39,7 @@ namespace Xbc.DbAccess
             ThrowIfDisposed();
             statistics.RecordRequest();
 
-            // 与 Diagnostics 组件共享同一时钟源，追踪耗时口径一致
+            // 与 Diagnostics 组件共享同一时钟源，追踪耗时方式一致
             var startTimestamp = StopwatchClock.ElapsedTicks;
             DefaultDbConnection newConnection;
 

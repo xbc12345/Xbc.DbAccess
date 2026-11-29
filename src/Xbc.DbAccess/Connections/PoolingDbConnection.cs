@@ -379,7 +379,7 @@ namespace Xbc.DbAccess
             ThrowIfDisposed();
             ThrowIfRecycled();
 
-            // 委托基类实现：透传内部连接并记录挂起事务——回收（ReturnToPool）与复用（ActivateAsync）
+            // 委托基类实现：透传内部连接并记录挂起事务，回收（ReturnToPool）与复用（ActivateAsync）
             // 的挂事务防护依赖该记录（重写不调基类而直接透传会绕过记录，导致防护失效）
             return base.BeginDbTransaction(isolationLevel);
         }

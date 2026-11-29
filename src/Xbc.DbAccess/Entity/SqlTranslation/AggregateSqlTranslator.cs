@@ -290,7 +290,7 @@ namespace Xbc.DbAccess.Entity
             if (TypeHelper.IsAnonymousType(resultType))
                 return (columns, null);
 
-            // 命名键：成员名解析为绑定目标（可写属性优先、可写字段兜底）——g.Key 整体出列与多列初始化器同一规矩，
+            // 命名键：成员名解析为绑定目标（可写属性优先、可写字段兜底），g.Key 整体出列与多列初始化器同一规矩，
             // 解析产物固化进计划（原先此路径不做可写校验、延迟到 mapper 编译期按名重推才失败，现提前到构建期显式拒绝）
             var members = new MemberInfo[keyColumns.Count];
             for (var i = 0; i < keyColumns.Count; i++)
@@ -469,7 +469,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 解析实体成员表达式为经过资格验证的映射列：单级成员访问校验与未映射拒绝由 <see cref="EntityMetadata.ResolveColumn"/> 执行，
-        /// 多级路径的根为导航属性时给出导航专属引导（设计文档 §3.4），
+        /// 多级路径的根为导航属性时给出导航专属引导，
         /// 列资格守卫（JSON 存储属性/并发令牌/存储变换属性拒绝，枚举映射语义确定放行）与排序/聚合路径对齐。
         /// </summary>
         /// <param name="metadata">实体元数据。</param>
@@ -499,7 +499,7 @@ namespace Xbc.DbAccess.Entity
             if (column.IsConcurrencyToken)
                 throw new NotSupportedException($"属性 '{column.PropertyName}' 标记为并发令牌（[Column(IsConcurrencyToken = true)]），由框架乐观锁专用管理，不支持{usage}。");
 
-            // 转换器守卫（JSON 已在上方拦下）：存储值与属性值不同构，分组/聚合语义不可信
+            // 转换器守卫（JSON 已在上方拦下）：存储值与属性值不同，分组/聚合语义不可信
             if (column.HasConverterTransform)
                 throw new NotSupportedException($"属性 '{column.PropertyName}' 的存储值经自定义转换器变换，存储值与属性值不同构，不支持{usage}，请改用存储类型一致的属性。");
 
@@ -538,7 +538,7 @@ namespace Xbc.DbAccess.Entity
         /// 判空（string.IsNullOrEmpty/IsNullOrWhiteSpace）、Equals 改写、布尔键列裸谓词（[Col] = @p）、逻辑组合（&amp;&amp;/||/！）；
         /// 恒定谓词折叠为常量条件（1 = 1 / 1 = 0）。</para>
         /// <para>不支持：聚合上的算术运算（g.Sum(...) * 2）、条件聚合 g.Count(条件)、聚合内变换表达式（g.Sum(x => x.A + 1)）
-        /// 与引用分组参数的非键非聚合成员——聚合算术与条件聚合等形态可用嵌套查询或内存侧组合替代。</para>
+        /// 与引用分组参数的非键非聚合成员，聚合算术与条件聚合等形态可用嵌套查询或内存侧组合替代。</para>
         /// <para>每次翻译新建实例（片段与参数在实例上累积）；调用方对多个谓词的片段按 AND 合并并各自包裹括号。</para>
         /// </summary>
         /// <param name="predicate">HAVING 谓词表达式。</param>

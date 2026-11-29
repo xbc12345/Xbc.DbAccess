@@ -8,7 +8,7 @@ namespace Xbc.DbAccess
     /// 基类负责参数校验与 INSERT 主体拼接，自增 ID 输出子句由派生类按位置重写：
     /// 列清单与 VALUES 之间的（SQL Server 的 OUTPUT）重写 <see cref="BuildInsertOutputClauseBeforeValues"/>，
     /// 语句尾部的（RETURNING/RETURNING INTO）重写 <see cref="BuildInsertOutputClauseAfterValues"/>。
-    /// <para>组装链零方言依赖：列名与值均由调用方预引用/参数化后传入，本链只做拼接——引用语义由持有方言的调用方（如 <c>EntitySet</c>）承担。</para>
+    /// <para>组装链零方言依赖：列名与值均由调用方预引用/参数化后传入，本链只做拼接，引用语义由持有方言的调用方（如 <c>EntitySet</c>）承担。</para>
     /// </summary>
     internal abstract class InsertUpsertSqlBuilderBase : IInsertUpsertSqlBuilder
     {

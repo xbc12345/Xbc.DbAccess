@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.Common
     {
         /// <summary>
         /// 引用状态机单步：计算 SQL 在位置 <paramref name="i"/> 处的引用状态转移。覆盖字符串字面量与引用标识符
-        /// （单引号/双引号/反引号，''/""/`` 双写转义），供「仅对引用外文本操作」的扫描场景共用——
+        /// （单引号/双引号/反引号，''/""/`` 双写转义），供「仅对引用外文本操作」的扫描场景共用：
         /// 整体缩进（<see cref="IndentLines"/>）、参数占位符替换、ORDER BY 子句检测等，引用词法规则单点维护于此。
         /// <para>使用约定：调用方在扫描循环内以 <c>var consumed = ConsumeQuoteChar(sql, i, sql[i], ref quote);</c> 调用，
         /// consumed 大于 0 表示该字符属于引用上下文（按 consumed 推进并跳过引用外动作）；返回 0 表示引用外普通字符，

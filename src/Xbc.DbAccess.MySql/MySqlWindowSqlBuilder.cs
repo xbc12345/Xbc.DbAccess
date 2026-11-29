@@ -27,7 +27,7 @@ namespace Xbc.DbAccess.MySql
         /// <param name="offset">跳过的行数（分页换算或 Skip 直传）。</param>
         /// <param name="fetch">取回的行数（分页为 pageSize，Skip/Take 为查询级 Take）。</param>
         /// <param name="orderBy">ORDER BY 子句。</param>
-        /// <param name="appendRowOrder">是否保证输出行序；LIMIT/OFFSET 形态与该模式无关——
+        /// <param name="appendRowOrder">是否保证输出行序；LIMIT/OFFSET 形态与该模式无关，
         /// ORDER BY 与 LIMIT/OFFSET 是窗口语义的必需单元（无排序的窗口取任意行无意义），派生表内 ORDER BY 合法。</param>
         /// <param name="serverInfo">服务器信息。</param>
         /// <returns></returns>

@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 导航属性装配器，将已查询到的对方实体按键值匹配装配到本方实体的导航属性上；1:N 集合与 1:1 引用的
-    /// 键映射与装配细节分别详见 <see cref="PopulateChildren"/> 与 <see cref="PopulateReferences"/>。
+    /// 键映射与装配细节分别见 <see cref="PopulateChildren"/> 与 <see cref="PopulateReferences"/>。
     /// <para>读取对方实体（DbDataReader → 实体列表）由调用方完成，本类只做内存中的键值匹配与赋值，
     /// 装配逻辑与查询批次无关，适用于分批查询后的统一装配。</para>
     /// </summary>
@@ -38,7 +38,7 @@ namespace Xbc.DbAccess.Entity
         /// 将对方实体装配到本方实体的 1:N 集合导航属性上：ThisKeyColumn 为本方主键，OtherKeyColumn 为对方外键，
         /// 对方外键值等于本方主键值的记录归入对应本方实体。
         /// <para>未匹配到对方实体的本方实体，其导航属性被赋值为空列表（而非 null）；
-        /// 对方外键值为 null 的记录不参与分组；本方主键值为 null 时跳过装配，导航属性保持原值（含先前持有的旧列表——残留不清空）。
+        /// 对方外键值为 null 的记录不参与分组；本方主键值为 null 时跳过装配，导航属性保持原值（含先前持有的旧列表，残留不清空）。
         /// 本方主键重复的父实体各自得到内容相同的独立列表（主键应唯一，属畸形数据下的表现）。</para>
         /// <para>分组键未命中任何本方主键的对方实体不装配到任何本方实体，并经 <see cref="DiagnosticLog"/> 输出警告。
         /// 内存装配按 .NET 装箱值相等匹配：string 键可能因数据库排序规则大小写不敏感而 .NET 装配区分大小写导致丢配；

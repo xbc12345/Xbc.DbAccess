@@ -531,7 +531,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 浮点字段值为整数值（3.0）时投影到 int 属性：无损，应正常映射为 3（与谓词路径的有损舍入防护同口径）。
+        /// 浮点字段值为整数值（3.0）时投影到 int 属性：无损，应正常映射为 3（与谓词路径的有损舍入防护一致）。
         /// </summary>
         [Fact]
         public async System.Threading.Tasks.Task MapListAsync_浮点字段投影int属性_整数值应正常映射()

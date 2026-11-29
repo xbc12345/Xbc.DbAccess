@@ -18,7 +18,7 @@ namespace Xbc.DbAccess.Entity
         /// 键列比较（<c>g =&gt; g.Key.CustomerId == 5</c>）、
         /// 布尔键列裸谓词（<c>g =&gt; g.Key.IsActive</c>，与 Where 的布尔列裸谓词同款参数化比较）与逻辑组合（&amp;&amp;/||/!）；
         /// 常量与闭包值参数化，聚合上的算术运算与条件计数抛 <see cref="NotSupportedException"/>。
-        /// <para>多次调用按 AND 合并（与 Where 的多谓词语义一致）；分组接口不暴露 Where——分组后的过滤语义就是 Having。</para>
+        /// <para>多次调用按 AND 合并（与 Where 的多谓词语义一致）；分组接口不暴露 Where，分组后的过滤语义就是 Having。</para>
         /// </summary>
         /// <param name="predicate">分组谓词表达式，参数为 <see cref="IGrouping{TKey, TElement}"/>。</param>
         /// <returns>带分组过滤的新查询实例（不可变构建器，原实例不变）。</returns>
@@ -84,7 +84,7 @@ namespace Xbc.DbAccess.Entity
         /// 命名类型带参构造（按编译器实参绑定的构造函数位置映射）/初始化器组合；
         /// 多列选择器内的复合 <c>g.Key</c> 抛 <see cref="NotSupportedException"/>（引导展开为 g.Key.X 逐成员）。</para>
         /// <para>各列值转换与实体赋值一致（转换器列、枚举名列按各自配置转换）；聚合列无别名读取按位置映射，
-        /// SUM 建议用 long、AVG 建议用 decimal 承接（引擎返回类型差异见设计文档）。</para>
+        /// SUM 建议用 long、AVG 建议用 decimal 承接（聚合列无别名读取按位置映射，返回类型以引擎实际产出为准）。</para>
         /// </summary>
         /// <typeparam name="TResult">投影结果类型：单列为键/聚合值类型，多列为匿名类型、元组（ValueTuple）或命名类型。</typeparam>
         /// <param name="selector">分组投影选择器表达式。</param>

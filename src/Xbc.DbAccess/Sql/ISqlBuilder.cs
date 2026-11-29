@@ -7,13 +7,13 @@ namespace Xbc.DbAccess
     public interface ISqlBuilder
     {
         /// <summary>
-        /// INSERT/Upsert 语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载同构）。
+        /// INSERT/Upsert 语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载方式相同）。
         /// 各构建器恒返回实例。
         /// </summary>
         IInsertUpsertSqlBuilder InsertUpsert { get; }
 
         /// <summary>
-        /// 窗口查询语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载同构）。
+        /// 窗口查询语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载方式相同）。
         /// 各构建器恒返回实例。
         /// </summary>
         IWindowSqlBuilder Window { get; }

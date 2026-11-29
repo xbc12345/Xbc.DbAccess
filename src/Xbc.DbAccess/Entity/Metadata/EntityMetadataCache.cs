@@ -897,7 +897,7 @@ namespace Xbc.DbAccess.Entity
         /// 校验导航两端键列的配置兼容性。
         /// <para>键列不支持自定义转换器：外键值会在属性赋值（SetValue）和数据库参数（GetValueForDb）两个场景间流转，
         /// 应用转换器会导致两者不一致，破坏外键同步与导航装配的正确性。</para>
-        /// <para>键列不支持 EnumAsString/IsJson/IsConcurrencyToken：键的语义是单值等值匹配——EnumAsString 会令参数化形态
+        /// <para>键列不支持 EnumAsString/IsJson/IsConcurrencyToken：键的语义是单值等值匹配，EnumAsString 会令参数化形态
         /// （名称字符串）与对方键列存储形态（数值）不一致而静默不命中，IsJson 的复杂类型值无键语义，
         /// IsConcurrencyToken 是框架乐观锁专用的版本标记而非关系键。禁用清单是列级显式变换配置，
         /// 刻意不含全局转换器（键列经 GetValueForDb 参数化后全链路自洽，

@@ -13,7 +13,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 会话状态重置（backlog §10）的真库回归：连接回池时按方言执行复位命令
     /// （PostgreSQL DISCARD ALL / MySQL ROLLBACK + 会话变量复位），上一借用者留下的会话残留不透传给下一个借用者。
     /// <para>SQL Server 无用户级会话重置命令（sp_reset_connection 为驱动内部对象，显式 EXEC 恒报 Msg 208，
-    /// 旧实现的「重置失败→销毁换新」使池复用完全失效，已禁用）——按方言契约锁定「会话残留透传」行为。
+    /// 旧实现的「重置失败→销毁换新」使池复用完全失效，已禁用），按方言契约锁定「会话残留透传」行为。
     /// Oracle 与 SQLite 无对应重置机制（基类默认空序列），不设用例。</para>
     /// <para>池容量固定为 1（借-还-借必命中同一条连接），保证残留与复位发生在同一连接上可观测。</para>
     /// </summary>
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 case RealDbDialect.SqlServer:
                 {
                     // 方言契约：SqlServer 无用户级重置命令（sp_reset_connection 不可显式 EXEC），回池不复位、
-                    // 连接真实复用——上一借用者的临时表透传给下一借用者（如有隔离需求请改用内置池的 sp_reset_connection）
+                    // 连接真实复用：上一借用者的临时表透传给下一借用者（如有隔离需求请改用内置池的 sp_reset_connection）
                     await dbAccess.ExecuteNonQueryAsync("CREATE TABLE #it_session_reset (Id INT)");
                     var objectId = await dbAccess.ExecuteScalarAsync<int>("SELECT ISNULL(OBJECT_ID('tempdb..#it_session_reset'), -1)");
 
@@ -119,7 +119,7 @@ namespace Xbc.DbAccess.IntegrationTests
         protected override RealDbDialect Dialect => PgSql;
     }
 
-    /// <summary>会话状态重置的 SQL Server 真库用例（无用户级重置命令——锁定会话透传契约）。</summary>
+    /// <summary>会话状态重置的 SQL Server 真库用例（无用户级重置命令，锁定会话透传契约）。</summary>
     public class SqlServerSessionResetTests : SessionResetTestsBase
     {
         protected override RealDbDialect Dialect => RealDbDialect.SqlServer;

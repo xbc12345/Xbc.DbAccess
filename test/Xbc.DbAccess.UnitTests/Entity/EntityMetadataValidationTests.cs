@@ -5,7 +5,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 实体元数据构建器「非法配置拒绝」单元测试（Stryker NoCoverage 补齐）：
-    /// 锁定 EntityMetadataCache 构建期各验证拒绝分支——非法实体配置应抛 InvalidOperationException 且消息含关键定位片段。
+    /// 锁定 EntityMetadataCache 构建期各验证拒绝分支：非法实体配置应抛 InvalidOperationException 且消息含关键定位片段。
     /// 全部为纯单元测试，不需要数据库；每个替身实体用私有嵌套类，通过 EntityMetadataCache&lt;T&gt;.Metadata 触发构建。
     /// <para>刻意不覆盖的两处等价变异：源码 L748（GetTypeDisplayName 的三目字符串拼接，String 变异仅改变展示格式）、
     /// L779（IsNumericPrimaryKeyType 的 Block removal，等价变异），对异常行为无可观察影响。</para>
@@ -14,7 +14,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     {
         #region 测试实体（替身）
 
-        // L335：索引器标 [Column]——索引器没有单值列语义，不能进入映射路径
+        // L335：索引器标 [Column]，索引器没有单值列语义，不能进入映射路径
         private class IndexerColumnEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -28,7 +28,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        // L365：两个属性映射同一列名（大小写不敏感冲突）——INSERT/UPDATE 会生成重复列
+        // L365：两个属性映射同一列名（大小写不敏感冲突），INSERT/UPDATE 会生成重复列
         private class DuplicateColumnEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -41,7 +41,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Name2 { get; set; }
         }
 
-        // L372：复合主键——当前仅支持单列主键
+        // L372：复合主键，当前仅支持单列主键
         private class CompositePkEntity
         {
             [XbcDbEntity.PrimaryKey]
@@ -51,7 +51,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Key2 { get; set; }
         }
 
-        // L380：多个标识列——通常一张表只有一个自增列
+        // L380：多个标识列，通常一张表只有一个自增列
         private class DuplicateIdentityEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -61,21 +61,21 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Seq { get; set; }
         }
 
-        // L436：属性名 "Id" 符合主键命名约定却被误标 [Column]——会被同时识别为主键与列映射
+        // L436：属性名 "Id" 符合主键命名约定却被误标 [Column]，会被同时识别为主键与列映射
         private class ConventionPkColumnEntity
         {
             [XbcDbEntity.Column]
             public int Id { get; set; }
         }
 
-        // L436：属性名 "Id" 符合主键命名约定却被误标 [Navigation]——放行会使同一属性同时进入列与导航集合
+        // L436：属性名 "Id" 符合主键命名约定却被误标 [Navigation]，放行会使同一属性同时进入列与导航集合
         private class ConventionPkNavigationEntity
         {
             [XbcDbEntity.Navigation]
             public int Id { get; set; }
         }
 
-        // L505：主键为可空类型（int?）——主键不可为 NULL
+        // L505：主键为可空类型（int?），主键不可为 NULL
         private class NullablePkEntity
         {
             [XbcDbEntity.PrimaryKey]
@@ -102,7 +102,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Value { get; set; }
         }
 
-        // L560：非基础类型属性标 [Column] 但未配 ConverterType 且非 IsJson——无法完成读写转换
+        // L560：非基础类型属性标 [Column] 但未配 ConverterType 且非 IsJson，无法完成读写转换
         private class NonPrimitiveColumnEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -112,7 +112,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public ComplexPayload Payload { get; set; }
         }
 
-        // L608：属性 getter 抛异常——初始值是跳过赋值判定的比较基准，构建期读取即报出
+        // L608：属性 getter 抛异常，初始值是跳过赋值判定的比较基准，构建期读取即报出
         private class ThrowingGetterEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -135,7 +135,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Code { get; set; }
         }
 
-        // L682：基础类型（string 可直接映射列）误标 IsJson——会改变列存储形态并禁用文本匹配
+        // L682：基础类型（string 可直接映射列）误标 IsJson，会改变列存储形态并禁用文本匹配
         private class StringIsJsonEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -145,7 +145,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Name { get; set; }
         }
 
-        // L706：转换器私有构造——构建元数据时无法实例化转换器
+        // L706：转换器私有构造，构建元数据时无法实例化转换器
         private sealed class PrivateCtorConverter
         {
             private PrivateCtorConverter()
@@ -269,7 +269,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
         }
 
-        // L285：导航对方为 string——string 是最常见的误用类型
+        // L285：导航对方为 string，string 是最常见的误用类型
         private class NavStringTargetEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -289,7 +289,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public object Payload { get; set; }
         }
 
-        // L278：导航对方为接口——接口无法实例化，不能作为实体
+        // L278：导航对方为接口，接口无法实例化，不能作为实体
         private class NavInterfaceTargetEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -309,7 +309,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public AbstractNavTarget Target { get; set; }
         }
 
-        // L278：导航对方为值类型——值类型没有引用语义
+        // L278：导航对方为值类型，值类型没有引用语义
         private class NavValueTypeTargetEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -329,7 +329,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public Action Callback { get; set; }
         }
 
-        // L884：导航集合为 Dictionary<K,V>——不能接受 List<T> 赋值，集合类型不受支持
+        // L884：导航集合为 Dictionary<K,V>，不能接受 List<T> 赋值，集合类型不受支持
         private class NavDictionaryEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -339,7 +339,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public Dictionary<string, NavSimpleChildEntity> Children { get; set; }
         }
 
-        // L932：对方外键列配置了 ConverterType——键值在实体赋值与数据库参数两个场景流转，应用转换器会不一致
+        // L932：对方外键列配置了 ConverterType，键值在实体赋值与数据库参数两个场景流转，应用转换器会不一致
         private class NavKeyConverterChildEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -358,7 +358,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public List<NavKeyConverterChildEntity> Children { get; set; }
         }
 
-        // L935：对方外键列配置 EnumAsString——名称字符串存储与对方键存储形态不一致会静默不命中
+        // L935：对方外键列配置 EnumAsString，名称字符串存储与对方键存储形态不一致会静默不命中
         private enum NavKeyTestStatus
         {
             A,
@@ -383,7 +383,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public List<NavKeyEnumChildEntity> Children { get; set; }
         }
 
-        // L938：对方外键列配置 IsJson——复杂类型 JSON 值无单值等值匹配的键语义
+        // L938：对方外键列配置 IsJson，复杂类型 JSON 值无单值等值匹配的键语义
         private sealed class NavKeyJsonPayload
         {
             public string Value { get; set; }
@@ -407,7 +407,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public List<NavKeyJsonChildEntity> Children { get; set; }
         }
 
-        // L941：对方外键列是并发令牌——令牌由框架乐观锁专用管理，无键语义
+        // L941：对方外键列是并发令牌，令牌由框架乐观锁专用管理，无键语义
         private class NavKeyTokenChildEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -729,9 +729,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #region 实体类型校验拒绝（顶层入口）
 
-        // 说明：IsValidEntityType 中「未闭合泛型（L282）」分支经导航路径不可达——C# 无法把开放泛型类型
+        // 说明：IsValidEntityType 中「未闭合泛型（L282）」分支经导航路径不可达，C# 无法把开放泛型类型
         // 声明为属性类型，顶层入口在进入校验前已单独报错（既有测试已覆盖）；「匿名类型（L289）」分支
-        // 同理不可达——匿名类型无法作为实体/导航属性类型显式声明。
+        // 同理不可达，匿名类型无法作为实体/导航属性类型显式声明。
 
         [Fact]
         public void GetMetadata_实体类型为数组_应抛出InvalidOperationException()
@@ -756,7 +756,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 导航构建拒绝——对方类型
+        #region 导航构建拒绝：对方类型
 
         [Fact]
         public void Metadata_导航对方为string_应抛出InvalidOperationException()
@@ -826,7 +826,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 导航构建拒绝——集合形态与键列
+        #region 导航构建拒绝：集合形态与键列
 
         [Fact]
         public void Metadata_导航集合为Dictionary_应抛出InvalidOperationException()
@@ -887,7 +887,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 导航构建拒绝——键名与推断
+        #region 导航构建拒绝：键名与推断
 
         [Fact]
         public void Metadata_ThisKey属性名不存在_应抛出InvalidOperationException()

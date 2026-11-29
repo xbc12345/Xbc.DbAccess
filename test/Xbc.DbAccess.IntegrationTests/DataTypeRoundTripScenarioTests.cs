@@ -28,7 +28,7 @@ namespace Xbc.DbAccess.IntegrationTests
         {
             SkipIfDialectUnavailable();
             // SQLite 跳过：System.Data.SQLite 驱动默认将 Guid 参数绑定为 BLOB，与 text 列（DdlGenerator 的
-            // Guid 映射）读写不一致，GUIDFormat=PlainText 连接串选项在当前驱动版本未生效——Guid 主键在
+            // Guid 映射）读写不一致，GUIDFormat=PlainText 连接串选项在当前驱动版本未生效，Guid 主键在
             // SQLite 建议以 string 主键承载（其余四方言的 Guid 主键往返由此用例锁定）
             Skip.If(Dialect == RealDbDialect.Sqlite, "System.Data.SQLite 的 Guid 绑定格式与 text 列不一致，往返不成立。");
 
@@ -75,8 +75,8 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task DecimalPrecision_RoundTrip()
         {
             SkipIfDialectUnavailable();
-            // 精度口径：DDL 层列精度由 DdlGenerator 决定（单元层已测映射），本用例取各方言列精度内的
-            // 代表值验证「参数化写入与读回一致」语义——SQLite 列为 REAL（IEEE double，15-17 位有效数字），
+            // 精度规则：DDL 层列精度由 DdlGenerator 决定（单元层已测映射），本用例取各方言列精度内的
+            // 代表值验证「参数化写入与读回一致」语义，SQLite 列为 REAL（IEEE double，15-17 位有效数字），
             // 统一取 10 位有效数字保证全方言无损往返
             var amount = 1234567890.12m;
             var probe = new DtypeProbe { Id = NewId(), Name = "decimal", Amount = amount };
@@ -124,7 +124,7 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task StringEdgeValues_RoundTrip()
         {
             SkipIfDialectUnavailable();
-            // 换行/制表/引号/中英混合长文本（口径对齐 DdlGenerator 字符串列 nvarchar(400)，取 380 字符）
+            // 换行/制表/引号/中英混合长文本（与 DdlGenerator 字符串列 nvarchar(400) 的约定对齐，取 380 字符）
             var longText = new string('长', 180) + "\r\n\t'\";\n" + new string('x', 180) + "混合文本--尾部";
             var probe = new DtypeProbe { Id = NewId(), Name = "edge", LongText = longText };
             await Probes.InsertAsync(probe);
@@ -158,7 +158,7 @@ namespace Xbc.DbAccess.IntegrationTests
         {
             SkipIfDialectUnavailable();
 
-            // 取消令牌传播的方言行为不齐（SQLite 等驱动不检查已取消令牌，命令直接完成）——
+            // 取消令牌传播的方言行为不齐（SQLite 等驱动不检查已取消令牌，命令直接完成），
             // 本用例不赌「必须抛」：抛则必须为取消/驱动异常，不抛则完成；核心断言是连接正常归还不影响后续查询
             using var cts = new CancellationTokenSource();
             await cts.CancelAsync();
@@ -178,10 +178,10 @@ namespace Xbc.DbAccess.IntegrationTests
 
         #region 测试实体
 
-        /// <summary>主键值生成（32 位无连字符小写形式，string 主键口径）。</summary>
+        /// <summary>主键值生成（32 位无连字符小写形式，string 主键约定）。</summary>
         private static string NewId() => Guid.NewGuid().ToString("N");
 
-        /// <summary>数据类型往返探针实体（本测试类专属，表名 it_dtype_probe；string 主键——SQLite 驱动的
+        /// <summary>数据类型往返探针实体（本测试类专属，表名 it_dtype_probe；string 主键，SQLite 驱动的
         /// Guid 绑定格式与 text 列不一致，Guid 主键由独立的 GuidPkProbe 实体承载）。</summary>
         [Table("it_dtype_probe")]
         public class DtypeProbe
@@ -196,7 +196,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             public decimal Amount { get; set; }
 
-            /// <summary>SqlServer datetime 列下限为 1753 年，default(DateTime) 会溢出——默认给合法时间，毫秒用例显式覆盖。</summary>
+            /// <summary>SqlServer datetime 列下限为 1753 年，default(DateTime) 会溢出，默认给合法时间，毫秒用例显式覆盖。</summary>
             public DateTime CreatedAt { get; set; } = new DateTime(2026, 1, 1);
 
             public string LongText { get; set; }

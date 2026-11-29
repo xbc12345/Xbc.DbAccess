@@ -98,7 +98,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重，与 EF Core 的 Distinct 口径一致）。
+        /// 去重：对查询结果整体做 DISTINCT，按全部映射列组合去重（与 EF Core 的 Distinct 一致）。
         /// </summary>
         public IEntityQuery<T> Distinct()
         {
@@ -128,8 +128,8 @@ namespace Xbc.DbAccess.Entity
 
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(keySelector, entityMetadata);
 
-            // DISTINCT 锚定客户端所见行集（设计 §2，调用位置不敏感）：分组后的客户端行集是裁剪后的投影输出，
-            // distinct 状态随 GroupBy 传入分组查询，经 Select 落到裁剪外层前缀（分组层键列恒唯一，源行不去重）
+            // GroupBy 之前设置的 Distinct 表示对最终返回行去重，状态随 GroupBy 传入分组查询，
+            // 经 Select 落到裁剪外层（分组层键列不会重复，源行不需要去重）
             return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns, distinct: distinct);
         }
         #endregion

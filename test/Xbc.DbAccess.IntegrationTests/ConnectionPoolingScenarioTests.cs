@@ -84,7 +84,7 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task Pool_ConcurrentBorrowing_QueuesAndRecyclesWithinMax()
         {
             SkipIfDialectUnavailable();
-            // Max=2：6 个并发任务（各自独立 IDbAccess 实例——同一实例禁止并发）排队借用，
+            // Max=2：6 个并发任务（各自独立 IDbAccess 实例，同一实例禁止并发）排队借用，
             // 物理连接数不超过 Max，归还后回收复用
             using var factory = CreatePooledDbAccessFactory(minPoolSize: 0, maxPoolSize: 2, connectionWaitTimeout: TimeSpan.FromSeconds(10));
             var baseline = new StatsBaseline(GetPoolStats(factory));

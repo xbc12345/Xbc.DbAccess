@@ -26,7 +26,7 @@ namespace Xbc.DbAccess.Entity
         protected readonly List<(ColumnMetadata Column, bool Descending)> orderings;
         protected readonly int? skip;// 窗口跳过行数（OFFSET 语义）
         protected readonly int? take;// 窗口取行数（FETCH/LIMIT 语义）
-        protected readonly bool distinct;// 去重状态（Distinct 算子设置，锚定客户端所见行集；终结执行时按执行形态选择 SQL 出口）
+        protected readonly bool distinct;// 去重状态（Distinct 算子设置，对查询最终返回的行去重；终结执行时按执行形态选择 SQL 出口）
 
         /// <summary>
         /// 是否包含导航属性。
@@ -108,7 +108,7 @@ namespace Xbc.DbAccess.Entity
             {
                 executedSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
 
-                // DISTINCT 进源查询包裹层（无窗口：包裹即去重；窗口态：DISTINCT 内层在窗口之内，语义 = 先去重后取页）
+                // DISTINCT 进源查询包裹层（无窗口：包裹即去重；窗口态：DISTINCT 内层在窗口之内，先去重后取页）
                 if (distinct)
                     executedSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(executedSql);
 
@@ -206,7 +206,7 @@ namespace Xbc.DbAccess.Entity
             if (hasWindowState)
             {
                 // 含窗口：走方言窗口路径（窗口子查询包裹源查询；ValidateWindowState 已保证窗口态必有 Take）。
-                // DISTINCT 内层在窗口之内（语义 = 去重后的稳定页，唯一合法顺序为先 Distinct 后 Skip/Take 的守卫保证链序）
+                // DISTINCT 内层在窗口之内（先去重后取页；窗口态与 DISTINCT 的顺序由守卫保证）
                 executedSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
                 if (distinct)
                     executedSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(executedSql);
@@ -356,15 +356,13 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// Distinct 共用核心：校验后设置去重状态，构造派生实例（复制式派生，幂等——重复调用返回同态实例）。
+        /// Distinct 共用核心：窗口态校验后设置去重状态并返回新实例（原实例不变，重复调用结果相同）。
         /// </summary>
         /// <returns>带去重状态的派生查询实例。</returns>
         protected EntityQueryBase<T> DistinctCore()
         {
-            // 消歧守卫（设计 §2 末条）：窗口态后调 Distinct 抛。窗口后的 DISTINCT 若静默放行，从 EF Core 过来的用户会按链序
-            // 心智误读为「页内去重」（Skip(10).Take(5).Distinct() 在 EF Core 下先分页再去重，页内行数不定、跨页可能重复），
-            // 结果与预期不符且不自知；守卫后窗口 × DISTINCT 只有唯一合法顺序（先 Distinct 后 Skip/Take，语义 = 去重后的稳定页）。
-            // 排序无需守卫：排序是行序操作、DISTINCT 是行集操作，两者正交
+            // 分页之后再去重，结果不符合直觉：EF Core 下 Skip(10).Take(5).Distinct() 是先分页再去重，
+            // 每页行数不定、跨页可能重复。禁止这种写法，统一按先去重、后取页的顺序构建。
             if (skip.HasValue || take.HasValue)
                 throw new InvalidOperationException("已设置窗口（Skip/Take）后不能再调用 Distinct：窗口后的去重存在「页内去重」的链序歧义，请按「先 Distinct 后 Skip/Take」的顺序构建查询（先去重、后取页）。");
 
@@ -595,10 +593,10 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 构建聚合目标 SQL：窗口状态时为窗口行集（统计窗口内行，窗口状态先经终结端校验）；否则为原始查询。
-        /// <para>DISTINCT 状态在聚合出口以子查询包裹生效（设计 §4 出口矩阵）：无窗口态为 DISTINCT 源行集
+        /// <para>DISTINCT 状态在聚合出口以子查询包裹生效：无窗口态为去重后的源行集
         /// （SELECT COUNT(*) FROM (SELECT DISTINCT …) 别名，与 EF Core <c>Distinct().Count()</c> 一致）；
-        /// 窗口态 DISTINCT 内层在窗口之内（先去重后取页，守卫保证的唯一合法顺序）——与列表终结对同一链
-        /// 给出一致的行集（ToListAsync 返回去重页，CountAsync 即统计该页行数），避免语义分歧。</para>
+        /// 窗口态 DISTINCT 内层在窗口之内（先去重后取页），与列表终结对同一链给出一致的行集
+        /// （ToListAsync 返回去重页，CountAsync 即统计该页行数）。</para>
         /// </summary>
         private async Task<string> BuildAggregateTargetSqlAsync()
         {
@@ -659,8 +657,8 @@ namespace Xbc.DbAccess.Entity
 
             var plan = ResolveProjectionPlan(selector);
 
-            // 列集锚定分叉（设计 §4 注②）：Distinct 在 Select 之前调用时列集 = 全列（投影尚未发生），
-            // DISTINCT 作用于源行集（源查询 DISTINCT 化），随 Select 传入投影执行器为 sourceDistinct 形态
+            // Distinct 在 Select 之前调用：此时投影尚未发生，DISTINCT 作用于源表全列（先去重、后取页、再投影），
+            // 状态随 Select 传入投影执行器（区别于 Select 之后 Distinct 的投影列去重）
             return new ProjectedEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters, orderings, skip, take, plan, distinct);
         }
 
@@ -668,7 +666,7 @@ namespace Xbc.DbAccess.Entity
         /// 解析投影选择器为列组与成员绑定：单级映射列 → 单列（经 <see cref="EntityMetadata.ResolveColumn"/> 统一解析，未映射/导航/计算表达式由其拒绝）；
         /// 匿名类型（<c>x => new {{ ... }}</c>）与元组（<c>x => ValueTuple.Create(x.A, x.B)</c>）→ 按序多列（构造器位置映射；
         /// 元组字面量在表达式树中不可编译（CS8143），仅支持 Create 调用形态且无元素名）；
-        /// 命名类型带参构造（<c>x => new Dto(x.A, x.B)</c>）→ 实参序多列（编译器按实参类型绑定的构造函数位置映射，多构造重载由编译器各自消歧）；
+        /// 命名类型带参构造（<c>x => new Dto(x.A, x.B)</c>）→ 实参序多列（编译器按实参类型绑定的构造函数位置映射，多构造重载时由编译器按实参类型选定其一）；
         /// 命名类型初始化器（<c>x => new Dto {{ M1 = x.A, M2 = x.B }}</c>）→ 绑定序多列（无参构造 + 按成员名赋值，要求目标成员可写）。
         /// <para>映射形态识别与共同守卫（带参构造 + 初始化器混合形态、非简单赋值绑定）由 <see cref="MemberMappingParser"/> 单点执行；
         /// 剩余校验（抛 <see cref="NotSupportedException"/>）：空形态（零配对）、带参构造的构造函数归属/参数数不符（手搭树）、重复绑定同一成员、绑定到只读成员、绑定右侧非映射列（由 <see cref="EntityMetadata.ResolveColumn"/> 拒绝）。</para>
@@ -680,7 +678,7 @@ namespace Xbc.DbAccess.Entity
             var body = selector.Body.StripConversions();
             var kind = MemberMappingParser.TryParse(body, out var mappings);
 
-            // 非映射形态为单列投影（成员访问等），走统一的列选择器解析——
+            // 非映射形态为单列投影（成员访问等），走统一的列选择器解析：
             // 未映射成员、导航属性与计算表达式由 ResolveColumn 以对应的异常类型与消息拒绝
             if (kind == MemberMappingKind.None)
                 return ProjectionPlan.Scalar(new[] { entityMetadata.ResolveColumn(selector) });
@@ -698,7 +696,8 @@ namespace Xbc.DbAccess.Entity
                 // 匿名类型与元组：位置映射，成员名不参与映射（匿名类型由编译器保证属性名唯一且只读，经构造函数赋值；
                 // 元组无元素名可提取，经构造函数位置赋值，消费端按位置或解构语义访问）。
                 // 构造函数统一在此捕获固化进计划（匿名：编译器绑定的 NewExpression.Constructor；
-                // 元组 Create 形态是方法调用、树中无 ConstructorInfo，反射取唯一公共构造——TRest 守卫已排除 8 元嵌套形态）
+                // 元组 Create 形态是方法调用、树中无 ConstructorInfo，反射取唯一公共构造
+                //（TRest 守卫已排除 8 元嵌套形态））
                 ConstructorInfo constructor;
                 if (body is NewExpression newExpression)
                 {
@@ -725,8 +724,8 @@ namespace Xbc.DbAccess.Entity
 
             if (kind == MemberMappingKind.Constructor)
             {
-                // 命名类型带参构造：编译器按实参类型绑定的构造函数（多构造重载已由 Roslyn 各自消歧），按实参序位置映射列，
-                // 成员名恒 null 不参与映射（构造实参不携带成员名，位置即映射——与元组形态同款式）
+                // 命名类型带参构造：编译器按实参类型绑定的构造函数（多构造重载时由 Roslyn 按实参类型选定其一），按实参序位置映射列，
+                // 成员名恒 null 不参与映射（构造实参不携带成员名，位置即映射，与元组形态同款）
                 var constructor = ((NewExpression)body).Constructor;
 
                 // 构造函数须归属结果类型自身：newobj 按 DeclaringType 精确创建实例，基类构造无法产出 TResult 实例兑现 lambda 返回契约；
@@ -817,11 +816,11 @@ namespace Xbc.DbAccess.Entity
             if (before && cursor == null)
                 throw new ArgumentNullException(nameof(cursor), "向前翻页需要游标实体定位取页起点，第一页请使用 KeysetAfterAsync（游标为 null 表示从第一页开始）。");
 
-            // 游标键列的存储变换（JSON/令牌/转换器）已在排序键解析端统一拒绝；枚举名称字符串放行——
+            // 游标键列的存储变换（JSON/令牌/转换器）已在排序键解析端统一拒绝；枚举名称字符串放行：
             // 游标参数经 CreateParameter 与存储值同域，行序（名称字母序）与游标比较序一致，翻页自洽
             var innerSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
 
-            // DISTINCT 锚定客户端行集：先去重再键集定位（重复行会虚增 OFFSET 行数导致翻页漂移）；
+            // DISTINCT 时先去重再键集定位：重复行会虚增 OFFSET 行数，导致翻页漂移
             // DISTINCT 层以 * 暴露全列，键集条件与窗口排序对派生表列的引用恒合法
             if (distinct)
                 innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);

@@ -18,19 +18,19 @@ namespace Xbc.DbAccess.Entity
         /// 匿名类型裸构造（NewExpression 的 Members 与 Arguments 一一对应，编译器生成），
         /// 配对按构造参数序排列；零实参为退化形态。
         /// <para>命名取「位置」而非「匿名」：零实参退化形态对任意类型的 NewExpression 都成立（不判匿名性），
-        /// 且与 <see cref="Tuple"/> 的区分止于表达式写法——两者下游共用同一位置装配（ProjectionPlan.Shape.Positional）。</para>
+        /// 且与 <see cref="Tuple"/> 的区分止于表达式写法，两者下游共用同一位置装配（ProjectionPlan.Shape.Positional）。</para>
         /// </summary>
         Positional,
 
         /// <summary>
         /// 元组构造（<see cref="ValueTuple"/> 的 Create 调用，或手工构建的 ValueTuple 构造函数 New），
-        /// 配对按元素序排列，成员名恒为 null——元组字面量在表达式树中不可编译（CS8143），Create 形态亦不携带元素名。
+        /// 配对按元素序排列，成员名恒为 null：元组字面量在表达式树中不可编译（CS8143），Create 形态亦不携带元素名。
         /// </summary>
         Tuple,
 
         /// <summary>
-        /// 命名类型带参构造（x => new T(x.Id, x.Name)）：编译器已按实参类型绑定具体构造函数（多构造重载由 Roslyn 各自消歧），
-        /// 配对按实参序排列，成员名恒为 null——构造实参不携带成员名，位置即映射（与 <see cref="Tuple"/> 同款式）。
+        /// 命名类型带参构造（x => new T(x.Id, x.Name)）：编译器已按实参类型绑定具体构造函数（多构造重载时由 Roslyn 按实参类型选定其一），
+        /// 配对按实参序排列，成员名恒为 null；构造实参不携带成员名，位置即映射（与 <see cref="Tuple"/> 同款式）。
         /// </summary>
         Constructor
     }
@@ -76,7 +76,7 @@ namespace Xbc.DbAccess.Entity
 
                 case NewExpression newExpression:
                     // 零实参为退化形态（手工构建表达式树可达，如 Expression.New(无参构造)）：不判类型直接以空配对返回，
-                    // 让"空形态"消息先行——该形态对任意类型的零实参 New 统一成立
+                    // 让"空形态"消息先行，该形态对任意类型的零实参 New 统一成立
                     if (newExpression.Arguments.Count == 0)
                     {
                         mappings = new List<(string MemberName, Expression ValueExpression)>();
@@ -111,8 +111,8 @@ namespace Xbc.DbAccess.Entity
                     }
 
                     // 命名类型带参构造（x => new T(x.Id, x.Name)）：编译器已按实参类型绑定具体构造函数
-                    // （多构造重载由 Roslyn 在编译期各自消歧，NewExpression.Constructor 即绑定结果），
-                    // 按实参序位置配对，成员名恒为 null（构造实参不携带成员名，位置即映射——与元组形态同款式）
+                    // （多构造重载时由 Roslyn 在编译期按实参类型选定其一，NewExpression.Constructor 即绑定结果），
+                    // 按实参序位置配对，成员名恒为 null（构造实参不携带成员名，位置即映射，与元组形态同款式）
                     mappings = new List<(string MemberName, Expression ValueExpression)>(newExpression.Arguments.Count);
                     foreach (var argument in newExpression.Arguments)
                     {
@@ -122,7 +122,7 @@ namespace Xbc.DbAccess.Entity
                     return MemberMappingKind.Constructor;
 
                 case MethodCallExpression methodCall:
-                    // 元组构造在表达式树中的唯一可编译形态：ValueTuple.Create(...)——元组字面量被编译器禁止（CS8143），
+                    // 元组构造在表达式树中的唯一可编译形态：ValueTuple.Create(...)，元组字面量被编译器禁止（CS8143），
                     // 按元素序位置配对，成员名恒为 null（该形态不携带元素名，元素名反射亦不可得）
                     if (methodCall.Method.DeclaringType == typeof(ValueTuple) && methodCall.Method.Name == "Create")
                     {

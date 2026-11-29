@@ -40,7 +40,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 带自定义转换器的数值列实体：属性 decimal、存储文本（模拟加密等不同构存储）——聚合守卫的测试载体。
+        /// 带自定义转换器的数值列实体：属性 decimal、存储文本（模拟加密等存储值与属性值不一致的场景），聚合守卫的测试载体。
         /// </summary>
         [XbcDbEntity.Table("AggregateTransform")]
         public class TransformEntity

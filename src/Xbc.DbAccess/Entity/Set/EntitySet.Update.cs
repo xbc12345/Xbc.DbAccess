@@ -86,7 +86,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 更新单个实体（无事务职责，由调用方保证）。全列 SET，要求完整实体（详见 <see cref="UpdateAsync(T, CancellationToken)"/>）。
+        /// 更新单个实体（无事务职责，由调用方保证）。全列 SET，要求完整实体（见 <see cref="UpdateAsync(T, CancellationToken)"/>）。
         /// <para>配置并发令牌列时：SET 换发新令牌并在成功后回填，WHERE 附带旧令牌等值条件；影响行数为 0 抛 <see cref="DbConcurrencyException"/>。</para>
         /// </summary>
         /// <param name="entity">实体。</param>

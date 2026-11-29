@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 分组键列：列元数据 + 复合键的成员名（单成员标量键为 null——g.Key 即键列本身，无成员可寻址）。
+    /// 分组键列：列元数据 + 复合键的成员名（单成员标量键为 null，g.Key 即键列本身，无成员可寻址）。
     /// </summary>
     internal sealed class GroupedKeyColumn
     {

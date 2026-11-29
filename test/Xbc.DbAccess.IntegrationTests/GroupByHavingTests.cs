@@ -168,7 +168,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 .Select(g => new { g.Key.CustomerId, g.Key.Region })
                 .ToListAsync();
 
-            // 两个 HAVING 谓词 AND 合并：Qty>=50 的组为 (2,West)=50 与 (1,East)=30? 否——仅 (2,West)=50
+            // 两个 HAVING 谓词 AND 合并：Qty>=50 的组为 (2,West)=50 与 (1,East)=30? 否，仅 (2,West)=50
             var row = Assert.Single(rows);
             Assert.Equal(2L, row.CustomerId);
             Assert.Equal("West", row.Region);
@@ -337,7 +337,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var entitySet = new EntitySet<GroupStatRow>(DbAccess);
             await SeedAsync(entitySet);
 
-            // OR 组合：Qty 和 >= 40 或键 == 4——(2,West)50✓、(3,East)40✓、(4,West)键命中✓；(1,East)30 被滤、(3,West)5 被滤
+            // OR 组合：Qty 和 >= 40 或键 == 4：(2,West)50✓、(3,East)40✓、(4,West)键命中✓；(1,East)30 被滤、(3,West)5 被滤
             var rows = await entitySet.AsQuery()
                 .GroupBy(u => new { u.CustomerId, u.Region })
                 .Having(g => g.Sum(x => x.Qty) >= 40 || g.Key.CustomerId == 4)
@@ -396,7 +396,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var entitySet = new EntitySet<GroupStatRow>(DbAccess);
             await SeedAsync(entitySet);
 
-            // NOT 包裹：!(Qty 和 < 30)——(4,West)10 与 (3,West)5 被排除
+            // NOT 包裹：!(Qty 和 < 30)，(4,West)10 与 (3,West)5 被排除
             var rows = await entitySet.AsQuery()
                 .GroupBy(u => new { u.CustomerId, u.Region })
                 .Having(g => !(g.Sum(x => x.Qty) < 30))
@@ -561,7 +561,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var entitySet = new EntitySet<GroupStatRow>(DbAccess);
             await SeedAsync(entitySet);
 
-            // 业务场景：源过滤后无数据（空报表页）——各终结面一致的空语义
+            // 业务场景：源过滤后无数据（空报表页），各终结面一致的空语义
             var query = entitySet
                 .Where(u => u.CustomerId == 999)
                 .GroupBy(u => new { u.CustomerId, u.Region });

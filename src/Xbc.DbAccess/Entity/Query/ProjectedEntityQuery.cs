@@ -20,7 +20,7 @@ namespace Xbc.DbAccess.Entity
         private readonly int? skip;// 窗口跳过行数（OFFSET 语义）
         private readonly int? take;// 窗口取行数（FETCH/LIMIT 语义）
         private readonly ProjectionPlan plan;// 投影映射计划（结果形态 + 投影列 + 成员绑定，构建期已解析，列序 = 结果集列序）
-        private readonly bool sourceDistinct;// Select 之前设置的 DISTINCT（列集 = 全列，源查询 DISTINCT 化，语义 = 全列去重 → 取页 → 投影）
+        private readonly bool sourceDistinct;// Select 之前在实体查询上设置的 DISTINCT（对源表全列去重：先去重、后取页、再投影）
         private readonly bool outputDistinct;// Select 之后调用的 DISTINCT（列集 = Select 项，外层裁剪 SELECT 前缀，作用于客户端所见行集）
 
         /// <summary>
@@ -158,14 +158,13 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 去重（Select 之后调用，列集锚定 Select 项）：外层裁剪 SELECT 前缀加 DISTINCT，作用于客户端所见行集。
-        /// <para>窗口态后调用抛 <see cref="InvalidOperationException"/>（消歧守卫，设计 §2 末条）；排序无需守卫（行序与行集操作正交）。
-        /// 两个 DISTINCT 形态可共存：sourceDistinct（Select 前设置，源行集全列去重）+ outputDistinct（本方法，投影列去重）。</para>
+        /// 去重（Select 之后调用）：对投影结果整体做 DISTINCT，最终返回给调用方的行不再重复。
+        /// <para>已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take
+        /// （原因同实体路径）。若 Select 之前已在实体查询上 Distinct（源全列去重），两者可叠加，语义依次生效。</para>
         /// </summary>
         public IProjectedEntityQuery<TResult> Distinct()
         {
-            // 消歧守卫：窗口态后调 Distinct 抛——Select 项列集的去重若放在窗口后，从 EF Core 过来的用户会按链序心智
-            // 误读为「页内去重」，结果与预期不符且不自知；唯一合法顺序为先 Distinct 后 Skip/Take（去重后的稳定页）
+            // 与实体路径同一守卫：窗口后的去重会被误读为「页内去重」，禁止
             if (skip.HasValue || take.HasValue)
                 throw new InvalidOperationException("已设置窗口（Skip/Take）后不能再调用 Distinct：窗口后的去重存在「页内去重」的链序歧义，请按「先 Distinct 后 Skip/Take」的顺序构建查询（先去重、后取页）。");
 
@@ -175,7 +174,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 构建单条截断的投影 SQL：源查询经排序截取后派生表包裹投影列（仅 ExecuteSingleAsync 窗口分支调用）。
         /// </summary>
-        /// <param name="fetch">截取行数，由调用方算好——Single 系 2 行（多条检测）与查询级 Take 的交集、First 系 1 行；调用前提为排序链非空（窗口态强制排序或纯排序），截断与排序是各方言的语法单元不可拆分。</param>
+        /// <param name="fetch">截取行数，由调用方算好：Single 系 2 行（多条检测）与查询级 Take 的交集、First 系 1 行；调用前提为排序链非空（窗口态强制排序或纯排序），截断与排序是各方言的语法单元不可拆分。</param>
         /// <returns>投影 SQL。</returns>
         private async Task<string> BuildSingleProjectionSqlAsync(int fetch)
         {
@@ -225,7 +224,7 @@ namespace Xbc.DbAccess.Entity
         /// 以派生表包裹内层查询（SELECT 投影列组 FROM (内层 SQL) 别名）；投影列清单逐列方言引用（结构性防注入）。
         /// <para>outputDistinct 时 SELECT 前缀加 DISTINCT（Select 之后调用的 Distinct，列集 = Select 项，作用于客户端所见行集）。</para>
         /// <para>有查询级排序时在外层追加 ORDER BY 兑现行序（窗口层 appendRowOrder=false 的行序契约在此补齐）；
-        /// DISTINCT 下排序列必须在 select 列表内——排序键未投影时交数据库报错（设计 §5，不守卫）。</para>
+        /// DISTINCT 下排序列必须在 select 列表内，排序键未投影时交数据库报错（不守卫）。</para>
         /// </summary>
         private string WrapDerivedTable(string innerSql)
         {

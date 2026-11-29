@@ -165,7 +165,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 }
 
                 // 场景 D：临时表上的实体映射链式查询（FromSql + OrderBy + 投影，批处理中间结果喂给业务查询；
-                // 过滤谓词在手写 SQL 内——Where 属 EntitySet 层，FromSql 产物为已过滤源）
+                // 过滤谓词在手写 SQL 内，Where 属 EntitySet 层，FromSql 产物为已过滤源）
                 var rows = await DbAccess.FromSql<RawTempRow>($"SELECT {Qi("Name")}, {Qi("Amount")} FROM {tempRef} WHERE {Qi("Amount")} >= 200")
                     .OrderBy(r => r.Amount)
                     .ToListAsync();

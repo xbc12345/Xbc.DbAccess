@@ -55,7 +55,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 自增取回协议方言（INSERT 语句自增 ID 的取回方式探测与取回 SQL 生成）：
-        /// 纯 SQL 片段生成的同层子协议，与 <see cref="Savepoint"/> 同构挂载（独立无状态单例）。
+        /// 纯 SQL 片段生成的同层子协议，与 <see cref="Savepoint"/> 同方式挂载（独立无状态单例）。
         /// 各方言恒返回实例。
         /// </summary>
         IInsertIdentityDialect InsertIdentity { get; }
@@ -113,7 +113,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 生成数值列 Math 函数的方言调用文本（<c>ABS/FLOOR/CEILING/SQRT/SIGN/POWER</c>），对应
         /// <see cref="Math"/> 的 Abs/Floor/Ceiling/Sqrt/Sign/Pow 静态调用（各方言同语义，仅拼写差异）。
-        /// 单参函数为 <c>name(col)</c>，Pow 为 <c>name(col, exponentParameter)</c>——指数参数占位名由翻译器生成传入（参数化、永不内联）。
+        /// 单参函数为 <c>name(col)</c>，Pow 为 <c>name(col, exponentParameter)</c>，指数参数占位名由翻译器生成传入（参数化、永不内联）。
         /// </summary>
         /// <param name="function">Math 函数种类。</param>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>

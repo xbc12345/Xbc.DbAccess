@@ -171,7 +171,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateAgg_SumWithoutSelector_Throws()
         {
-            // g.Sum() 无选择器形态（Enumerable.Sum(IEnumerable<int>) 可编译）——需要显式列选择器
+            // g.Sum() 无选择器形态（Enumerable.Sum(IEnumerable<int>) 可编译），需要显式列选择器
             var g = Expression.Parameter(typeof(IGrouping<long, Row>), "g");
             var call = Expression.Call(SumWithoutSelector(), Expression.Convert(g, typeof(IEnumerable<int>)));
             var lambda = Expression.Lambda<Func<IGrouping<long, Row>, int>>(call, g);
@@ -184,7 +184,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateAgg_SelectorNotLambda_Throws()
         {
-            // 选择器位置传入非 lambda 表达式（手搭：g.Count(null 谓词)）——条件计数形态显式拒绝
+            // 选择器位置传入非 lambda 表达式（手搭：g.Count(null 谓词)），条件计数形态显式拒绝
             var g = Expression.Parameter(typeof(IGrouping<long, Row>), "g");
             var countOpen = typeof(Enumerable).GetMethods(BindingFlags.Static | BindingFlags.Public)
                 .Single(m => m.Name == "Count" && m.IsGenericMethodDefinition
@@ -438,7 +438,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_TranslatorInstanceIsSingleUse()
         {
-            // 单键的 g.Key 整体参与比较（合法路径），并验证同一翻译实例不可复用（防片段累积）——
+            // 单键的 g.Key 整体参与比较（合法路径），并验证同一翻译实例不可复用（防片段累积），
             // 通过两次独立 TranslateHaving 均成功、同一片段一致来锁定公共入口每次新建实例的契约
             var keys = ParseKey(x => x.CustomerId);
             Expression<Func<IGrouping<long, Row>, bool>> predicate = g => g.Key >= 5;

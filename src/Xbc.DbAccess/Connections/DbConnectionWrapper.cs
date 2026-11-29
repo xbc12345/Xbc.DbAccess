@@ -157,7 +157,7 @@ namespace Xbc.DbAccess
                 innerConnection.Close();
 
             innerConnection.Dispose();
-            // 注意：base.Dispose(bool) 会虚调用 Close()——池化连接的 Close 被重写为 ReturnToPool。
+            // 注意：base.Dispose(bool) 会虚调用 Close()，池化连接的 Close 被重写为 ReturnToPool。
             // 此处安全依赖两点：①ActualDispose 已先 Exchange 进 Disposed 终态，ReturnToPool 的 CAS 全部落空；
             // ②Open 失败路径中基类保证 OnConnectionCreationFailed（退订回收/生命周期事件）先于本方法执行。
             // 改动状态机转换或该调用顺序时需重估此链条

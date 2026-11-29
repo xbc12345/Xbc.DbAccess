@@ -33,7 +33,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(context, nameof(context));
             ValidateBulkInsertOptions(options);
 
-            // 统一行长度校验（惰性，保持流式枚举，带行号）：三条路径共用此单点契约——
+            // 统一行长度校验（惰性，保持流式枚举，带行号）：三条路径共用此单点契约，
             // 原生 SqlBulkCopy/COPY 不物化行数据、下游无行校验，短行/长行只会以驱动级隐晦错误暴露
             context = new BulkInsertContext(
                 context.Schema,

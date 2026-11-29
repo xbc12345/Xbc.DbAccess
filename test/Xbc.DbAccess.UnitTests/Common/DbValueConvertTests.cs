@@ -375,7 +375,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Fact]
         public void ChangeType_LossyFractionalToInt_ConvertsSilently()
         {
-            // 引擎契约：无有损防护（doc 声明）——小数静默取整；实体列值的有损防护在内部策略层
+            // 引擎契约：无有损防护（doc 声明），小数静默取整；实体列值的有损防护在内部策略层
             var result = DbValueConvert.ChangeType<int>(3.7m);
 
             Assert.Equal(4, result);
@@ -384,7 +384,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Fact]
         public void ChangeType_FractionalMidpoint_UsesBankersRounding()
         {
-            // Convert.ChangeType 对中点值用银行家舍入（就近偶数）：2.5 → 2 而非四舍五入的 3——引擎契约的一部分
+            // Convert.ChangeType 对中点值用银行家舍入（就近偶数）：2.5 → 2 而非四舍五入的 3，引擎契约的一部分
             var result = DbValueConvert.ChangeType<int>(2.5m);
 
             Assert.Equal(2, result);

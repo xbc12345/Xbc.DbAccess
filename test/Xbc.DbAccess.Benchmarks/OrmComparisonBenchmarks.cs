@@ -57,7 +57,7 @@ namespace Xbc.DbAccess.Benchmarks
             sdDapperConnection = new System.Data.SQLite.SQLiteConnection(SdConnectionString);
             sdDapperConnection.Open();
 
-            // Xbc：启用连接池（框架推荐形态，连接复用与 EF/SqlSugar 常开口径一致）
+            // Xbc：启用连接池（框架推荐形态，连接复用方式与 EF/SqlSugar 常开连接一致）
             dbAccessFactory = new SqliteAccessFactory(new Xbc.DbAccess.DbConnectionOptions
             {
                 ConnectionString = SdConnectionString,

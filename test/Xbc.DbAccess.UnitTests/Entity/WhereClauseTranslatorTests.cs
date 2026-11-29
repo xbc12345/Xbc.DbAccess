@@ -37,7 +37,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public RowStatus Level { get; set; }
             public char Grade { get; set; }
 
-            // 带自定义转换器的列：LIKE/字符串变换/日期部分/Math 的转换语义测试载体（存储值与属性值不同构）
+            // 带自定义转换器的列：LIKE/字符串变换/日期部分/Math 的转换语义测试载体（存储值与属性值不同）
             [XbcDbEntity.Column(ConverterType = typeof(RowTokenConverter))]
             public string Token { get; set; }
 
@@ -53,10 +53,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等不同构存储）。
+        /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等存储值与属性值不一致的场景）。
         /// </summary>
         /// <summary>
-        /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等不同构存储）。
+        /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等存储值与属性值不一致的场景）。
         /// </summary>
         private sealed class RowTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
@@ -74,7 +74,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// Amount 列的模拟转换器：long 以编码字符串存储（模拟数值列的不同构存储）。
+        /// Amount 列的模拟转换器：long 以编码字符串存储（模拟数值列存储值与属性值不一致的场景）。
         /// </summary>
         private sealed class RowAmountConverter : Xbc.DbAccess.Entity.IDbValueConverter<long>
         {
@@ -495,7 +495,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_EnumAsStringOrderComparison_TranslatesByStoredValue()
         {
             // 枚举名称字符串列的大小比较放行（「合法就不拒绝」）：按存储值（名称字典序）翻译，
-            // 与枚举数值序的差异由用户自行把握——语义与 SUM/AVG 枚举聚合的放行同哲学
+            // 与枚举数值序的差异由用户自行把握，语义与 SUM/AVG 枚举聚合的放行同一原则
             var result = Translate(r => r.Level < RowStatus.Locked);
 
             Assert.Contains("Level < @", result.WhereClause);
@@ -661,7 +661,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_DatePartDateOnConverterColumn_ConvertsComparisonValue()
         {
-            // Date 为属性域值（截断零时刻的日期），与等值比较同口径经列转换链（ticks 数值化存储）
+            // Date 为属性域值（截断零时刻的日期），与等值比较一样经列转换链（ticks 数值化存储）
             var moment = new DateTime(2024, 1, 2);
             var result = Translate(r => r.SecuredAt.Date == moment);
 
@@ -885,7 +885,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => r.Name.Trim() == "Alice");
 
-            // Trim 发射 LTRIM(RTRIM(col)) 而非 TRIM(col)——标准 TRIM 需 SQL Server 2017+，嵌套形式全方言兼容
+            // Trim 发射 LTRIM(RTRIM(col)) 而非 TRIM(col)：标准 TRIM 需 SQL Server 2017+，嵌套形式全方言兼容
             Assert.Equal("LTRIM(RTRIM(Name)) = @Name", result.WhereClause);
             var parameter = Assert.Single(result.Parameters);
             Assert.Equal("@Name", parameter.ParameterName);
@@ -1205,7 +1205,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Bcl_CharExponentEqualsItsCodePointAsDouble()
         {
-            // 语言语义证明（不靠记忆推导）：C# char→double 是码点转换，'A' 与 65 同值——
+            // 语言语义证明（不靠记忆推导）：C# char→double 是码点转换，'A' 与 65 同值，
             // 这是指数必须翻译期转为 double 的依据（SQL 侧字符转数值的语义与 C# 不同）
             Assert.Equal(Math.Pow(2, 'A'), Math.Pow(2, 65));
         }
@@ -1275,7 +1275,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_NestedCoalesce_Throws()
         {
             // 嵌套空合并链（a ?? b ?? 0）不在列槽面：右侧为 Coalesce 节点、解析不出列，按引用检测显式拒绝
-            //（与嵌套 Math 等函数组合同一立场——列变换函数族一律一层）
+            //（与嵌套 Math 等函数组合同一立场：列变换函数族一律一层）
             var exception = Assert.Throws<NotSupportedException>(() => Translate(r => (r.Score ?? (int?)r.Age ?? 0) > 5));
 
             Assert.Contains("右侧不支持", exception.Message);
@@ -1707,7 +1707,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_FractionalDoubleOnIntColumn_KeepsOriginalValue()
         {
-            // r.Age == 3.7：Age 提升为 double 与常量比较，值带非零小数部分——若归一为 int 会静默舍入成 4，
+            // r.Age == 3.7：Age 提升为 double 与常量比较，值带非零小数部分，若归一为 int 会静默舍入成 4，
             // WHERE Age = 4 改写匹配行集（错数据）。防护保持原值 3.7 交数据库隐式比较（自然不命中，与手写 SQL 一致）
             var result = Translate(r => r.Age == 3.7);
 
