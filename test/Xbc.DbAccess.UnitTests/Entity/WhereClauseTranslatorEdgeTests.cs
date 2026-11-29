@@ -58,10 +58,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public override string QuoteIdentifier(string identifier) => identifier;
             public override string QuoteTableName(string schema, string tableName) => tableName;
-            public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => InsertIdentityMode.SelectLastInsertId;
-            public override string SelectLastInsertId(string columnName) => throw new NotSupportedException();
-            public override string GetDatePartExpression(string quotedColumn, DatePart part) => throw new NotSupportedException();
-            public override string BuildAverageExpression(string quotedColumn) => "AVG(" + quotedColumn + ")";
+            public override ISavepointSqlDialect Savepoint => throw new NotSupportedException();
+            public override IInsertIdentityDialect InsertIdentity => throw new NotSupportedException();
+            public override string GetDatePartFunction(string quotedColumn, DatePart part) => throw new NotSupportedException();
+            public override string GetAverageFunction(string quotedColumn) => "AVG(" + quotedColumn + ")";
         }
 
         /// <summary>纯翻译用参数构建器：@ 前缀 + 最小 DbParameter 桩。</summary>
@@ -140,12 +140,12 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_ConstantPredicate_Throws()
+        public void Translate_ConstantPredicate_FoldsToConstantCondition()
         {
-            // 常量谓词（恒真/恒假）：与数据库无关的条件显式拒绝
-            var ex = Assert.Throws<NotSupportedException>(() => Translate(r => true));
+            // 恒真谓词：翻译期求值折叠为常量条件（恒假为 1 = 0）
+            var result = Translate(r => true);
 
-            Assert.Contains("不支持常量谓词", ex.Message);
+            Assert.Equal("1 = 1", result.WhereClause);
         }
 
         [Fact]
@@ -201,7 +201,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var ex = Assert.Throws<NotSupportedException>(() => NewTranslator().Translate(lambda));
 
-            Assert.Contains("直连实体列", ex.Message);
+            Assert.Contains("元素不支持", ex.Message);
         }
 
         [Fact]
@@ -223,7 +223,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // （「接收者不是字符串类型」分支被表达式构造层的类型兼容检查挡住，属不可达防御）
             var ex = Assert.Throws<NotSupportedException>(() => Translate(r => r.Age.ToString() == "5"));
 
-            Assert.Contains("不支持方法", ex.Message);
+            Assert.Contains("不支持表达式", ex.Message);
         }
 
         [Fact]

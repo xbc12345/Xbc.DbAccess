@@ -70,8 +70,7 @@ namespace Xbc.DbAccess.Entity
         private string BuildPrimaryKeyEqualsClause(object entity, ParameterNameAllocator allocator, List<DbParameter> parametersList)
         {
             var pk = entityMetadata.PrimaryKey;
-            var pkValue = pk.GetValueForDb(entity);
-            var parameter = parameterBuilder.CreateParameter(allocator.Allocate(pk.ColumnName), pkValue, pk.DbType);
+            var parameter = pk.CreateParameter(parameterBuilder, allocator, pk.GetValue(entity));
             parametersList.Add(parameter);
             return $"{quotedPrimaryKeyColumnName} = {parameter.ParameterName}";
         }

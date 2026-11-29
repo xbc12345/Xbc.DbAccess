@@ -37,6 +37,23 @@ namespace Xbc.DbAccess.IntegrationTests
         }
 
         [SkippableFact]
+        public async Task BulkInsert_ExplicitBatchSize_SplitsBatchesAndInsertsAll()
+        {
+            SkipIfDialectUnavailable();
+
+            // 显式 BatchSize=100 触发分批执行（原生路径 SqlBulkCopy/COPY 分批、多值路径分批 INSERT）：
+            // 250 行 / 每批 100 → 3 批全部落地，行数无损且无跨批遗漏或重复
+            const int rowCount = 250;
+            var inserted = await DbAccess.BulkInsertAsync(
+                BuildContext(BuildRows(rowCount)),
+                new BulkInsertOptions { BatchSize = 100 });
+
+            Assert.Equal(rowCount, inserted);
+            Assert.Equal(rowCount, await DbAccess.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_bulk_order")}"));
+            Assert.Equal(rowCount, await DbAccess.ExecuteScalarAsync<int>($"SELECT COUNT(DISTINCT {Qi("Name")}) FROM {Qi("it_bulk_order")}"));
+        }
+
+        [SkippableFact]
         public async Task BulkInsert_InsertsRows_AndReturnsAffectedCount()
         {
             SkipIfDialectUnavailable();

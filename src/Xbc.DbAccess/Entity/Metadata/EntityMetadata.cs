@@ -151,6 +151,22 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
+        /// 生成全部映射列的方言引用列名清单：SELECT 的显式列清单（替代 SELECT *，未映射列不进入框架 SQL）。
+        /// </summary>
+        /// <param name="sqlDialect">SQL 方言（标识符引用）。</param>
+        /// <returns>全部映射列的引用列名，顺序与 <see cref="Columns"/> 一致。</returns>
+        internal List<string> GetQuotedColumnNames(ISqlDialect sqlDialect)
+        {
+            var quotedNames = new List<string>(Columns.Count);
+            foreach (var column in Columns)
+            {
+                quotedNames.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
+            }
+
+            return quotedNames;
+        }
+
+        /// <summary>
         /// 实体元数据构建器，用于在 <see cref="EntityMetadataCache"/> 中构建不可变的元数据实例。
         /// </summary>
         internal sealed class Builder

@@ -8,7 +8,7 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展（类似 Dapper 的匿名对象参数处理）：
+    /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展（匿名对象属性映射为命令参数）：
     /// 将多种形态的参数对象统一转换为 <see cref="DbParameter"/> 数组，支持的形态详见 <see cref="ConvertToDbParameters"/>。
     /// <para>Text 命令下自动将集合参数展开为 IN 子句的多个参数（如 @Ids 展开为 @Ids_0、@Ids_1）。</para>
     /// </summary>
@@ -247,7 +247,7 @@ namespace Xbc.DbAccess
                 {
                     sb.Append(sql, copyIndex, i - copyIndex);
 
-                    // IN (@ids) 写法已被括号包裹，原样替换；IN @ids（Dapper 风格）自动补括号
+                    // IN (@ids) 写法已被括号包裹，原样替换；IN @ids（无括号写法）自动补括号
                     if (NeedsListParentheses(sql, i))
                         sb.Append('(').Append(replacement).Append(')');
                     else
@@ -267,7 +267,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 判断展开后的参数列表（如 <c>@Ids_0, @Ids_1</c>）在占位符位置是否需要自动补括号：
-        /// 占位符处于 IN 关键字之后（Dapper 风格写法 <c>IN @Ids</c>）且括号尚未包裹时需要。
+        /// 占位符处于 IN 关键字之后（无括号写法 <c>IN @Ids</c>）且括号尚未包裹时需要。
         /// </summary>
         /// <param name="sql">SQL 语句（替换前的原文）。</param>
         /// <param name="placeholderIndex">占位符在 SQL 中的起始位置（含参数前缀）。</param>

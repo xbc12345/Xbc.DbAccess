@@ -4,7 +4,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 分组查询接口：GroupBy 之后的链式构建层（分组后过滤、分组结果排序与窗口），终结执行 CountAsync 与 Select 分派。
-    /// <para>lambda 参数为 BCL 的 <see cref="IGrouping{TKey, TElement}"/>（用户表达式真实可编译，与 EF Core 心智一致）；
+    /// <para>lambda 参数为 BCL 的 <see cref="IGrouping{TKey, TElement}"/>（用户表达式真实可编译）；
     /// 分组查询不物化组序列，经 <see cref="Select{TResult}"/> 出扁平行（First/Single/ToList 由投影终结面承担）。</para>
     /// <para>排序方法命名与签名与 <see cref="IEntityQuery{T}"/> 一致；窗口作用于分组结果集（须先排序，Skip 必配 Take）。</para>
     /// <para>所有链式方法复制状态新建实例（不可变构建器，原实例不变）；查询对象不可并发执行（与实体查询同约束）。</para>
@@ -14,8 +14,10 @@ namespace Xbc.DbAccess.Entity
     public interface IGroupedEntityQuery<T, TKey> where T : class
     {
         /// <summary>
-        /// 分组后过滤（HAVING）：谓词支持聚合比较（<c>g =&gt; g.Count() &gt;= 5</c>）、键列比较（<c>g =&gt; g.Key.CustomerId == 5</c>）
-        /// 与逻辑组合（&amp;&amp;/||/!）；常量与闭包值参数化，聚合间运算与条件计数抛 <see cref="NotSupportedException"/>。
+        /// 分组后过滤（HAVING）：谓词支持聚合比较（<c>g =&gt; g.Count() &gt;= 5</c>）、聚合间比较（<c>g =&gt; g.Count() == g.Sum(x =&gt; x.Amount)</c>，直拼翻译）、
+        /// 键列比较（<c>g =&gt; g.Key.CustomerId == 5</c>）、
+        /// 布尔键列裸谓词（<c>g =&gt; g.Key.IsActive</c>，与 Where 的布尔列裸谓词同款参数化比较）与逻辑组合（&amp;&amp;/||/!）；
+        /// 常量与闭包值参数化，聚合上的算术运算与条件计数抛 <see cref="NotSupportedException"/>。
         /// <para>多次调用按 AND 合并（与 Where 的多谓词语义一致）；分组接口不暴露 Where——分组后的过滤语义就是 Having。</para>
         /// </summary>
         /// <param name="predicate">分组谓词表达式，参数为 <see cref="IGrouping{TKey, TElement}"/>。</param>

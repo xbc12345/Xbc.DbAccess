@@ -62,6 +62,15 @@ namespace Xbc.DbAccess.Entity
         IEntityQuery<T> Take(int count);
 
         /// <summary>
+        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重），无参算子、复制式派生（幂等，重复调用同态实例）。
+        /// <para>语义锚定客户端所见行集（调用位置不敏感）：先去重后排序/取页；已设置窗口（Skip/Take）后调用抛
+        /// <see cref="InvalidOperationException"/>（消歧守卫，唯一合法顺序为先 Distinct 后 Skip/Take）；
+        /// 排序与 DISTINCT 正交，任意顺序合法。详见设计文档 12-DistinctDesign.md。</para>
+        /// </summary>
+        /// <returns>带去重状态的新查询实例（不可变构建器，原实例不变）。</returns>
+        IEntityQuery<T> Distinct();
+
+        /// <summary>
         /// 包含导航属性，可多次调用以包含多个导航属性。
         /// <para>导航属性使用分裂查询：先执行用户 SQL 获取主实体，再根据键值查询对方表装配（1:N 集合用本方主键匹配对方外键，1:1 引用用本方外键匹配对方主键），不改写主 SQL。</para>
         /// <para>如需多次查询间的数据一致性，请自行在查询前开启事务。</para>

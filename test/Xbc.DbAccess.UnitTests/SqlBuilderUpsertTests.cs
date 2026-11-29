@@ -15,9 +15,8 @@ namespace Xbc.DbAccess.UnitTests
         /// <summary>
         /// 未重写 BuildUpsertSqlCore 的构建器，用于验证基类默认抛出 NotSupportedException。
         /// </summary>
-        private sealed class StubSqlBuilder : SqlBuilderBase
+        private sealed class StubSqlBuilder : InsertUpsertSqlBuilderBase
         {
-            public override ISqlDialect SqlDialect => SqliteDialect.Instance;
         }
 
         /// <summary>
@@ -30,7 +29,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_无自增上下文_应生成OnConflictDoUpdate()
             {
-                var sql = SqliteSqlBuilder.Instance.BuildUpsertSql(
+                var sql = SqliteInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Id\"", "\"Name\"", "\"Age\"" },
                     new List<string> { "@Id", "@Name", "@Age" },
@@ -50,7 +49,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 var identity = InsertIdentityContext.ForRetrieval("\"Id\"");
 
-                var sql = SqliteSqlBuilder.Instance.BuildUpsertSql(
+                var sql = SqliteInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { "@Name", "@Age" },
@@ -75,7 +74,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 var identity = InsertIdentityContext.ForRetrieval("\"Id\"");
 
-                var sql = NpgsqlSqlBuilder.Instance.BuildUpsertSql(
+                var sql = NpgsqlInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Id\"", "\"Name\"", "\"Age\"" },
                     new List<string> { "@Id", "@Name", "@Age" },
@@ -98,7 +97,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_无自增上下文_应生成OnDuplicateKeyUpdate()
             {
-                var sql = MySqlSqlBuilder.Instance.BuildUpsertSql(
+                var sql = MySqlInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "`Users`",
                     new List<string> { "`Id`", "`Name`", "`Age`" },
                     new List<string> { "@Id", "@Name", "@Age" },
@@ -122,7 +121,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 var identity = InsertIdentityContext.ForRetrieval("`Id`");
 
-                var sql = MySqlSqlBuilder.Instance.BuildUpsertSql(
+                var sql = MySqlInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "`Users`",
                     new List<string> { "`Id`", "`Name`", "`Age`" },
                     new List<string> { "@Id", "@Name", "@Age" },
@@ -144,7 +143,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_无自增上下文_应生成Merge且以分号结尾()
             {
-                var sql = SqlServerSqlBuilder.Instance.BuildUpsertSql(
+                var sql = SqlServerInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "[Users]",
                     new List<string> { "[Id]", "[Name]", "[Age]" },
                     new List<string> { "@Id", "@Name", "@Age" },
@@ -171,7 +170,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 var identity = InsertIdentityContext.ForRetrieval("[Id]");
 
-                var sql = SqlServerSqlBuilder.Instance.BuildUpsertSql(
+                var sql = SqlServerInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "[Users]",
                     new List<string> { "[Name]", "[Age]" },
                     new List<string> { "@Name", "@Age" },
@@ -197,7 +196,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_应生成Merge且无Output无分号()
             {
-                var sql = OracleSqlBuilder.Instance.BuildUpsertSql(
+                var sql = OracleInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Id\"", "\"Name\"", "\"Age\"" },
                     new List<string> { ":Id", ":Name", ":Age" },
@@ -224,7 +223,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 var identity = InsertIdentityContext.ForRetrieval("\"Id\"", ":out_Id");
 
-                var sql = OracleSqlBuilder.Instance.BuildUpsertSql(
+                var sql = OracleInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { ":Name", ":Age" },
@@ -264,7 +263,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_值与列数不匹配_应抛出ArgumentException()
             {
-                Assert.Throws<ArgumentException>(() => SqliteSqlBuilder.Instance.BuildUpsertSql(
+                Assert.Throws<ArgumentException>(() => SqliteInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Id\"", "\"Name\"" },
                     new List<string> { "@Id" },
@@ -277,7 +276,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_仅冲突键列_应抛出ArgumentException()
             {
-                Assert.Throws<ArgumentException>(() => SqliteSqlBuilder.Instance.BuildUpsertSql(
+                Assert.Throws<ArgumentException>(() => SqliteInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Id\"" },
                     new List<string> { "@Id" },

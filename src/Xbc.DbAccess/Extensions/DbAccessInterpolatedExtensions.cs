@@ -6,7 +6,7 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展（EF FromSqlInterpolated 同款语义）：
+    /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展：
     /// 插值孔在编译期即与 SQL 骨架结构分离（编译器产出 Format 骨架 + 值数组，不拼最终文本），
     /// 孔一律转为数据库参数、值永不进入 SQL 文本——注入面被编译器产品形态封死而非靠校验。
     /// <para>与 string 版裸 SQL 入口的信任等级不同（string = 可信文本透传，本类 = 结构分离参数化），

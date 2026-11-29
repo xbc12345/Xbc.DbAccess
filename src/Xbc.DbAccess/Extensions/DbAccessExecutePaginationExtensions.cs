@@ -30,9 +30,9 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNullOrWhiteSpace(querySql, nameof(querySql));
 
-            var sqlBuilder = dbAccess.ProviderFactory.SqlBuilder;
+            var windowBuilder = dbAccess.ProviderFactory.SqlBuilder.Window;
             var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-            var sql = BuildPageWindowSql(sqlBuilder, querySql, pageIndex, pageSize, orderBy, serverInfo);
+            var sql = BuildPageWindowSql(windowBuilder, querySql, pageIndex, pageSize, orderBy, serverInfo);
             var parameters = dbAccess.ConvertToDbParameters(param, ref sql);
 
             return await dbAccess.ExecuteReaderAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
@@ -60,18 +60,18 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNullOrWhiteSpace(querySql, nameof(querySql));
 
-            var sqlBuilder = dbAccess.ProviderFactory.SqlBuilder;
+            var windowBuilder = dbAccess.ProviderFactory.SqlBuilder.Window;
             var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-            var sql = BuildPageWindowSql(sqlBuilder, querySql, pageIndex, pageSize, orderBy, serverInfo);
+            var sql = BuildPageWindowSql(windowBuilder, querySql, pageIndex, pageSize, orderBy, serverInfo);
             var parameters = dbAccess.ConvertToDbParameters(param, ref sql);
 
             return await dbAccess.ExecuteDataSetAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
-        /// 校验页码并换算为行窗口（skip = (pageIndex - 1) * pageSize），交由 <see cref="ISqlBuilder.BuildWindowSql"/> 构建。
+        /// 校验页码并换算为行窗口（skip = (pageIndex - 1) * pageSize），交由 <see cref="IWindowSqlBuilder.BuildWindowSql"/> 构建。
         /// </summary>
-        private static string BuildPageWindowSql(ISqlBuilder sqlBuilder,
+        private static string BuildPageWindowSql(IWindowSqlBuilder windowBuilder,
             string querySql,
             int pageIndex,
             int pageSize,
@@ -87,7 +87,7 @@ namespace Xbc.DbAccess
             if (offset > int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(pageIndex), $"分页参数超出范围，跳过行数 {offset} 超过 int.MaxValue。");
 
-            return sqlBuilder.BuildWindowSql(querySql, (int)offset, pageSize, orderBy, appendRowOrder: true, serverInfo);
+            return windowBuilder.BuildWindowSql(querySql, (int)offset, pageSize, orderBy, appendRowOrder: true, serverInfo);
         }
     }
 }

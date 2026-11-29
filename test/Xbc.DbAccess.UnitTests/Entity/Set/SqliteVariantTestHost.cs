@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
     /// </summary>
     internal sealed class VariantSqliteDialect : ISqlDialect
     {
-        private readonly ISqlDialect inner = SqliteDialect.Instance;
+        private readonly SqliteDialect inner = SqliteDialect.Instance;
 
         /// <summary>
         /// 初始化方言变体。
@@ -25,13 +25,21 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
             MaxParameterCount = maxParameterCount ?? inner.MaxParameterCount;
         }
 
+        /// <summary>
+        /// 保存点 SQL 方言与标准 SQLite 一致。
+        /// </summary>
+        public ISavepointSqlDialect Savepoint => SqliteSavepointSqlDialect.Instance;
+
+        /// <summary>
+        /// 自增取回方言与标准 SQLite 一致。
+        /// </summary>
+        public IInsertIdentityDialect InsertIdentity => SqliteInsertIdentityDialect.Instance;
+
         public string QuoteIdentifier(string identifier) => inner.QuoteIdentifier(identifier);
 
         public string QuoteTableName(string schema, string tableName) => inner.QuoteTableName(schema, tableName);
 
         public bool SupportsSchema => inner.SupportsSchema;
-
-        public InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => inner.GetInsertIdentityMode(serverInfo);
 
         public bool SupportsOffsetFetch(DbServerInfo serverInfo) => inner.SupportsOffsetFetch(serverInfo);
 
@@ -46,11 +54,15 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
 
         public string SessionStateResetCommand => inner.SessionStateResetCommand;
 
-        public string SelectLastInsertId(string columnName) => inner.SelectLastInsertId(columnName);
+        public string GetDatePartFunction(string quotedColumn, DatePart part) => inner.GetDatePartFunction(quotedColumn, part);
 
-        public string GetDatePartExpression(string quotedColumn, DatePart part) => inner.GetDatePartExpression(quotedColumn, part);
+        public string GetMathFunction(MathFunction function, string quotedColumn, string exponentParameter) => inner.GetMathFunction(function, quotedColumn, exponentParameter);
 
-        public string BuildAverageExpression(string quotedColumn) => inner.BuildAverageExpression(quotedColumn);
+        public string GetStringLengthFunction(string quotedColumn) => inner.GetStringLengthFunction(quotedColumn);
+
+        public string LikeWildcardCharacters => inner.LikeWildcardCharacters;
+
+        public string GetAverageFunction(string quotedColumn) => inner.GetAverageFunction(quotedColumn);
 
         public bool TreatsEmptyStringAsNull => inner.TreatsEmptyStringAsNull;
     }
@@ -60,9 +72,9 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
     /// </summary>
     internal sealed class VariantSqliteProviderFactory : DbAccessProviderFactory
     {
-        private readonly ISqlDialect dialect;
+        private readonly VariantSqliteDialect dialect;
 
-        public VariantSqliteProviderFactory(ISqlDialect dialect)
+        public VariantSqliteProviderFactory(VariantSqliteDialect dialect)
         {
             this.dialect = dialect;
         }
@@ -74,8 +86,6 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
         public override ISqlBuilder SqlBuilder => SqliteSqlBuilder.Instance;
 
         public override ISqlDialect SqlDialect => dialect;
-
-        public override ISavepointSqlDialect SavepointSqlDialect => SqliteSavepointSqlDialect.Instance;
     }
 
     /// <summary>

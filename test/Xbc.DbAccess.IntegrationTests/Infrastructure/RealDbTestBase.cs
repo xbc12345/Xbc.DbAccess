@@ -28,6 +28,32 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
         /// <summary>数据库访问工厂。</summary>
         protected IDbAccessFactory Factory { get; }
 
+        /// <summary>连接串（供测试自建附加工厂，如池化场景）。</summary>
+        protected string ConnectionString => _connectionString;
+
+        /// <summary>
+        /// 创建池化数据库访问工厂（统计开启），返回实例由调用方负责 Dispose。
+        /// </summary>
+        protected IDbAccessFactory CreatePooledDbAccessFactory(int minPoolSize, int maxPoolSize, TimeSpan connectionWaitTimeout)
+        {
+            var options = new DbConnectionOptions
+            {
+                ConnectionString = _connectionString,
+                EnableStatistics = true,
+                ConnectionTrackingOptions = { Enabled = true },
+                PoolOptions = { Enabled = true, MinPoolSize = minPoolSize, MaxPoolSize = maxPoolSize, ConnectionWaitTimeout = connectionWaitTimeout }
+            };
+            return Dialect switch
+            {
+                RealDbDialect.PgSql => new NpgsqlAccessFactory(options),
+                RealDbDialect.SqlServer => new SqlAccessFactory(options),
+                RealDbDialect.MySql => new MySqlAccessFactory(options),
+                RealDbDialect.Oracle => new OracleAccessFactory(options),
+                RealDbDialect.Sqlite => new SqliteAccessFactory(options),
+                _ => throw new ArgumentOutOfRangeException(nameof(Dialect), $"未知的真库方言 '{Dialect}'。")
+            };
+        }
+
         protected RealDbTestBase(RealDbDialect dialect)
         {
             Dialect = dialect;
@@ -37,7 +63,9 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             if (dialect == RealDbDialect.Sqlite)
             {
                 _sqliteDbFilePath = Path.Combine(Path.GetTempPath(), $"XbcIt_{Guid.NewGuid():N}.db");
-                connectionString = $"Data Source={_sqliteDbFilePath}";
+                // Foreign Keys=True：SQLite 默认关闭外键约束执行（PRAGMA foreign_keys=OFF），
+                // 显式启用以覆盖外键场景（其余测试无外键定义，不受影响）
+                connectionString = $"Data Source={_sqliteDbFilePath};Foreign Keys=True";
             }
             else
             {
@@ -129,7 +157,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             Skip.If(!available, $"本地无可连接的 {Dialect}，跳过该方言用例；可用环境变量 XBC_IT_PGSQL / XBC_IT_MSSQL / XBC_IT_MYSQL / XBC_IT_ORACLE 指定连接串。");
         }
 
-        public async Task InitializeAsync()
+        public virtual async Task InitializeAsync()
         {
             // 守卫必须先于建表 DDL：方言不可用时跳过用例（xunit 生命周期在测试方法体之前执行，此处未跳过会在建表时因连接失败而报失败）
             SkipIfDialectUnavailable();
@@ -142,7 +170,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             }
         }
 
-        public async Task DisposeAsync()
+        public virtual async Task DisposeAsync()
         {
             foreach (var entityType in EntityTypes)
             {

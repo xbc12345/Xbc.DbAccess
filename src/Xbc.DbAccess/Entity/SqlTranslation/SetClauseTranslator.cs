@@ -1,6 +1,4 @@
 using System.Linq.Expressions;
-using System.Reflection;
-using System.Runtime.ExceptionServices;
 
 namespace Xbc.DbAccess.Entity
 {
@@ -18,8 +16,8 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="assignment">赋值表达式，如 <c>x => new { Age = 18 }</c>。</param>
         /// <param name="metadata">实体元数据。</param>
-        /// <returns>按表达式出现顺序排列的赋值清单，元素为 (目标列, 数据库值) 元组——值已应用转换器链（null 已转 DBNull），参数命名由调用方经共享的参数名分配器完成。</returns>
-        public static List<(ColumnMetadata Column, object DbValue)> Translate(LambdaExpression assignment, EntityMetadata metadata)
+        /// <returns>按表达式出现顺序排列的赋值清单，元素为 (目标列, 属性域值) 元组——值为求值结果未应用列转换链，参数化时经 ColumnMetadata.CreateParameter 统一转换与绑定，参数命名由调用方经共享的参数名分配器完成。</returns>
+        public static List<(ColumnMetadata Column, object Value)> Translate(LambdaExpression assignment, EntityMetadata metadata)
         {
             Guard.ThrowIfNull(assignment, nameof(assignment));
             Guard.ThrowIfNull(metadata, nameof(metadata));
@@ -30,7 +28,7 @@ namespace Xbc.DbAccess.Entity
             // 检测器以实体 lambda 参数为 target：嵌套 lambda 的参数（如 list.Select(y => y.Name) 的 y）
             // 不属于引用实体参数，值侧表达式可正常求值
             var detector = new ParameterReferenceDetector(assignment.Parameters[0]);
-            var assignments = new List<(ColumnMetadata Column, object DbValue)>();
+            var assignments = new List<(ColumnMetadata Column, object Value)>();
 
             // 映射形态识别与共同守卫（带参构造 + 初始化器混合形态、非简单赋值绑定）由 MemberMappingParser 单点执行；
             // 空形态（空初始化器/零实参构造）产出空配对，由下方赋值计数检查统一报出
@@ -57,8 +55,12 @@ namespace Xbc.DbAccess.Entity
                         throw new NotSupportedException($"SET 表达式对列 '{column.ColumnName}' 重复赋值。");
                 }
 
-                var value = EvaluateValue(detector, valueExpression);
-                assignments.Add((column, column.ConvertToDb(value)));
+                // 赋值右侧仅支持不引用实体参数的子树（常量与闭包变量，含嵌套 lambda），引用实体属性（如引用其他列的值）时抛出
+                if (detector.Detect(valueExpression))
+                    throw new NotSupportedException($"SET 赋值右侧不支持引用实体属性 '{valueExpression}'，仅支持常量、闭包变量、方法调用等可独立求值的表达式。");
+
+                var value = valueExpression.Evaluate();
+                assignments.Add((column, value));
             }
 
             if (assignments.Count == 0)
@@ -96,29 +98,6 @@ namespace Xbc.DbAccess.Entity
                 throw new NotSupportedException($"属性 '{memberName}' 是并发令牌列，由框架在更新时自动换发，不允许赋值。");
 
             return column;
-        }
-
-        /// <summary>
-        /// 求值赋值右侧表达式：仅支持不引用实体参数的子树（常量与闭包变量，含嵌套 lambda），引用实体属性（如引用其他列的值）时抛出异常。
-        /// </summary>
-        /// <param name="detector">实体参数引用检测器。</param>
-        /// <param name="expression">赋值右侧表达式。</param>
-        /// <returns>求值结果。</returns>
-        private static object EvaluateValue(ParameterReferenceDetector detector, Expression expression)
-        {
-            if (detector.Detect(expression))
-                throw new NotSupportedException($"SET 赋值右侧不支持引用实体属性 '{expression}'，仅支持常量、闭包变量、方法调用等可独立求值的表达式。");
-
-            // DynamicInvoke 在 .NET Framework 上会把用户代码抛出的异常包装为 TargetInvocationException，解包还原原始异常
-            try
-            {
-                return Expression.Lambda(expression).Compile().DynamicInvoke();
-            }
-            catch (TargetInvocationException ex)
-            {
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;// 不可达，保持方法有返回路径
-            }
         }
     }
 }

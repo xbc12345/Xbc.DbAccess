@@ -37,12 +37,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public RowStatus Level { get; set; }
             public char Grade { get; set; }
 
-            // 带自定义转换器的列：LIKE/字符串变换/日期部分三处守卫的测试载体（存储值与属性值不同构）
+            // 带自定义转换器的列：LIKE/字符串变换/日期部分/Math 的转换语义测试载体（存储值与属性值不同构）
             [XbcDbEntity.Column(ConverterType = typeof(RowTokenConverter))]
             public string Token { get; set; }
 
             [XbcDbEntity.Column(ConverterType = typeof(RowTimestampConverter))]
             public DateTime SecuredAt { get; set; }
+
+            // 数值列的转换器载体：Math 函数包裹的计数域绑定测试（长整型以编码字符串存储）
+            [XbcDbEntity.Column(ConverterType = typeof(RowAmountConverter))]
+            public long Amount { get; set; }
 
             [XbcDbEntity.NotMapped]
             public string Note { get; set; }
@@ -51,10 +55,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// <summary>
         /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等不同构存储）。
         /// </summary>
-        private sealed class RowTokenConverter : Xbc.DbAccess.Entity.IDbValueConverter<string>
+        /// <summary>
+        /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等不同构存储）。
+        /// </summary>
+        private sealed class RowTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue?.ToString() ?? string.Empty;
-            public object ConvertTo(string value) => value == null ? null! : "enc:" + value;
+            protected override string ConvertToCore(string value) => "enc:" + value;
+            protected override string ConvertFromCore(string value) => value;
         }
 
         /// <summary>
@@ -64,6 +71,15 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             public DateTime ConvertFrom(object dbValue) => new DateTime(Convert.ToInt64(dbValue));
             public object ConvertTo(DateTime value) => value.Ticks;
+        }
+
+        /// <summary>
+        /// Amount 列的模拟转换器：long 以编码字符串存储（模拟数值列的不同构存储）。
+        /// </summary>
+        private sealed class RowAmountConverter : Xbc.DbAccess.Entity.IDbValueConverter<long>
+        {
+            public long ConvertFrom(object dbValue) => Convert.ToInt64(dbValue);
+            public object ConvertTo(long value) => "enc:" + value.ToString();
         }
 
         public enum RowStatus
@@ -91,7 +107,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// 纯翻译测试用最简方言：标识符直通不引用、参数上限 999，翻译器用不到的成员一律抛出；
         /// 日期部分提取发射 <c>PART(col)</c> 形态（如 YEAR(CreatedAt)）便于断言。
         /// </summary>
-        private sealed class NeutralDialect : SqlDialectBase
+        private class NeutralDialect : SqlDialectBase
         {
             private readonly bool treatsEmptyStringAsNull;
 
@@ -107,10 +123,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public override string QuoteIdentifier(string identifier) => identifier;
             public override string QuoteTableName(string schema, string tableName) => tableName;
-            public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => InsertIdentityMode.SelectLastInsertId;
-            public override string SelectLastInsertId(string columnName) => throw new NotSupportedException();
-            public override string GetDatePartExpression(string quotedColumn, DatePart part) => part.ToString().ToUpperInvariant() + "(" + quotedColumn + ")";
-            public override string BuildAverageExpression(string quotedColumn) => throw new NotSupportedException();
+            public override ISavepointSqlDialect Savepoint => throw new NotSupportedException();
+            public override IInsertIdentityDialect InsertIdentity => throw new NotSupportedException();
+            public override string GetDatePartFunction(string quotedColumn, DatePart part) => part.ToString().ToUpperInvariant() + "(" + quotedColumn + ")";
+            public override string GetAverageFunction(string quotedColumn) => throw new NotSupportedException();
         }
 
         /// <summary>
@@ -175,6 +191,91 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Equal(18, parameter.Value);
         }
 
+        [Fact]
+        public void Translate_InstanceEquals_TranslatesAsEquality()
+        {
+            // 实例 Equals 与 == 语义同义，改写为比较运算走共享流程
+            var result = Translate(r => r.Name.Equals("abc"));
+
+            Assert.Equal("Name = @Name", result.WhereClause);
+            var parameter = Assert.Single(result.Parameters);
+            Assert.Equal("abc", parameter.Value);
+        }
+
+        [Fact]
+        public void Translate_ValueColumnEquals_TranslatesAsEquality()
+        {
+            var result = Translate(r => r.Age.Equals(18));
+
+            Assert.Equal("Age = @Age", result.WhereClause);
+            Assert.Equal(18, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_StaticStringEquals_TranslatesAsEquality()
+        {
+            var result = Translate(r => string.Equals(r.Name, "abc"));
+
+            Assert.Equal("Name = @Name", result.WhereClause);
+            Assert.Equal("abc", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_EqualsWithStringComparison_Throws()
+        {
+            // StringComparison 重载是大小写/文化规则比较，与 SQL = 语义不同，显式拒绝
+            Assert.Throws<NotSupportedException>(
+                () => Translate(r => r.Name.Equals("abc", StringComparison.OrdinalIgnoreCase)));
+        }
+
+        [Fact]
+        public void Translate_StaticObjectEquals_TranslatesAsEquality()
+        {
+            // 静态 object.Equals(a, b) 一律翻译为相等比较（值侧参数化）
+            var result = Translate(r => object.Equals(r.Name, "abc"));
+
+            Assert.Equal("Name = @Name", result.WhereClause);
+            Assert.Equal("abc", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_StaticDateTimeEquals_TranslatesAsEquality()
+        {
+            // 静态两参 Equals 按方法名与形态识别，不查声明类型（BCL 值类型也有静态 Equals）
+            var result = Translate(r => DateTime.Equals(r.CreatedAt, new DateTime(2024, 1, 1)));
+
+            Assert.Equal("CreatedAt = @CreatedAt", result.WhereClause);
+            Assert.Equal(new DateTime(2024, 1, 1), Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_ObjectInstanceEquals_TranslatesAsEquality()
+        {
+            // 装箱绑定的 Object.Equals(object) 实例形态一律改写为相等比较，
+            // 参数装箱经拆箱转换恢复列类型（覆盖自定义类型 Equals 的同路径）
+            var parameter = Expression.Parameter(typeof(TranslatorRow), "r");
+            var call = Expression.Call(
+                Expression.Property(parameter, nameof(TranslatorRow.Name)),
+                typeof(object).GetMethod(nameof(object.Equals), new[] { typeof(object) })!,
+                Expression.Constant("abc"));
+            var predicate = Expression.Lambda<Func<TranslatorRow, bool>>(call, parameter);
+
+            var result = Translate(predicate);
+
+            Assert.Equal("Name = @Name", result.WhereClause);
+            Assert.Equal("abc", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_TransformedColumnEquals_TranslatesAsEquality()
+        {
+            // 变换列的 Equals 同路：改写后列侧经共享流程解析为函数包裹形态
+            var result = Translate(r => r.Name.ToLower().Equals("abc"));
+
+            Assert.Equal("LOWER(Name) = @Name", result.WhereClause);
+            Assert.Equal("abc", Assert.Single(result.Parameters).Value);
+        }
+
         [Theory]
         [InlineData(ExpressionType.NotEqual, "<>")]
         [InlineData(ExpressionType.LessThan, "<")]
@@ -232,6 +333,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_EnumConstant_ConvertsToUnderlyingValue()
         {
             var result = Translate(r => r.Status == RowStatus.Locked);
+
+            Assert.Equal("Status = @Status", result.WhereClause);
+            Assert.Equal(1, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_EnumEquals_TranslatesAsEquality()
+        {
+            // 枚举的 Equals 声明在 BCL Enum 基类（值比较语义规范保证），白名单内改写走共享流程
+            var result = Translate(r => r.Status.Equals(RowStatus.Locked));
 
             Assert.Equal("Status = @Status", result.WhereClause);
             Assert.Equal(1, Assert.Single(result.Parameters).Value);
@@ -369,12 +480,15 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_CollectionWithNullElement_Throws()
+        public void Translate_CollectionWithNullElement_GeneratesIsNullDisjunction()
         {
+            // null 元素不参与 IN 展开（IN 与 NULL 比较恒为 UNKNOWN），单独生成判空析取（EF Core 同款语义）
             var ids = new List<int?> { 1, null };
+            var result = Translate(r => ids.Contains(r.Score));
 
-            // 同族值侧 null 守卫（LIKE/变换/日期部分）统一 InvalidOperationException
-            Assert.Throws<InvalidOperationException>(() => Translate(r => ids.Contains(r.Score)));
+            Assert.Equal("(Score IN (@Score_0) OR Score IS NULL)", result.WhereClause);
+            Assert.Single(result.Parameters);
+            Assert.Equal(1, result.Parameters[0].Value);
         }
 
         [Fact]
@@ -386,27 +500,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Contains("Level < @", result.WhereClause);
             Assert.Equal("Locked", result.Parameters.Single().Value);
-        }
-
-        [Fact]
-        public void Translate_InWithTooManyElements_Throws()
-        {
-            // NeutralDialect 参数上限 999：单条件 IN 展开超出上限时在翻译期报错（组合超限由 DbAccess 执行入口兜底）
-            var ids = Enumerable.Range(1, 1000).ToList();
-
-            Assert.Throws<InvalidOperationException>(() => Translate(r => ids.Contains(r.Id)));
-        }
-
-        [Fact]
-        public void Translate_InAtExactLimitBoundary_Succeeds()
-        {
-            // IN 展开 999 个参数恰好等于方言上限（上限为包含边界）不抛出
-            var ids = Enumerable.Range(1, 999).ToList();
-
-            var result = Translate(r => ids.Contains(r.Id));
-
-            Assert.StartsWith("Id IN (@Id_0", result.WhereClause);
-            Assert.Equal(999, result.Parameters.Count);
         }
 
         #endregion
@@ -450,39 +543,153 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Equal(@"%a!_b!!c%", Assert.Single(result.Parameters).Value);
         }
 
-        [Fact]
-        public void Translate_LikeEscapesBracket()
+        /// <summary>
+        /// 支持方括号字符类的方言替身（SQL Server 语义）：LIKE 模式中 '[' 是通配符，须转义。
+        /// </summary>
+        private sealed class CharacterClassDialect : NeutralDialect
         {
-            // '[' 是 SQL Server 方言的 LIKE 通配符（字符区间起始），统一转义为 '![' 保证跨方言按字面匹配
+            public override string LikeWildcardCharacters => "%_[";
+        }
+
+        [Fact]
+        public void Translate_LikeKeepsBracketLiteralOnPlainDialect()
+        {
+            // '[' 仅是 SQL Server 方言的 LIKE 通配符：字符类方言转义防注入，其余方言按字面匹配不转义
+            //（Oracle 等方言的转义符后仅允许通配符或转义符自身，转义 '[' 反而执行失败）
             var result = Translate(r => r.Name.Contains("a[b"));
+
+            Assert.Equal(@"%a[b%", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_LikeEscapesBracketOnCharacterClassDialect()
+        {
+            // 支持方括号字符类的方言（SQL Server）：'[' 是通配符，转义为 '![' 防注入
+            var result = Translate(r => r.Name.Contains("a[b"), dialect: new CharacterClassDialect());
 
             Assert.Equal(@"%a![b%", Assert.Single(result.Parameters).Value);
         }
 
         [Fact]
-        public void Translate_LikeOnConverterColumn_Throws()
+        public void Translate_ContainsWithNullElement_GeneratesIsNullDisjunction()
         {
-            // 转换器列的存储值与属性值不同构（如加密），LIKE 作用于存储文本语义不明确，守卫显式禁止
-            Assert.Throws<NotSupportedException>(() => Translate(r => r.Token.Contains("a")));
+            // null 元素不参与 IN 展开（IN 与 NULL 比较恒为 UNKNOWN），单独生成判空析取（EF Core 同款语义）
+            var ids = new List<int?> { 42, null };
+            var result = Translate(r => ids.Contains(r.Id));
+
+            Assert.Equal("(Id IN (@Id_0) OR Id IS NULL)", result.WhereClause);
+            Assert.Single(result.Parameters);
+            Assert.Equal(42, result.Parameters[0].Value);
         }
 
         [Fact]
-        public void Translate_StringTransformOnConverterColumn_Throws()
+        public void Translate_ContainsWithAllNullElements_TranslatesToIsNull()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => r.Token.ToLower() == "abc"));
+            // 集合仅有 null 元素：无 IN 可展开，直接判空（仅 null 列命中）
+            var ids = new List<int?> { null };
+            var result = Translate(r => ids.Contains(r.Id));
+
+            Assert.Equal("Id IS NULL", result.WhereClause);
+            Assert.Empty(result.Parameters);
         }
 
         [Fact]
-        public void Translate_DatePartOnConverterColumn_Throws()
+        public void Translate_ValueTypeColumnEqualsNull_TranslatesToIsNull()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => r.SecuredAt.Year == 2024));
+            // 非可空值类型列的 Equals(null)（装箱绑定 Equals(object)）：null 实参不插拆箱转换，与 == null 同款产出 IS NULL
+            //（数据库端非空约束下恒不命中，与 C# 恒 false 语义一致）
+            var result = Translate(r => r.CreatedAt.Equals(null));
+
+            Assert.Equal("CreatedAt IS NULL", result.WhereClause);
+            Assert.Empty(result.Parameters);
         }
 
         [Fact]
-        public void Translate_IsNullOrEmptyOnConverterColumn_Throws()
+        public void Translate_ColumnEqualsColumn_TranslatesToColumnComparison()
         {
-            // 转换器列的空串判断作用于存储文本（如密文）与 C# 按属性值的语义不一致，守卫显式禁止
-            Assert.Throws<NotSupportedException>(() => Translate(r => string.IsNullOrEmpty(r.Token)));
+            // 列实参的 Equals（x.Name.Equals(x.Alias) 形态）：跳过 null 预检（列引用树形态不为 null 值），走双列比较流程；
+            // Token 为转换器列，等值域形态不受限
+            var result = Translate(r => r.Name.Equals(r.Token));
+
+            Assert.Equal("Name = Token", result.WhereClause);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void Translate_LikeOnConverterColumn_ConvertsValueThenAppendsWildcard()
+        {
+            // EF Core 同款：匹配值先经转换链到存储域（enc: 前缀），通配符在转换产物上追加
+            var result = Translate(r => r.Token.StartsWith("abc"));
+
+            Assert.Equal("Token LIKE @Token ESCAPE '!'", result.WhereClause);
+            var parameter = Assert.Single(result.Parameters);
+            Assert.Equal("@Token", parameter.ParameterName);
+            Assert.Equal("enc:abc%", parameter.Value);
+        }
+
+        [Fact]
+        public void Translate_LikeOnConverterColumn_EscapesWildcardAfterConversion()
+        {
+            // 转义在转换产物上执行：用户输入的通配符与转换器引入的通配符字符一律字面量化
+            var result = Translate(r => r.Token.Contains("a%b"));
+
+            Assert.Equal("Token LIKE @Token ESCAPE '!'", result.WhereClause);
+            Assert.Equal("%enc:a!%b%", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_StringTransformOnConverterColumn_ConvertsComparisonValue()
+        {
+            // EF Core 同款：LOWER(存储文本) 与转换后的比较值同域比较
+            var result = Translate(r => r.Token.ToLower() == "abc");
+
+            Assert.Equal("LOWER(Token) = @Token", result.WhereClause);
+            Assert.Equal("enc:abc", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_DatePartOnConverterColumn_BindsCountValueRaw()
+        {
+            // 计数域：Year 的比较值原样绑定不经转换链（SecuredAt 转换器面向 DateTime，
+            // 计数经转换链会收到 int 抛类型异常，原样绑定对齐 EF Core 的计数语义）
+            var result = Translate(r => r.SecuredAt.Year == 2024);
+
+            Assert.Equal("YEAR(SecuredAt) = @SecuredAt", result.WhereClause);
+            Assert.Equal(2024, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_DatePartDateOnConverterColumn_ConvertsComparisonValue()
+        {
+            // Date 为属性域值（截断零时刻的日期），与等值比较同口径经列转换链（ticks 数值化存储）
+            var moment = new DateTime(2024, 1, 2);
+            var result = Translate(r => r.SecuredAt.Date == moment);
+
+            Assert.Equal("DATE(SecuredAt) = @SecuredAt", result.WhereClause);
+            Assert.Equal(moment.Ticks, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_IsNullOrEmptyOnConverterColumn_ParameterizesEmptyString()
+        {
+            // IsNullOrEmpty 可归约为 IS NULL OR 等值比较：空串参数经转换器与存储值同域，任意映射语义自洽
+            //（StringValueConverter 守卫下 "" 属性恒存储为 ""，参数 "" 直接命中属性空串行）
+            var result = Translate(r => string.IsNullOrEmpty(r.Token));
+
+            Assert.Equal("(Token IS NULL OR Token = @Token)", result.WhereClause);
+            var parameter = Assert.Single(result.Parameters);
+            Assert.Equal("@Token", parameter.ParameterName);
+            Assert.Equal("", parameter.Value);
+        }
+
+        [Fact]
+        public void Translate_IsNullOrWhiteSpaceOnConverterColumn_ParameterizesEmptyString()
+        {
+            // EF Core 同款：判定 trim(存储值) = T("")，空串参数经转换器与存储值同域
+            var result = Translate(r => string.IsNullOrWhiteSpace(r.Token));
+
+            Assert.Equal("(Token IS NULL OR LTRIM(RTRIM(Token)) = @Token)", result.WhereClause);
+            Assert.Equal("", Assert.Single(result.Parameters).Value);
         }
 
         [Fact]
@@ -512,6 +719,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_StringIsNullOrEmpty_TranslatesToNullOrEmpty()
         {
+            // 精确恒等式改写：IsNullOrEmpty(col) → col == null || col == ''，空串为固定常量直接内联 '' 字面量
             var result = Translate(r => string.IsNullOrEmpty(r.Name));
 
             Assert.Equal("(Name IS NULL OR Name = '')", result.WhereClause);
@@ -521,6 +729,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_StringIsNullOrWhiteSpace_TranslatesToNullOrTrimmedEmpty()
         {
+            // 近似恒等式改写：IsNullOrWhiteSpace(col) → col == null || col.Trim() == ''（SQL TRIM 仅去空格，
+            // C# Trim 族去除全部空白字符，已知边缘差异与原判空译文承诺一致）；空串内联 ''
             var result = Translate(r => string.IsNullOrWhiteSpace(r.Name));
 
             Assert.Equal("(Name IS NULL OR LTRIM(RTRIM(Name)) = '')", result.WhereClause);
@@ -528,31 +738,35 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_StringIsNullOrEmpty_OnOracleDegeneratesToNullCheck()
+        public void Translate_StringIsNullOrEmpty_OnEmptyStringAsNullDialect_UsesUnifiedForm()
         {
-            // Oracle 的 '' 即 NULL，IsNullOrEmpty 退化为纯 NULL 判断
+            // IsNullOrEmpty 不按空串即 NULL 方言退化：恒等式两支（IS NULL、空串等值）全方言统一，
+            // "= ''" 在该方言下恒 UNKNOWN 冗余无害，空串行由 IS NULL 分支命中
             var result = Translate(r => string.IsNullOrEmpty(r.Name), dialect: new NeutralDialect(treatsEmptyStringAsNull: true));
 
-            Assert.Equal("(Name IS NULL)", result.WhereClause);
+            Assert.Equal("(Name IS NULL OR Name = '')", result.WhereClause);
             Assert.Empty(result.Parameters);
         }
 
         [Fact]
         public void Translate_StringIsNullOrWhiteSpace_OnOracleUsesTrimIsNull()
         {
-            // Oracle 中 TRIM(NULL) 与 TRIM('  ') 均为 NULL，空白判断用 TRIM(col) IS NULL
+            // 空串即 NULL 方言：TRIM(' ') 归一化为 NULL，"= ''" 永不命中空白串，判定基准改写为 TRIM 产物 IS NULL
+            //（Trim判定 == null 经 null 特判自然产出；变换落 LTRIM(RTRIM(col)) 嵌套形式，全方言兼容）
             var result = Translate(r => string.IsNullOrWhiteSpace(r.Name), dialect: new NeutralDialect(treatsEmptyStringAsNull: true));
 
-            Assert.Equal("(Name IS NULL OR TRIM(Name) IS NULL)", result.WhereClause);
+            Assert.Equal("(Name IS NULL OR LTRIM(RTRIM(Name)) IS NULL)", result.WhereClause);
             Assert.Empty(result.Parameters);
         }
 
         [Fact]
-        public void Translate_NegatedIsNullOrEmpty_WrapsWithNot()
+        public void Translate_NegatedIsNullOrEmpty_DeMorganPositiveForm()
         {
+            // 取反形态按 De Morgan 展开为 AND 正形（col IS NOT NULL AND col <> ''），免双重否定包裹；空串内联 ''
             var result = Translate(r => !string.IsNullOrEmpty(r.Name));
 
-            Assert.Equal("NOT (Name IS NULL OR Name = '')", result.WhereClause);
+            Assert.Equal("(Name IS NOT NULL AND Name <> '')", result.WhereClause);
+            Assert.Empty(result.Parameters);
         }
 
         [Fact]
@@ -573,14 +787,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_StringIsNullOrEmptyOnClosureVariable_ThrowsWithParameterFormHint()
+        public void Translate_StringIsNullOrEmptyOnClosureVariable_FoldsToConstantCondition()
         {
             var localName = "abc";
 
-            // 方法在白名单内，报错指向参数形态（闭包变量）而非能力不支持
-            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => string.IsNullOrEmpty(localName)));
+            // 白名单方法作用于闭包变量：整体不引用实体列，折叠为常量条件
+            var result = Translate(r => string.IsNullOrEmpty(localName));
 
-            Assert.Contains("直连的字符串实体列", exception.Message);
+            Assert.Equal("1 = 0", result.WhereClause);
         }
 
         #endregion
@@ -650,9 +864,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_ToLowerColumnVersusColumn_Throws()
+        public void Translate_ToLowerColumnVersusColumn_TranslatesBothSides()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => r.Name.ToLower() == r.Name));
+            // 双操作数直拼：列侧函数与另一列的比较忠实直拼，NULL/排序规则差异属列对列比较的已知边缘差异
+            var result = Translate(r => r.Name.ToLower() == r.Name);
+
+            Assert.Equal("LOWER(Name) = Name", result.WhereClause);
+            Assert.Empty(result.Parameters);
         }
 
         [Fact]
@@ -838,9 +1056,12 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_DatePartColumnVersusColumn_Throws()
+        public void Translate_DatePartColumnVersusColumn_TranslatesBothSides()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => r.CreatedAt.Year == r.Id));
+            var result = Translate(r => r.CreatedAt.Year == r.Id);
+
+            Assert.Equal("YEAR(CreatedAt) = Id", result.WhereClause);
+            Assert.Empty(result.Parameters);
         }
 
         [Fact]
@@ -905,6 +1126,263 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
+        #region 数值 Math 函数
+
+        [Fact]
+        public void Translate_MathAbsGreaterThan_TranslatesToAbsFunction()
+        {
+            // Math.Abs(int 列)：列侧函数包裹，值侧参数化
+            var result = Translate(r => Math.Abs(r.Age) > 5);
+
+            Assert.Equal("ABS(Age) > @Age", result.WhereClause);
+            Assert.Equal(5, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathFloorEqual_TranslatesToFloorFunction()
+        {
+            // Math.Floor（double 重载）：方言函数包裹（FLOOR），值侧常量按折叠后的 double 类型参数化
+            var result = Translate(r => Math.Floor((double)r.Age) == 5);
+
+            Assert.Equal("FLOOR(Age) = @Age", result.WhereClause);
+            Assert.Equal(5.0, Convert.ToDouble(Assert.Single(result.Parameters).Value));
+        }
+
+        [Fact]
+        public void Translate_MathCeilingEqual_TranslatesToCeilingFunction()
+        {
+            // Math.Ceiling：方言函数包裹（CEILING）
+            var result = Translate(r => Math.Ceiling((double)r.Age) == 5);
+
+            Assert.Equal("CEILING(Age) = @Age", result.WhereClause);
+            Assert.Equal(5.0, Convert.ToDouble(Assert.Single(result.Parameters).Value));
+        }
+
+        [Fact]
+        public void Translate_MathSqrtGreaterThan_TranslatesToSqrtFunction()
+        {
+            // Math.Sqrt（int 列隐式转 double，转换节点剥离）：方言函数包裹（SQRT）
+            var result = Translate(r => Math.Sqrt(r.Age) > 1);
+
+            Assert.Equal("SQRT(Age) > @Age", result.WhereClause);
+            Assert.Equal(1.0, Convert.ToDouble(Assert.Single(result.Parameters).Value));
+        }
+
+        [Fact]
+        public void Translate_MathSignEqual_TranslatesToSignFunction()
+        {
+            // Math.Sign：重载按列类型精确匹配（int），方言函数包裹（SIGN）
+            var result = Translate(r => Math.Sign(r.Age) == 1);
+
+            Assert.Equal("SIGN(Age) = @Age", result.WhereClause);
+            Assert.Equal(1, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathPowGreaterThan_TranslatesToPowerFunctionWithParameterizedExponent()
+        {
+            // Math.Pow 双参：列侧 POWER(Age, 指数参数)，指数（常量 2）参数化不内联
+            var result = Translate(r => Math.Pow((double)r.Age, 2) > 5);
+
+            Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal(2.0, Convert.ToDouble(result.Parameters[0].Value));
+            Assert.Equal(5.0, Convert.ToDouble(result.Parameters[1].Value));
+        }
+
+        [Fact]
+        public void Translate_MathPowWithClosureExponent_ParameterizesExponent()
+        {
+            // 指数为闭包值：与常量同待遇，一律参数化（永不内联）
+            var exponent = 3;
+            var result = Translate(r => Math.Pow((double)r.Age, exponent) > 5);
+
+            Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal(3.0, Convert.ToDouble(result.Parameters[0].Value));
+        }
+
+        [Fact]
+        public void Bcl_CharExponentEqualsItsCodePointAsDouble()
+        {
+            // 语言语义证明（不靠记忆推导）：C# char→double 是码点转换，'A' 与 65 同值——
+            // 这是指数必须翻译期转为 double 的依据（SQL 侧字符转数值的语义与 C# 不同）
+            Assert.Equal(Math.Pow(2, 'A'), Math.Pow(2, 65));
+        }
+
+        /// <summary>
+        /// 指数"可赋给 double"的编译可达形态清单：每种形态一条用例，证明守卫白名单与 C# 编译器放行面逐项一致。
+        /// 语言语义以测试锁定而非记忆推导；枚举须显式转换，编译器放行的形态已带转换节点（到达时是数值）。
+        /// </summary>
+        public static IEnumerable<object[]> MathPowDoubleAssignableExponents()
+        {
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3L) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (byte)3) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (short)3) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3u) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3ul) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3f) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3.5) > 5), 3.5 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 'A') > 5), 65.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (int)DayOfWeek.Friday) > 5), 5.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (double)3.5m) > 5), 3.5 };
+        }
+
+        [Theory]
+        [MemberData(nameof(MathPowDoubleAssignableExponents))]
+        public void Translate_MathPowExponent_DoubleAssignableFormsParameterizeAsDouble(
+            Expression<Func<TranslatorRow, bool>> predicate, double expectedExponent)
+        {
+            var result = Translate(predicate);
+
+            Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
+            Assert.Equal(expectedExponent, Convert.ToDouble(result.Parameters[0].Value));
+        }
+
+        [Fact]
+        public void Translate_MathPowWithColumnExponent_Throws()
+        {
+            // 指数为列不支持：POWER(colA, colB) 超出"列与值比较"的形态面
+            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => Math.Pow((double)r.Age, (double)r.Score!.Value) > 1));
+
+            Assert.Contains("指数不支持", exception.Message);
+        }
+
+        [Fact]
+        public void Translate_CoalesceWithValueFallback_TranslatesToCoalesce()
+        {
+            // (x.Score ?? 0) > 5：COALESCE 包裹（SQL92，全方言同拼写），兜底值经转换链参数化，比较值参数名防撞
+            var result = Translate(r => (r.Score ?? 0) > 5);
+
+            Assert.Equal("COALESCE(Score, @Score) > @Score_2", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal(0, result.Parameters[0].Value);
+            Assert.Equal(5, result.Parameters[1].Value);
+        }
+
+        [Fact]
+        public void Translate_CoalesceWithColumnFallback_TranslatesToCoalesce()
+        {
+            // (x.Score ?? x.Age) > 5：双列空合并，兜底列为直连列（零参数产生于空合并内，仅比较值参数化）
+            var result = Translate(r => (r.Score ?? r.Age) > 5);
+
+            Assert.Equal("COALESCE(Score, Age) > @Score", result.WhereClause);
+            Assert.Equal(5, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_NestedCoalesce_Throws()
+        {
+            // 嵌套空合并链（a ?? b ?? 0）不在列槽面：右侧为 Coalesce 节点、解析不出列，按引用检测显式拒绝
+            //（与嵌套 Math 等函数组合同一立场——列变换函数族一律一层）
+            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => (r.Score ?? (int?)r.Age ?? 0) > 5));
+
+            Assert.Contains("右侧不支持", exception.Message);
+        }
+
+        [Fact]
+        public void Translate_CoalesceOnConverterColumn_ConvertsFallbackToDbValue()
+        {
+            // 转换器列空合并：兜底值与比较值均经 ConvertToDb 与存储值同域（enc: 前缀）
+            var result = Translate(r => (r.Token ?? "abc") == "x");
+
+            Assert.Equal("COALESCE(Token, @Token) = @Token_2", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal("enc:abc", result.Parameters[0].Value);
+            Assert.Equal("enc:x", result.Parameters[1].Value);
+        }
+
+        [Fact]
+        public void Translate_CoalesceWithClosureSides_FoldsAsValueSide()
+        {
+            // 左右均与谓词参数无关（纯闭包空合并）：交由求值路径折叠，不走 COALESCE 产物
+            int? a = 1;
+            var result = Translate(r => (a ?? 2) > 0);
+
+            Assert.Equal("1 = 1", result.WhereClause);
+        }
+
+        [Fact]
+        public void Translate_StringLength_TranslatesToLengthFunction()
+        {
+            // x.Name.Length == 5：Length 是属性访问（二级成员链），中性方言 LENGTH
+            var result = Translate(r => r.Name.Length == 5);
+
+            Assert.Equal("LENGTH(Name) = @Name", result.WhereClause);
+            Assert.Equal(5, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_StringLengthWithSwappedComparison_TranslatesToLengthFunction()
+        {
+            // 0 < x.Name.Length：操作数交换翻转比较符
+            var result = Translate(r => 0 < r.Name.Length);
+
+            Assert.Equal("LENGTH(Name) > @Name", result.WhereClause);
+        }
+
+        [Fact]
+        public void Translate_StringLengthOnConverterColumn_BindsCountValueRaw()
+        {
+            // 计数域：Length 的比较值原样绑定不经转换链（对齐 EF Core 的计数语义）
+            var result = Translate(r => r.Token.Length == 3);
+
+            Assert.Equal("LENGTH(Token) = @Token", result.WhereClause);
+            Assert.Equal(3, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathAbsOnNullableColumnViaValue_TranslatesToAbsFunction()
+        {
+            // 可空数值列经 .Value 进入 Math 包裹：剥去 .Value 后按内层列翻译
+            var result = Translate(r => Math.Abs(r.Score!.Value) > 5);
+
+            Assert.Equal("ABS(Score) > @Score", result.WhereClause);
+            Assert.Equal(5, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathRound_Throws()
+        {
+            // 白名单之外的 Math 方法（Math.Round 的银行家舍入与 SQL ROUND 语义分裂）：显式拒绝
+            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => Math.Round((double)r.Age) > 1));
+
+            Assert.Contains("Round(", exception.Message);
+        }
+
+        [Fact]
+        public void Translate_MathOnConverterColumn_BindsCountValueRaw()
+        {
+            // 计数域：Math 包裹列的数值比较值原样绑定不经转换链（long 属性经编码字符串存储，
+            // 转换链收到比较值会抛类型异常，原样绑定对齐 EF Core 的计数语义）；
+            // Math.Abs(long) 的比较值经编译器 Convert 节点提升为 long（5L）
+            var result = Translate(r => Math.Abs(r.Amount) > 5);
+
+            Assert.Equal("ABS(Amount) > @Amount", result.WhereClause);
+            Assert.Equal(5L, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathOnNonNumericColumn_Throws()
+        {
+            // 手搭树（Math.Abs 的重载约束使编译可达代码恒为数值列，非数值列仅经装箱桥接构造可达）：
+            // 转换节点剥离后列类型为 string，按类型显式拒绝
+            var parameter = Expression.Parameter(typeof(TranslatorRow), "r");
+            var member = Expression.MakeMemberAccess(parameter, typeof(TranslatorRow).GetProperty(nameof(TranslatorRow.Name)));
+            var call = Expression.Call(
+                typeof(Math).GetMethod(nameof(Math.Abs), new[] { typeof(decimal) }),
+                Expression.Convert(Expression.Convert(member, typeof(object)), typeof(decimal)));
+            var predicate = Expression.Lambda<Func<TranslatorRow, bool>>(
+                Expression.GreaterThan(call, Expression.Constant(5m)), parameter);
+
+            var exception = Assert.Throws<NotSupportedException>(() => Translate(predicate));
+
+            Assert.Contains("不是数值类型", exception.Message);
+        }
+
+        #endregion
+
         #region 可空列 HasValue
 
         [Fact]
@@ -912,7 +1390,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => r.Score.HasValue);
 
-            Assert.Equal("(Score IS NOT NULL)", result.WhereClause);
+            Assert.Equal("Score IS NOT NULL", result.WhereClause);
             Assert.Empty(result.Parameters);
         }
 
@@ -921,8 +1399,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => !r.Score.HasValue);
 
-            // 直接翻译为 IS NULL，避免 NOT (col IS NOT NULL) 的双重否定
-            Assert.Equal("(Score IS NULL)", result.WhereClause);
+            // NOT 语境提前识别 HasValue，直接化简为 IS NULL（免 NOT (IS NOT NULL) 双重否定包裹）
+            Assert.Equal("Score IS NULL", result.WhereClause);
             Assert.Empty(result.Parameters);
         }
 
@@ -931,7 +1409,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => r.DeletedAt.HasValue);
 
-            Assert.Equal("(DeletedAt IS NOT NULL)", result.WhereClause);
+            Assert.Equal("DeletedAt IS NOT NULL", result.WhereClause);
             Assert.Empty(result.Parameters);
         }
 
@@ -940,7 +1418,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => r.IsActive && r.Score.HasValue);
 
-            Assert.Equal("(IsActive = @IsActive AND (Score IS NOT NULL))", result.WhereClause);
+            Assert.Equal("(IsActive = @IsActive AND Score IS NOT NULL)", result.WhereClause);
             var parameter = Assert.Single(result.Parameters);
             Assert.Equal("@IsActive", parameter.ParameterName);
             Assert.Equal(true, parameter.Value);
@@ -978,31 +1456,25 @@ namespace Xbc.DbAccess.UnitTests.Entity
         #region 不支持的表达式
 
         [Fact]
-        public void Translate_ConstantPredicate_Throws()
+        public void Translate_ClosureBooleanPredicate_FoldsToConstantCondition()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => true));
-        }
-
-        [Fact]
-        public void Translate_ClosureBooleanPredicate_ThrowsWithConstantPredicateMessage()
-        {
-            // 闭包布尔变量作谓词：过滤结果与数据库无关，常量谓词守卫给出可定位消息（而非成员表达式兜底的张冠李戴）
+            // 闭包布尔变量作谓词：翻译期求值折叠为常量条件
             bool flag = true;
 
-            var ex = Assert.Throws<NotSupportedException>(() => Translate(r => flag));
+            var result = Translate(r => flag);
 
-            Assert.Contains("常量谓词", ex.Message);
+            Assert.Equal("1 = 1", result.WhereClause);
         }
 
         [Fact]
-        public void Translate_ClosureBooleanAsLogicalOperand_ThrowsWithConstantPredicateMessage()
+        public void Translate_ClosureBooleanAsLogicalOperand_FoldsToConstantCondition()
         {
-            // 逻辑运算的操作数为闭包布尔：同样落入常量谓词守卫
+            // 逻辑运算的操作数为闭包布尔：同样折叠为常量条件
             bool flag = false;
 
-            var ex = Assert.Throws<NotSupportedException>(() => Translate(r => r.IsActive && flag));
+            var result = Translate(r => r.IsActive && flag);
 
-            Assert.Contains("常量谓词", ex.Message);
+            Assert.Contains("1 = 0", result.WhereClause);
         }
 
         [Fact]
@@ -1038,11 +1510,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_BothSidesNonColumn_Throws()
+        public void Translate_BothSidesNonColumn_FoldsToConstantCondition()
         {
             var age = 18;
 
-            Assert.Throws<NotSupportedException>(() => Translate(r => age == 19));
+            // 两侧均非实体列的恒定比较：折叠为常量条件
+            var result = Translate(r => age == 19);
+
+            Assert.Equal("1 = 0", result.WhereClause);
         }
 
         #endregion
@@ -1120,7 +1595,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_CastToBoolOnNullableBoolColumn_TranslatesAsBoolPredicate()
         {
             // (bool)x.IsApproved：可空布尔列的显式转换透传后仍走布尔列谓词分支（[Col] = @p），NULL 行排除与 C# 一致
-            var result = Translate(r => (bool)r.IsApproved);
+            var result = Translate(r => (bool)r.IsApproved!);
 
             Assert.Equal("IsApproved = @IsApproved", result.WhereClause);
             Assert.Equal(true, Assert.Single(result.Parameters).Value);
@@ -1131,7 +1606,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => r.IsApproved.HasValue);
 
-            Assert.Equal("(IsApproved IS NOT NULL)", result.WhereClause);
+            Assert.Equal("IsApproved IS NOT NULL", result.WhereClause);
         }
 
         [Fact]
@@ -1140,7 +1615,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // 比较位置的 HasValue 布尔比较：Equal(true) 化简为 IS NOT NULL（与谓词位置语义一致）
             var result = Translate(r => r.Score.HasValue == true);
 
-            Assert.Equal("(Score IS NOT NULL)", result.WhereClause);
+            Assert.Equal("Score IS NOT NULL", result.WhereClause);
+        }
+
+        [Fact]
+        public void Translate_HasValueEqualsCall_TranslatesToIsNotNull()
+        {
+            // HasValue.Equals(true)：bool.Equals 在值比较白名单，改写 Equal 后经 HasValue 比较化简，与 == true 同款
+            var result = Translate(r => r.Score.HasValue.Equals(true));
+
+            Assert.Equal("Score IS NOT NULL", result.WhereClause);
         }
 
         [Fact]
@@ -1151,7 +1635,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var result = Translate(r => r.Score.HasValue != flag);
 
-            Assert.Equal("(Score IS NOT NULL)", result.WhereClause);
+            Assert.Equal("Score IS NOT NULL", result.WhereClause);
         }
 
         [Fact]
@@ -1159,14 +1643,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var result = Translate(r => r.Score.HasValue == false);
 
-            Assert.Equal("(Score IS NULL)", result.WhereClause);
+            Assert.Equal("Score IS NULL", result.WhereClause);
         }
 
         [Fact]
         public void Translate_NullableValueUnwrap_TranslatesAsInnerColumnComparison()
         {
             // 可空列 .Value 解包：剥离后按内层列翻译（null 语义与 SQL 三值逻辑一致，NULL 行不命中）
-            var result = Translate(r => r.Score.Value > 80);
+            var result = Translate(r => r.Score!.Value > 80);
 
             Assert.Equal("Score > @Score", result.WhereClause);
             Assert.Equal(80, result.Parameters[0].Value);
@@ -1176,7 +1660,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_NullableBoolValueUnwrapAsPredicate_TranslatesAsBoolColumnPredicate()
         {
             // 可空布尔列 .Value 直接作谓词：剥离后走布尔列谓词分支（与 (bool)x.IsApproved 的透传语义一致）
-            var result = Translate(r => r.IsApproved.Value);
+            var result = Translate(r => r.IsApproved!.Value);
 
             Assert.Equal("IsApproved = @IsApproved", result.WhereClause);
             Assert.Equal(true, result.Parameters.Single().Value);
@@ -1214,13 +1698,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Equal("Id = @Id", result.WhereClause);
             Assert.Equal(5, Assert.Single(result.Parameters).Value);
-        }
-
-        [Fact]
-        public void Translate_ColumnSideCoalesce_Throws()
-        {
-            // 列侧 null 合并不翻译为 SQL COALESCE：引用实体参数的子表达式显式拒绝
-            Assert.Throws<NotSupportedException>(() => Translate(r => (r.Name ?? "d") == "a"));
         }
 
         #endregion
@@ -1299,6 +1776,264 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Equal("Age > @Age", result.WhereClause);
             Assert.Equal(3.7, Assert.IsType<double>(Assert.Single(result.Parameters).Value));
+        }
+
+        #endregion
+
+        #region 补充覆盖（Equals / Not / IN / HasValue / Math / 比较与恒定边角）
+
+        [Fact]
+        public void Translate_EqualsWithClosureValue_IsParameterized()
+        {
+            // 实例 Equals 的闭包非 null 值：与 == 闭包同路求值参数化（不内联）
+            var cutoff = new DateTime(2024, 6, 1);
+
+            var result = Translate(r => r.CreatedAt.Equals(cutoff));
+
+            Assert.Equal("CreatedAt = @CreatedAt", result.WhereClause);
+            Assert.Equal(cutoff, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_WidenedLongEqualsCall_ParameterizesAsColumnValue()
+        {
+            // x.Age.Equals(5L)：long 实参经装箱绑定 Equals，求值后按接收者类型还原转换节点（long→int），参数值归一为列同型 int 5
+            var result = Translate(r => r.Age.Equals(5L));
+
+            Assert.Equal("Age = @Age", result.WhereClause);
+            Assert.Equal(5, Assert.IsType<int>(Assert.Single(result.Parameters).Value));
+        }
+
+        [Fact]
+        public void Translate_ReferenceColumnEqualsNull_TranslatesToIsNull()
+        {
+            // 引用类型列的 Equals(null)（装箱绑定 Equals(object)）：null 实参改写为 == null 规范形态产出 IS NULL
+            var result = Translate(r => r.Name.Equals(null));
+
+            Assert.Equal("Name IS NULL", result.WhereClause);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void Translate_EnumAsStringColumnEquals_TranslatesByStoredName()
+        {
+            // EnumAsString 列的枚举 Equals：参数值经列转换链为存储名称字符串（"Locked"），与底层整数无关
+            var result = Translate(r => r.Level.Equals(RowStatus.Locked));
+
+            Assert.Equal("Level = @Level", result.WhereClause);
+            Assert.Equal("Locked", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_IncompatibleValueSideEquals_Throws()
+        {
+            // 值侧类型不兼容（string 实参对 int 列）：改写按接收者类型还原 Convert(string→int) 无 coercion，构建期显式失败
+            Assert.Throws<InvalidOperationException>(() => Translate(r => r.Id.Equals("abc")));
+        }
+
+        [Fact]
+        public void Translate_IncompatibleColumnSideEquals_Throws()
+        {
+            // 列侧类型不兼容（string 列实参对 int 接收者）：改写类型对齐时 Convert 构造显式失败，不得产出跨类型列比较
+            Assert.Throws<InvalidOperationException>(() => Translate(r => r.Age.Equals(r.Name)));
+        }
+
+        [Fact]
+        public void Translate_NegatedEquals_WrapsWithNot()
+        {
+            // NOT 语境的实例 Equals：改写为等值比较后由 NOT 括号包裹
+            var result = Translate(r => !r.Name.Equals("abc"));
+
+            Assert.Equal("NOT (Name = @Name)", result.WhereClause);
+            Assert.Equal("abc", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_HasValueNotEqualToTrue_TranslatesToIsNull()
+        {
+            // 比较位置的 HasValue 与 true 不等：NotEqual(true) 与 Equal(false) 同款化简为 IS NULL
+            var result = Translate(r => r.Score.HasValue != true);
+
+            Assert.Equal("Score IS NULL", result.WhereClause);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void Translate_NegatedHasValueComparison_WrapsWithNot()
+        {
+            // NOT 包裹 HasValue 布尔比较（双重否定）：操作数不是 HasValue 成员本身，外层常规 NOT 括号包裹
+            var result = Translate(r => !(r.Score.HasValue == true));
+
+            Assert.Equal("NOT (Score IS NOT NULL)", result.WhereClause);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void Translate_NegatedContains_WrapsWithNot()
+        {
+            // NOT 语境的 LIKE 三件套：LIKE 子句整体括号包裹于 NOT
+            var result = Translate(r => !r.Name.Contains("a"));
+
+            Assert.Equal("NOT (Name LIKE @Name ESCAPE '!')", result.WhereClause);
+            Assert.Equal("%a%", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_NegatedContainsWithNullElement_WrapsDisjunctionWithNot()
+        {
+            // NOT 与含 null 元素集合组合：IN OR IS NULL 析取自带括号，外层 NOT 再包裹（验证组合优先级）
+            var ids = new List<int?> { 42, null };
+
+            var result = Translate(r => !ids.Contains(r.Id));
+
+            Assert.Equal("NOT ((Id IN (@Id_0) OR Id IS NULL))", result.WhereClause);
+            var parameter = Assert.Single(result.Parameters);
+            Assert.Equal("@Id_0", parameter.ParameterName);
+            Assert.Equal(42, parameter.Value);
+        }
+
+        [Fact]
+        public void Translate_NegatedIsNullOrWhiteSpace_DeMorganPositiveForm()
+        {
+            // 取反形态按 De Morgan 展开为 AND 正形（col IS NOT NULL AND TRIM判定 <> ''），免双重否定包裹；空串内联 ''
+            var result = Translate(r => !string.IsNullOrWhiteSpace(r.Name));
+
+            Assert.Equal("(Name IS NOT NULL AND LTRIM(RTRIM(Name)) <> '')", result.WhereClause);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void Translate_DoubleNegatedBoolColumn_WrapsNestedNot()
+        {
+            // !!x.IsActive（C# 合法双重否定）：逐层 NOT 括号包裹，语义等价
+            var result = Translate(r => !!r.IsActive);
+
+            Assert.Equal("NOT (NOT (IsActive = @IsActive))", result.WhereClause);
+            Assert.Equal(true, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_EnumerableContainsStaticCall_TranslatesToInExpansion()
+        {
+            // 显式静态扩展调用 Enumerable.Contains(ids, x.Id)：与实例形态同路 IN 展开
+            var ids = new List<int> { 7, 8 };
+
+            var result = Translate(r => Enumerable.Contains(ids, r.Id));
+
+            Assert.Equal("Id IN (@Id_0, @Id_1)", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+        }
+
+        [Fact]
+        public void Translate_SingleElementIn_TranslatesToInExpansion()
+        {
+            // 单元素集合：IN 展开为单参数（不退化为等值比较，保持统一形态）
+            var ids = new List<int> { 9 };
+
+            var result = Translate(r => ids.Contains(r.Id));
+
+            Assert.Equal("Id IN (@Id_0)", result.WhereClause);
+            var parameter = Assert.Single(result.Parameters);
+            Assert.Equal("@Id_0", parameter.ParameterName);
+            Assert.Equal(9, parameter.Value);
+        }
+
+        [Fact]
+        public void Translate_EnumAsStringColumnIn_TranslatesByStoredNames()
+        {
+            // EnumAsString 列的 IN 展开：元素逐个经列转换链参数化为存储名称字符串
+            var levels = new List<RowStatus> { RowStatus.Locked, RowStatus.Normal };
+
+            var result = Translate(r => levels.Contains(r.Level));
+
+            Assert.Equal("Level IN (@Level_0, @Level_1)", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal("Locked", result.Parameters[0].Value);
+            Assert.Equal("Normal", result.Parameters[1].Value);
+        }
+
+        [Fact]
+        public void Translate_ContainsEmptyString_TranslatesToDoubleWildcard()
+        {
+            // 空串模式：无通配符可转义，Contains 形态包裹为 %%（ESCAPE 子句保持统一发射）
+            var result = Translate(r => r.Name.Contains(""));
+
+            Assert.Equal("Name LIKE @Name ESCAPE '!'", result.WhereClause);
+            Assert.Equal("%%", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathSignOnNullableColumnViaValue_TranslatesToSignFunction()
+        {
+            // Math.Sign 应用于可空数值列的 .Value：剥去 .Value 后按内层列翻译
+            var result = Translate(r => Math.Sign(r.Score!.Value) == 1);
+
+            Assert.Equal("SIGN(Score) = @Score", result.WhereClause);
+            Assert.Equal(1, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_MathPowWithFractionalExponent_ParameterizesExponent()
+        {
+            // Math.Pow 小数指数（0.5 即开方）：指数一律参数化（常量与闭包同待遇），值侧照常参数化
+            var result = Translate(r => Math.Pow((double)r.Age, 0.5) > 1);
+
+            Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal(0.5, result.Parameters[0].Value);
+            Assert.Equal(1.0, Convert.ToDouble(result.Parameters[1].Value));
+        }
+
+        [Fact]
+        public void Translate_GuidClosureComparison_IsParameterized()
+        {
+            // Guid 闭包比较：与 byte[] 等引用值类型同路参数化，不内联
+            var uid = Guid.Parse("2b1c9a7e-3f4d-4a5b-8c9d-0e1f2a3b4c5d");
+
+            var result = Translate(r => r.Uid == uid);
+
+            Assert.Equal("Uid = @Uid", result.WhereClause);
+            Assert.Equal(uid, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void Translate_ClosureBooleanPredicateFalse_FoldsToConstantCondition()
+        {
+            // 闭包布尔 false 作谓词：翻译期求值折叠为恒假条件
+            bool flag = false;
+
+            var result = Translate(r => flag);
+
+            Assert.Equal("1 = 0", result.WhereClause);
+        }
+
+        [Fact]
+        public void Translate_NegatedClosureBoolean_FoldsToConstantCondition()
+        {
+            // NOT 包裹的恒定谓词：整体不引用谓词参数，入口恒定折叠先行（NOT 未触达）
+            bool flag = true;
+
+            var result = Translate(r => !flag);
+
+            Assert.Equal("1 = 0", result.WhereClause);
+        }
+
+        [Fact]
+        public void Translate_BareParameterPredicate_Throws()
+        {
+            // 手搭裸参数作谓词体（引用谓词参数本身，绕过恒定折叠）：节点白名单显式拒绝，不产出垃圾 SQL
+            var parameter = Expression.Parameter(typeof(bool), "flag");
+            var predicate = Expression.Lambda<Func<bool, bool>>(parameter, parameter);
+
+            var translator = new WhereClauseTranslator(
+                EntityMetadataCache<TranslatorRow>.Metadata,
+                new NeutralDialect(),
+                new PrefixOnlyParameterBuilder(),
+                new ParameterNameAllocator());
+
+            var exception = Assert.Throws<NotSupportedException>(() => translator.Translate(predicate));
+
+            Assert.Contains("谓词表达式不支持", exception.Message);
         }
 
         #endregion

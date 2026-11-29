@@ -106,7 +106,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
 
         [SkippableFact]
-        public async Task InExpansion_DapperStyleWithoutParentheses()
+        public async Task InExpansion_BracketlessInputAutoParentheses()
         {
             SkipIfDialectUnavailable();
             var entitySet = new EntitySet<CollisionRow>(DbAccess);
@@ -122,7 +122,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             var prefix = DbAccess.ProviderFactory.ParameterBuilder.ParameterPrefix;
 
-            // Dapper 风格：IN @Ids 不带括号，展开时自动补括号（大小写与 NOT IN 均支持）
+            // 无括号写法：IN @Ids 不带括号，展开时自动补括号（大小写与 NOT IN 均支持）
             var noParen = $"SELECT COUNT(*) FROM {Qi("it_param_collision_row")} WHERE {Qi("Id")} IN {prefix}Ids";
             Assert.Equal(2, Convert.ToInt32(await DbAccess.ExecuteScalarAsync(noParen, new { Ids = new[] { 1, 2 } })));
 

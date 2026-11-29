@@ -33,10 +33,6 @@ namespace Xbc.DbAccess.Sqlite
         /// </summary>
         public override ISqlDialect SqlDialect => SqliteDialect.Instance;
 
-        /// <summary>
-        /// 保存点 SQL 方言。
-        /// </summary>
-        public override ISavepointSqlDialect SavepointSqlDialect => SqliteSavepointSqlDialect.Instance;
 
         /// <summary>
         /// 

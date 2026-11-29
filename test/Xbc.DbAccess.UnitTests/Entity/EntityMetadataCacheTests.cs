@@ -186,7 +186,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// </summary>
         public sealed class StringReturningConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue?.ToString();
+            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
 
             public object ConvertTo(int value) => value.ToString();
         }
@@ -1019,7 +1019,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public List<(LogLevel Level, string Message)> Entries { get; }
                 = new List<(LogLevel, string)>();
 
-            public IDisposable BeginScope<TState>(TState state) => null;
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
             public bool IsEnabled(LogLevel logLevel) => true;
 

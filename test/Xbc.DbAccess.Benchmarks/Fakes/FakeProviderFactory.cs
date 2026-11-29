@@ -28,7 +28,5 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
         /// <inheritdoc />
         public override ISqlDialect SqlDialect => FakeSqlDialect.Instance;
 
-        /// <inheritdoc />
-        public override ISavepointSqlDialect SavepointSqlDialect => FakeSqlDialect.Instance;
     }
 }

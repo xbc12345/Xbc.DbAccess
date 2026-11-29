@@ -48,13 +48,17 @@ namespace Xbc.DbAccess
         bool SupportsSchema { get; }
 
         /// <summary>
-        /// 获取 INSERT 语句自增 ID 的取回方式（能力探测，不生成 SQL，结果可缓存）。
-        /// <para>能力可能与引擎版本相关（如 SQLite 需 3.35.0+ 才支持 RETURNING），按 <paramref name="serverInfo"/> 判定；
-        /// 版本未知时各方言按既定策略返回（如保守降级到 <see cref="InsertIdentityMode.SelectLastInsertId"/>）。</para>
+        /// 保存点 SQL 生成协议（嵌套子事务的降级协议）：纯 SQL 片段生成的同层子协议，挂载于主方言。
+        /// 各方言恒返回实例；是否支持保存点等能力细节见 <see cref="ISavepointSqlDialect"/>。
         /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息，可能为 null 或版本未解析。</param>
-        /// <returns>自增 ID 取回方式。</returns>
-        InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo);
+        ISavepointSqlDialect Savepoint { get; }
+
+        /// <summary>
+        /// 自增取回协议方言（INSERT 语句自增 ID 的取回方式探测与取回 SQL 生成）：
+        /// 纯 SQL 片段生成的同层子协议，与 <see cref="Savepoint"/> 同构挂载（独立无状态单例）。
+        /// 各方言恒返回实例。
+        /// </summary>
+        IInsertIdentityDialect InsertIdentity { get; }
 
         /// <summary>
         /// 是否支持 SQL 标准的 OFFSET/FETCH 分页语法，按引擎版本判定（如 SQL Server 2012+/Oracle 12c+）。
@@ -78,32 +82,51 @@ namespace Xbc.DbAccess
         bool PreferRowByRowBatchInsert { get; }
 
         /// <summary>
-        /// 获取查询最后插入的自增 ID 的 SQL 语句，用于不支持 OUTPUT/RETURNING 子句的数据库。
-        /// </summary>
-        /// <param name="columnName">自增 ID 列名。</param>
-        /// <returns></returns>
-        string SelectLastInsertId(string columnName);
-
-        /// <summary>
-        /// 生成日期列的日期部分提取表达式（如 <c>YEAR(col)</c>、<c>EXTRACT(YEAR FROM col)</c>、SQLite 的 <c>strftime</c>）。
-        /// <see cref="Xbc.DbAccess.DatePart.Date"/> 为截断到零时刻（<c>CAST(col AS DATE)</c> 等）。
-        /// </summary>
-        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
-        /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分提取的 SQL 表达式。</returns>
-        string GetDatePartExpression(string quotedColumn, DatePart part);
-
-        /// <summary>
-        /// 生成数值列的 AVG 聚合表达式，默认 <c>AVG({quotedColumn})</c>。
+        /// 生成数值列的 AVG 聚合函数调用文本，默认 <c>AVG({quotedColumn})</c>。
         /// SQL Server 的 AVG 继承参数整数类型（AVG(int) 返回 int），重写为 <c>AVG(CAST(... AS DECIMAL(38,6)))</c> 以保持各方言结果语义一致。
         /// </summary>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
-        /// <returns>AVG 聚合表达式。</returns>
-        string BuildAverageExpression(string quotedColumn);
+        /// <returns>AVG 聚合函数调用文本。</returns>
+        string GetAverageFunction(string quotedColumn);
 
         /// <summary>
         /// 数据库是否把零长度字符串当作 NULL 处理。Oracle 中 <c>''</c> 即 <c>NULL</c>（无法存储空串），返回 true；其余方言返回 false。
         /// </summary>
         bool TreatsEmptyStringAsNull { get; }
+
+        /// <summary>
+        /// LIKE 模式的通配符字符集，如 <c>"%_"</c>；SQL Server 为 <c>"%_["</c>（方括号字符类也是通配符）。
+        /// 翻译器对匹配值中的转义符 '!' 与此字符集逐一转义，其余字符按字面匹配。
+        /// 只声明真实通配符：Oracle 等方言的转义符后仅允许通配符或转义符自身（ORA-01424），多余的转义反而执行失败。
+        /// </summary>
+        string LikeWildcardCharacters { get; }
+
+        /// <summary>
+        /// 生成日期列的日期部分提取函数调用文本（如 <c>YEAR(col)</c>、<c>EXTRACT(YEAR FROM col)</c>、SQLite 的 <c>strftime</c>）。
+        /// <see cref="Xbc.DbAccess.DatePart.Date"/> 为截断到零时刻（<c>CAST(col AS DATE)</c> 等）。
+        /// </summary>
+        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <param name="part">日期部分种类。</param>
+        /// <returns>日期部分提取函数调用文本。</returns>
+        string GetDatePartFunction(string quotedColumn, DatePart part);
+
+        /// <summary>
+        /// 生成数值列 Math 函数的方言调用文本（<c>ABS/FLOOR/CEILING/SQRT/SIGN/POWER</c>），对应
+        /// <see cref="Math"/> 的 Abs/Floor/Ceiling/Sqrt/Sign/Pow 静态调用（各方言同语义，仅拼写差异）。
+        /// 单参函数为 <c>name(col)</c>，Pow 为 <c>name(col, exponentParameter)</c>——指数参数占位名由翻译器生成传入（参数化、永不内联）。
+        /// </summary>
+        /// <param name="function">Math 函数种类。</param>
+        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <param name="exponentParameter">Pow 的指数参数占位名（含前缀）；其余函数传 null。</param>
+        /// <returns>Math 函数调用文本。</returns>
+        string GetMathFunction(MathFunction function, string quotedColumn, string exponentParameter);
+
+        /// <summary>
+        /// 生成字符串列长度提取函数（对应 C# <c>string.Length</c>），默认 <c>LENGTH({quotedColumn})</c>。
+        /// SQL Server 无 LENGTH 函数，重写为 <c>LEN</c>（已知边缘差异：LEN 会去除尾随空格，C# Length 不去）。
+        /// </summary>
+        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <returns>长度函数调用文本。</returns>
+        string GetStringLengthFunction(string quotedColumn);
     }
 }

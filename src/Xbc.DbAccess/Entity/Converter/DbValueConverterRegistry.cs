@@ -4,6 +4,9 @@ namespace Xbc.DbAccess.Entity
     /// <summary>
     /// 数据库值转换器注册表，管理全局自定义数据库值转换器，支持按类型注册和查找转换器。
     /// <para>全局转换器的优先级低于列级自定义转换器（[Column(ConverterType)]），高于默认类型转换。</para>
+    /// <para>谓词语义（含 T 为 string 的全局转换器）：值域形态（等值/比较/IN/LIKE/判空/字符串变换）
+    /// 的比较值经转换链与存储值同域比较；计数域值（Length/日期部分数值/Math 的数值）原样绑定不经转换链；
+    /// 详见 <see cref="ColumnAttribute.ConverterType"/> 文档。</para>
     /// </summary>
     public static class DbValueConverterRegistry
     {
@@ -50,6 +53,7 @@ namespace Xbc.DbAccess.Entity
             Guard.ThrowIfNull(converter, nameof(converter));
 
             var key = ResolveKey(typeof(T));
+
             fromDbValueConverters[key] = dbValue => converter.ConvertFrom(dbValue);
 
             // null 提前映射为 DBNull：(T)null 对可空值类型是拆箱空引用，会抛 NullReferenceException
@@ -73,6 +77,7 @@ namespace Xbc.DbAccess.Entity
             Guard.ThrowIfNull(convertTo, nameof(convertTo));
 
             var key = ResolveKey(typeof(T));
+
             fromDbValueConverters[key] = dbValue => convertFrom(dbValue);
 
             // null 提前映射为 DBNull：(T)null 对可空值类型是拆箱空引用，会抛 NullReferenceException

@@ -25,13 +25,13 @@ namespace Xbc.DbAccess.Entity
             ThrowIfNoPrimaryKey();
 
             var sql = BuildFindByPrimaryKeySql(key, out var parameters);
-            return dbAccess.FromSql<T>(sql, parameters).SingleOrDefaultAsync(cancellationToken);
+            return new EntityQuery<T>(dbAccess, sql, parameters).SingleOrDefaultAsync(cancellationToken);
         }
         #endregion
 
         #region 转 IEntityQuery<T>
         /// <summary>
-        /// 按谓词构建实体查询：谓词经 <see cref="WhereClauseTranslator"/> 翻译为 WHERE 片段，生成全列 SELECT，
+        /// 按谓词构建实体查询：谓词经 <see cref="WhereClauseTranslator"/> 翻译为 WHERE 片段，生成显式映射列 SELECT，
         /// 返回可继续组合的查询对象（Include 加载导航属性、First/ToList 取数、分页等）。
         /// <para>谓词能力与条件 UPDATE/DELETE 一致，闭包变量一律参数化。</para>
         /// </summary>
@@ -42,8 +42,9 @@ namespace Xbc.DbAccess.Entity
             Guard.ThrowIfNull(predicate, nameof(predicate));
 
             var translation = TranslatePredicate(predicate, new ParameterNameAllocator());
-            var sql = sqlBuilder.BuildSelectSql(quotedTableName, null, translation.WhereClause);// columns: null 表示查询所有列
-            return dbAccess.FromSql<T>(sql, translation.Parameters.ToArray());
+            // 显式映射列清单：未映射列（如审计列）不进入框架 SQL
+            var sql = sqlBuilder.BuildSelectSql(quotedTableName, entityMetadata.GetQuotedColumnNames(sqlDialect), translation.WhereClause);
+            return new EntityQuery<T>(dbAccess, sql, translation.Parameters.ToArray());
         }
 
         /// <summary>
@@ -52,9 +53,9 @@ namespace Xbc.DbAccess.Entity
         /// <returns>全表实体查询对象。</returns>
         public IEntityQuery<T> AsQuery()
         {
-            // columns 与 whereClause 均为 null：全列、无过滤
-            var sql = sqlBuilder.BuildSelectSql(quotedTableName, null, null);
-            return dbAccess.FromSql<T>(sql, Array.Empty<DbParameter>());
+            // whereClause 为 null：无过滤；列清单为显式映射列（替代 SELECT *，未映射列不进入框架 SQL）
+            var sql = sqlBuilder.BuildSelectSql(quotedTableName, entityMetadata.GetQuotedColumnNames(sqlDialect), null);
+            return new EntityQuery<T>(dbAccess, sql, Array.Empty<DbParameter>());
         }
         #endregion
 
@@ -73,12 +74,12 @@ namespace Xbc.DbAccess.Entity
             // 主键参数与其他语句构建统一走分配器分配（内部收口清理与防撞）：
             // 单参数当前无撞名面，但统一调用形式后语句参数演化时防撞契约天然成立，不依赖「单参数」注释约定
             var allocator = new ParameterNameAllocator();
-            var pkParameter = parameterBuilder.CreateParameter(allocator.Allocate(pk.ColumnName), pkValue, pk.DbType);
+            var pkParameter = pk.CreateParameter(parameterBuilder, allocator, pkValue);
             var pkEqualsClause = $"{sqlDialect.QuoteIdentifier(pk.ColumnName)} = {pkParameter.ParameterName}";
             parameters = new[] { pkParameter };
 
-            // columns: null 表示查询所有列
-            var sql = sqlBuilder.BuildSelectSql(quotedTableName, null, pkEqualsClause);
+            // 显式映射列清单（替代 SELECT *，未映射列不进入框架 SQL）
+            var sql = sqlBuilder.BuildSelectSql(quotedTableName, entityMetadata.GetQuotedColumnNames(sqlDialect), pkEqualsClause);
             return sql;
         }
 

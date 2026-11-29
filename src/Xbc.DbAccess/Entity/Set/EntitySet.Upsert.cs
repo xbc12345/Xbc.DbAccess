@@ -83,7 +83,7 @@ namespace Xbc.DbAccess.Entity
             {
                 // 自增列非主键且需回填：按方言能力（结合引擎版本）选择自增 ID 取回方式
                 var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-                var mode = sqlDialect.GetInsertIdentityMode(serverInfo);
+                var mode = sqlDialect.InsertIdentity.GetInsertIdentityMode(serverInfo);
 
                 if (mode == InsertIdentityMode.OutputClause)
                 {
@@ -189,11 +189,8 @@ namespace Xbc.DbAccess.Entity
                 if (!column.IsPrimaryKey && !column.IsIdentity)
                     hasUpdateColumn = true;
 
-                var columnName = column.ColumnName;
-                var dbValue = column.GetValueForDb(entity);
-                var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate(columnName), dbValue, column.DbType);
-
-                columns.Add(sqlDialect.QuoteIdentifier(columnName));
+                var dbParameter = column.CreateParameter(parameterBuilder, allocator, column.GetValue(entity));
+                columns.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
                 values.Add(dbParameter.ParameterName);
                 parametersList.Add(dbParameter);
             }
@@ -216,7 +213,7 @@ namespace Xbc.DbAccess.Entity
                 identity = InsertIdentityContext.ForRetrieval(sqlDialect.QuoteIdentifier(entityMetadata.IdentityColumn.ColumnName));
 
             var conflictKey = sqlDialect.QuoteIdentifier(entityMetadata.PrimaryKey.ColumnName);// 冲突键 = 主键
-            return sqlBuilder.BuildUpsertSql(quotedTableName, columns, values, conflictKey, identity);
+            return sqlBuilder.InsertUpsert.BuildUpsertSql(quotedTableName, columns, values, conflictKey, identity);
         }
         #endregion
     }

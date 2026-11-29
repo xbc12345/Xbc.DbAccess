@@ -44,10 +44,6 @@ namespace Xbc.DbAccess.Oracle
         /// </summary>
         public override ISqlDialect SqlDialect => OracleDialect.Instance;
 
-        /// <summary>
-        /// 保存点 SQL 方言。
-        /// </summary>
-        public override ISavepointSqlDialect SavepointSqlDialect => OracleSavepointSqlDialect.Instance;
 
         /// <summary>
         /// 原生 bulk 插入器（基于 ODP.NET 的数组绑定 ArrayBind）。

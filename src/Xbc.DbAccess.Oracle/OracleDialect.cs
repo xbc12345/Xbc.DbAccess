@@ -17,6 +17,16 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
+        /// 保存点 SQL 方言（无状态单例）。
+        /// </summary>
+        public override ISavepointSqlDialect Savepoint => OracleSavepointSqlDialect.Instance;
+
+        /// <summary>
+        /// 自增取回方言（无状态单例）。
+        /// </summary>
+        public override IInsertIdentityDialect InsertIdentity => OracleInsertIdentityDialect.Instance;
+
+        /// <summary>
         /// 单条 SQL 语句允许的最大参数数量。1000 为 Oracle IN 列表表达式上限（ORA-01795），绑定变量总数的实际上限更高；
         /// 作为通用参数上限取保守值，仅影响批量分批粒度，不影响正确性。
         /// </summary>
@@ -25,15 +35,6 @@ namespace Xbc.DbAccess.Oracle
         /// <inheritdoc />
         /// <remarks>Oracle 23c 之前不支持无 FROM 的纯量 SELECT，需追加 FROM DUAL。</remarks>
         public override string ScalarSelectFromClause => " FROM DUAL";
-
-        /// <summary>
-        /// 获取 INSERT 语句自增 ID 的取回方式：Oracle 使用 RETURNING INTO 输出参数方式。
-        /// <para>Oracle 的自增列（12c IDENTITY 或序列填充列）可通过 <c>RETURNING "Id" INTO :out_Id</c> 单语句取回：
-        /// 自增 ID 由提供程序在执行后写回输出参数，不产生结果集。RETURNING INTO 适用于所有受支持版本。</para>
-        /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息（未使用）。</param>
-        public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo)
-            => InsertIdentityMode.ReturningInto;
 
         /// <summary>
         /// 是否支持 SQL 标准的 OFFSET/FETCH 分页语法。
@@ -59,18 +60,9 @@ namespace Xbc.DbAccess.Oracle
         public override int MaxRowsPerInsertValues => 1;
 
         /// <summary>
-        /// 获取查询最后插入的自增 ID 的 SQL 语句。
-        /// <para>Oracle 不支持通过通用 SELECT 语句获取自增 ID（需 RETURNING INTO 子句或序列 CURRVAL），
-        /// 调用即抛出 <see cref="NotSupportedException"/>，避免生成必然执行失败的占位 SQL。</para>
-        /// <para>插入路径已按 <see cref="GetInsertIdentityMode"/> 自动使用 RETURNING INTO 输出参数取回，
-        /// 正常不会走到此方法，异常仅作为误用路径的防御。</para>
+        /// Oracle 中零长度字符串即 NULL（无法存储空串），空串判断需退化为纯 NULL 判断。
         /// </summary>
-        /// <param name="columnName">自增 ID 列别名。</param>
-        /// <exception cref="NotSupportedException">Oracle 不支持通过 SELECT 语句获取自增 ID。</exception>
-        public override string SelectLastInsertId(string columnName)
-        {
-            throw new NotSupportedException("Oracle 提供程序不支持通过 SELECT 语句获取自增 ID：请使用 RETURNING INTO 子句，或在插入前通过序列 NEXTVAL 显式生成主键。");
-        }
+        public override bool TreatsEmptyStringAsNull => true;
 
         /// <summary>
         /// 生成日期部分提取表达式：年/月/日/时/分/秒使用标准的 EXTRACT(YEAR FROM col) 等，日期归一使用 TRUNC(col)（截断到当日零时刻）。
@@ -84,7 +76,7 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
         /// <returns>日期部分提取的 SQL 表达式。</returns>
-        public override string GetDatePartExpression(string quotedColumn, DatePart part)
+        public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)
             {
@@ -107,9 +99,13 @@ namespace Xbc.DbAccess.Oracle
             }
         }
 
-        /// <summary>
-        /// Oracle 中零长度字符串即 NULL（无法存储空串），空串判断需退化为纯 NULL 判断。
-        /// </summary>
-        public override bool TreatsEmptyStringAsNull => true;
+        /// <inheritdoc />
+        /// <remarks>Oracle 的向上取整无 CEILING 拼写，重写为 CEIL；其余函数沿用基类默认拼写与形态。</remarks>
+        public override string GetMathFunction(MathFunction function, string quotedColumn, string exponentParameter = null)
+        {
+            return function == MathFunction.Ceiling
+                ? $"CEIL({quotedColumn})"
+                : base.GetMathFunction(function, quotedColumn, exponentParameter);
+        }
     }
 }

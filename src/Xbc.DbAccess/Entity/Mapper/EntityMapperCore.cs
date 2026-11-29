@@ -614,8 +614,9 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 创建列值读取表达式（读取策略分派入口），按优先级选择最优读取策略：
         /// <list type="number">
-        /// <item>列配置类型转换器（[Column(ConverterType)]），生成：(TProperty)converter.ConvertFrom(reader.GetValue(i))</item>
+        /// <item>EnumAsString 列，生成：(TProperty)EntityValueConverter.ConvertFrom(reader.GetValue(i), typeof(TProperty))（名称字符串解析为枚举）</item>
         /// <item>JSON 列，生成：(TProperty)JsonColumnSerializer.Deserialize(reader.GetString(i), typeof(TProperty))</item>
+        /// <item>列配置类型转换器（[Column(ConverterType)]），生成：(TProperty)converter.ConvertFrom(reader.GetValue(i))</item>
         /// <item>全局类型转换器（DbValueConverterRegistry），生成：(TProperty)globalConverter.Invoke(reader.GetValue(i))</item>
         /// <item>强类型直读（getter 按读取器实际字段类型选择，数值族不一致时归一、可空属性再包装），生成：reader.GetInt32(i) 等</item>
         /// <item>通用转换兜底，生成：(TProperty)EntityValueConverter.ConvertFrom(reader.GetValue(i), typeof(TProperty))</item>
@@ -631,20 +632,26 @@ namespace Xbc.DbAccess.Entity
             var propertyType = columnMetadata.PropertyType;
             var underlyingType = columnMetadata.UnderlyingType ?? propertyType;
 
-            // 1.如果有自定义类型转换器，优先使用
-            if (columnMetadata.ConverterType != null)
-                return CreateColumnConverterExpression(readerParam, columnIndex, columnMetadata);
+            // 1-3 为列级三开关，互斥（元数据构建期校验，任意组合显式失败），排列顺序与写路径 ConvertToDb
+            // 的列级开关段保持同构，便于对照——三者均先于全局注册查表（列级显式配置优先）
+            // 1.EnumAsString 列：经兜底表达式把名称字符串解析为枚举
+            if (columnMetadata.EnumAsString)
+                return CreateEntityValueConverterExpression(readerParam, columnIndex, columnMetadata);
 
-            // 2.JSON 列：把数据库文本反序列化为属性类型（列级显式配置优先于按类型注册的全局转换器，与写路径优先级对称）
+            // 2.JSON 列：把数据库文本反序列化为属性类型
             if (columnMetadata.IsJson)
                 return CreateJsonDeserializeExpression(readerParam, columnIndex, columnMetadata);
 
-            // 3.检查全局数据库值转换器注册表
+            // 3.自定义类型转换器
+            if (columnMetadata.ConverterType != null)
+                return CreateColumnConverterExpression(readerParam, columnIndex, columnMetadata);
+
+            // 4.检查全局数据库值转换器注册表
             var globalConverter = DbValueConverterRegistry.GetFromConverter(underlyingType);
             if (globalConverter != null)
                 return CreateGlobalConverterExpression(readerParam, columnIndex, columnMetadata, globalConverter);
 
-            // 4.强类型直接读取：getter 按读取器字段类型选择，聚合投影等场景字段类型与属性类型不一致
+            // 5.强类型直接读取：getter 按读取器字段类型选择，聚合投影等场景字段类型与属性类型不一致
             //（如 COUNT(*) 返回 int 而属性是 long，按属性类型选 GetInt64 在 SqlClient/Npgsql 的严格匹配下行内抛
             // InvalidCastException）。一致时零变化；数值族不一致时按字段类型读取、由读取表达式完成数值提升；
             // 其余不一致组合（如 string 字段对 char/数值属性）getterType 置空，落到底部唯一兜底开箱归一
@@ -661,7 +668,7 @@ namespace Xbc.DbAccess.Entity
             if (getterType != null && TypeToReaderMethodNameCache.TryGetValue(getterType, out var methodName))
                 return CreateDirectReadExpression(readerParam, methodName, columnIndex, columnMetadata);
 
-            // 5.兜底：使用 EntityValueConverter.ConvertFrom 处理表外类型与跨族不一致组合（唯一出口）
+            // 6.兜底：使用 EntityValueConverter.ConvertFrom 处理表外类型与跨族不一致组合（唯一出口）
             return CreateEntityValueConverterExpression(readerParam, columnIndex, columnMetadata);
         }
 

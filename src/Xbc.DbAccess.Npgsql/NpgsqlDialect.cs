@@ -18,6 +18,16 @@ namespace Xbc.DbAccess.Npgsql
         }
 
         /// <summary>
+        /// 保存点 SQL 方言（无状态单例）。
+        /// </summary>
+        public override ISavepointSqlDialect Savepoint => NpgsqlSavepointSqlDialect.Instance;
+
+        /// <summary>
+        /// 自增取回方言（无状态单例）。
+        /// </summary>
+        public override IInsertIdentityDialect InsertIdentity => NpgsqlInsertIdentityDialect.Instance;
+
+        /// <summary>
         /// 单条 SQL 语句允许的最大参数数量。Npgsql 驱动受 wire 协议 Bind 消息中 Int16 编码限制，实际最大参数数量为 32767。
         /// </summary>
         public override int MaxParameterCount => 32767;
@@ -29,28 +39,9 @@ namespace Xbc.DbAccess.Npgsql
         public override string SessionStateResetCommand => "DISCARD ALL";
 
         /// <summary>
-        /// 获取 INSERT 语句自增 ID 的取回方式：PostgreSQL 使用 RETURNING 子句（结果集方式），与引擎版本无关。
-        /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息（未使用）。</param>
-        public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo)
-            => InsertIdentityMode.OutputClause;
-
-        /// <summary>
         /// 单条多值 INSERT 语句允许的最大行数。PostgreSQL 无行数硬限制。
         /// </summary>
         public override int MaxRowsPerInsertValues => int.MaxValue;
-
-        /// <summary>
-        /// 获取查询最后插入的自增 ID 的 SQL 语句。
-        /// PostgreSQL 通常使用 RETURNING 子句，不需要额外查询。
-        /// 这里提供备用方案（使用 lastval() 函数）。
-        /// </summary>
-        /// <param name="columnName">自增 ID 列名。</param>
-        /// <returns></returns>
-        public override string SelectLastInsertId(string columnName)
-        {
-            return $"SELECT lastval() AS {QuoteIdentifier(columnName)}";
-        }
 
         /// <summary>
         /// 生成日期部分提取表达式：年/月/日/时/分/秒使用标准的 EXTRACT(YEAR FROM col) 等，日期归一使用 CAST(col AS date)。
@@ -62,7 +53,7 @@ namespace Xbc.DbAccess.Npgsql
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
         /// <returns>日期部分：年/月/日/时/分使用标准 EXTRACT，秒包裹 FLOOR，日期归一 CAST(col AS date)。</returns>
-        public override string GetDatePartExpression(string quotedColumn, DatePart part)
+        public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)
             {

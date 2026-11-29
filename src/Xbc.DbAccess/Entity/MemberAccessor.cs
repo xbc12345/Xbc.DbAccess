@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {
@@ -89,6 +88,24 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
+        /// 判断成员访问链的根是否为指定 lambda 参数（沿成员链上溯至根）：
+        /// 参数根链（x =&gt; x.A.B）与闭包根链（x =&gt; other.A，根为闭包常量）的区分判据，两处调用方共用。
+        /// </summary>
+        /// <param name="member">成员访问链（任意层级）。</param>
+        /// <param name="parameter">待比对的 lambda 参数。</param>
+        /// <returns>根为该参数时返回 true。</returns>
+        public static bool IsParameterRooted(ParameterExpression parameter, MemberExpression member)
+        {
+            var root = member;
+            while (root.Expression is MemberExpression parent)
+            {
+                root = parent;
+            }
+
+            return root.Expression == parameter;
+        }
+
+        /// <summary>
         /// 使用 Lambda 表达式创建成员访问器。
         /// </summary>
         public static MemberAccessor Create(LambdaExpression selector)
@@ -105,13 +122,7 @@ namespace Xbc.DbAccess.Entity
 
             // 校验成员链的根是 Lambda 参数：x => x.A.B 合法（根为参数 x）；
             // 闭包成员链（如 x => other.A）的根是闭包常量，不属于实体属性的访问路径，须报清晰错误
-            var root = member;
-            while (root.Expression is MemberExpression parent)
-            {
-                root = parent;
-            }
-
-            if (root.Expression is not ParameterExpression || root.Expression != selector.Parameters[0])
+            if (!IsParameterRooted(selector.Parameters[0], member))
                 throw new ArgumentException($"成员选择器的根必须是 Lambda 参数（如 x => x.{member.Member.Name}），不支持闭包成员链：{selector.Body}。", nameof(selector));
 
             var parameter = selector.Parameters[0];

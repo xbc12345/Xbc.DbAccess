@@ -32,8 +32,9 @@ namespace Xbc.DbAccess.Entity
             NavigationInclude chainTip,
             List<(ColumnMetadata Column, bool Descending)> orderings = null,
             int? skip = null,
-            int? take = null)
-            : base(dbAccess, sql, parameters, orderings, skip, take)
+            int? take = null,
+            bool distinct = false)
+            : base(dbAccess, sql, parameters, orderings, skip, take, distinct)
         {
             this.includes = includes ?? throw new ArgumentNullException(nameof(includes));
             this.chainTip = chainTip ?? throw new ArgumentNullException(nameof(chainTip));
@@ -58,7 +59,7 @@ namespace Xbc.DbAccess.Entity
             var existing = includes.FirstOrDefault(i => i.Parent == null && i.Path == newNavInclude.Path);
             if (existing != null)
                 return new IncludableEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters,
-                    new List<NavigationInclude>(includes), existing, orderings, skip, take);
+                    new List<NavigationInclude>(includes), existing, orderings, skip, take, distinct);
 
             // 复制导航链并追加新导航
             var newNavIncludes = new List<NavigationInclude>(includes.Count + 1);
@@ -67,7 +68,7 @@ namespace Xbc.DbAccess.Entity
 
             // 创建新的导航链查询实例，链尾指向新追加的根导航
             return new IncludableEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters,
-                newNavIncludes, newNavInclude, orderings, skip, take);
+                newNavIncludes, newNavInclude, orderings, skip, take, distinct);
         }
 
         IIncludableEntityQuery<TEntity, TResult> IIncludableQueryDerivation.WithNextNavigation<TEntity, TResult>(LambdaExpression selector)
@@ -93,14 +94,14 @@ namespace Xbc.DbAccess.Entity
             var existing = includes.FirstOrDefault(i => i.Path == newNavInclude.Path);
             if (existing != null)
                 return new IncludableEntityQuery<TEntity, TResult>(dbAccess, originalSql, originalParameters,
-                    new List<NavigationInclude>(includes), existing, orderings, skip, take);
+                    new List<NavigationInclude>(includes), existing, orderings, skip, take, distinct);
 
             var newNavIncludes = new List<NavigationInclude>(includes.Count + 1);
             newNavIncludes.AddRange(includes);
             newNavIncludes.Add(newNavInclude);
 
             return new IncludableEntityQuery<TEntity, TResult>(dbAccess, originalSql, originalParameters,
-                newNavIncludes, newNavInclude, orderings, skip, take);
+                newNavIncludes, newNavInclude, orderings, skip, take, distinct);
         }
         #endregion
 
@@ -194,6 +195,10 @@ namespace Xbc.DbAccess.Entity
             var otherKeyCol = sqlDialect.QuoteIdentifier(nav.OtherKeyColumn.ColumnName);
             var relatedEntities = new List<object>();
 
+            // 显式映射列清单：目标实体的全部映射列（替代 SELECT *，未映射列不进入框架 SQL）；列集批间不变，循环外计算一次
+            var targetColumns = EntityMetadataCache.GetMetadata(nav.TargetType)
+                .GetQuotedColumnNames(dbAccess.ProviderFactory.SqlDialect);
+
             for (int i = 0; i < keyValues.Count; i += maxKeysPerBatch)
             {
                 var batchCount = Math.Min(maxKeysPerBatch, keyValues.Count - i);
@@ -211,7 +216,7 @@ namespace Xbc.DbAccess.Entity
                     parameters[j] = parameterBuilder.CreateParameter(name, keyValues[i + j]);
                 }
 
-                var relatedSql = sqlBuilder.BuildSelectSql(targetTable, null, $"{otherKeyCol} IN ({string.Join(", ", parameterNames)})");
+                var relatedSql = sqlBuilder.BuildSelectSql(targetTable, targetColumns, $"{otherKeyCol} IN ({string.Join(", ", parameterNames)})");
                 using (var reader = await dbAccess.ExecuteReaderAsync(relatedSql, parameters, cancellationToken).ConfigureAwait(false))
                 {
                     // 分批只负责读取关联实体，统一累积供装配与下级导航使用
@@ -305,11 +310,19 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 创建携带指定排序/窗口状态的 IncludableEntityQuery 派生实例（导航链与链尾随实例传递）。
+        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重，与 EF Core 的 Distinct 口径一致）。
         /// </summary>
-        protected override EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take)
+        public IIncludableEntityQuery<T, TPrevious> Distinct()
         {
-            return new IncludableEntityQuery<T, TPrevious>(dbAccess, originalSql, originalParameters, includes, chainTip, orderings, skip, take);
+            return (IIncludableEntityQuery<T, TPrevious>)DistinctCore();
+        }
+
+        /// <summary>
+        /// 创建携带指定排序/窗口/去重状态的 IncludableEntityQuery 派生实例（导航链与链尾随实例传递）。
+        /// </summary>
+        protected override EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take, bool distinct)
+        {
+            return new IncludableEntityQuery<T, TPrevious>(dbAccess, originalSql, originalParameters, includes, chainTip, orderings, skip, take, distinct);
         }
         #endregion
     }

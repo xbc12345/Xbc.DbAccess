@@ -39,7 +39,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        private static List<(ColumnMetadata Column, object DbValue)> Translate<TValues>(Expression<Func<SetRow, TValues>> assignment)
+        private static List<(ColumnMetadata Column, object Value)> Translate<TValues>(Expression<Func<SetRow, TValues>> assignment)
         {
             return SetClauseTranslator.Translate(assignment, EntityMetadataCache<SetRow>.Metadata);
         }
@@ -51,9 +51,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Equal(2, assignments.Count);
             Assert.Equal("Age", assignments[0].Column.PropertyName);
-            Assert.Equal(18, assignments[0].DbValue);
+            Assert.Equal(18, assignments[0].Value);
             Assert.Equal("Name", assignments[1].Column.PropertyName);
-            Assert.Equal("Alice", assignments[1].DbValue);
+            Assert.Equal("Alice", assignments[1].Value);
         }
 
         [Fact]
@@ -63,7 +63,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var assignment = Assert.Single(assignments);
             Assert.Equal("Name", assignment.Column.PropertyName);
-            Assert.Equal("Bob", assignment.DbValue);
+            Assert.Equal("Bob", assignment.Value);
         }
 
         [Fact]
@@ -77,11 +77,12 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Translate_NullValue_ConvertedToDBNull()
+        public void Translate_NullValue_PassesThrough()
         {
+            // null 赋值：属性域 null 原样保留，转 DBNull 延迟到参数化（CreateParameter）
             var assignments = Translate(r => new { Name = (string)null });
 
-            Assert.Equal(DBNull.Value, Assert.Single(assignments).DbValue);
+            Assert.Null(Assert.Single(assignments).Value);
         }
 
         [Fact]
@@ -151,7 +152,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var assignments = Translate(r => new { Name = string.Join(",", list.Select(y => y)) });
 
-            Assert.Equal("a,b", Assert.Single(assignments).DbValue);
+            Assert.Equal("a,b", Assert.Single(assignments).Value);
         }
 
         [Fact]
@@ -170,7 +171,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var flag = true;
             var assignments = Translate(r => new { Name = flag ? "a" : "b" });
 
-            Assert.Equal("a", Assert.Single(assignments).DbValue);
+            Assert.Equal("a", Assert.Single(assignments).Value);
         }
 
         [Fact]
@@ -180,7 +181,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             string? name = null;
             var assignments = Translate(r => new { Name = name ?? "fallback" });
 
-            Assert.Equal("fallback", Assert.Single(assignments).DbValue);
+            Assert.Equal("fallback", Assert.Single(assignments).Value);
         }
 
         [Fact]
@@ -190,19 +191,19 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var id = 42;
             var assignments = Translate(r => new { Name = $"{id:D5}" });
 
-            Assert.Equal("00042", Assert.Single(assignments).DbValue);
+            Assert.Equal("00042", Assert.Single(assignments).Value);
         }
 
         [Fact]
         public void Translate_EnumBitwiseOr_Evaluates()
         {
-            // 枚举位运算：常量折叠路径（编译期折叠为单常量）与运行期 Or 节点路径（静态只读字段）均可求值，
-            // 基础类型枚举经 ConvertToDb 底层化为整数
+            // 枚举位运算：常量折叠路径（编译期折叠为单常量）与运行期 Or 节点路径（静态只读字段）均可求值；
+            // 属性域枚举值原样保留，底层化延迟到参数化（CreateParameter 的 ConvertToDb）
             var folded = Translate(r => new { Status = SetRowStatus.Normal | SetRowStatus.Locked });
-            Assert.Equal(1, Assert.Single(folded).DbValue);
+            Assert.Equal(SetRowStatus.Locked, Assert.Single(folded).Value);
 
             var runtime = Translate(r => new { Status = SetRowStatus.Normal | MaskedStatus });
-            Assert.Equal(3, Assert.Single(runtime).DbValue);
+            Assert.Equal((SetRowStatus)3, Assert.Single(runtime).Value);
         }
 
         [Fact]
@@ -212,16 +213,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var other = new SetRow { Name = "from-other" };
             var assignments = Translate(r => new { Name = other.Name });
 
-            Assert.Equal("from-other", Assert.Single(assignments).DbValue);
+            Assert.Equal("from-other", Assert.Single(assignments).Value);
         }
 
         [Fact]
         public void Translate_DbNullExplicitValue_PassesThrough()
         {
-            // 显式 DBNull.Value 赋值：与 null 赋值等价（ConvertToDb 原样穿透 DBNull）
+            // 显式 DBNull.Value 赋值：属性域原样返回，参数化时与 null（转 DBNull）同域落库
             var assignments = Translate(r => new { Name = DBNull.Value });
 
-            Assert.Equal(DBNull.Value, Assert.Single(assignments).DbValue);
+            Assert.Equal(DBNull.Value, Assert.Single(assignments).Value);
         }
 
         [Fact]
@@ -230,25 +231,25 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // 常量字段（编译期折叠）与静态只读字段（闭包成员求值）
             var assignments = Translate(r => new { Name = ConstName });
 
-            Assert.Equal("const-name", Assert.Single(assignments).DbValue);
+            Assert.Equal("const-name", Assert.Single(assignments).Value);
         }
 
         [Fact]
-        public void Translate_IntColumnAssignedLong_Passes()
+        public void Translate_IntColumnAssignedLong_KeepsRawValue()
         {
-            // int 列赋 long：值经 ConvertToDb 按列类型归一为 Int32（与列同型，避免严格方言的类型不匹配）
+            // int 列赋 long：翻译期不做类型归一（原样 long），参数化时经 ConvertToDb 按列类型归一为 Int32
             var assignments = Translate(r => new { Age = 18L });
 
-            Assert.Equal(18, Assert.IsType<int>(Assert.Single(assignments).DbValue));
+            Assert.Equal(18L, Assert.IsType<long>(Assert.Single(assignments).Value));
         }
 
         [Fact]
         public void Translate_NullToValueTypeColumn_Passes()
         {
-            // null → DBNull：可空语义（NOT NULL 约束由数据库最终把关）
+            // null 赋值到值类型列：属性域 null 原样保留，参数化时转 DBNull（NOT NULL 约束由数据库最终把关）
             var assignments = Translate(r => new { Age = (int?)null });
 
-            Assert.Equal(DBNull.Value, Assert.Single(assignments).DbValue);
+            Assert.Null(Assert.Single(assignments).Value);
         }
 
         [Fact]

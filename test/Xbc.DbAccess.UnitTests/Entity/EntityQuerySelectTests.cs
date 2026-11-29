@@ -60,11 +60,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Nine = 9
         }
 
-        /// <summary>Token 列的模拟转换器：存储值带 enc: 前缀。</summary>
-        private sealed class SelectTokenConverter : Xbc.DbAccess.Entity.IDbValueConverter<string>
+        /// <summary>Token 列的模拟转换器：属性值加 enc: 前缀后存储，读取剥掉前缀。</summary>
+        private sealed class SelectTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue == null ? null! : dbValue.ToString()!.Substring(4);
-            public object ConvertTo(string value) => value == null ? null! : "enc:" + value;
+            protected override string ConvertToCore(string value) => "enc:" + value;
+            protected override string ConvertFromCore(string value) => value.Substring(4);
         }
 
         /// <summary>命名类型投影的测试载体：无参构造 + 可写属性（初始化器按成员名映射）；带参构造用于按编译器绑定构造函数的位置映射测试。</summary>

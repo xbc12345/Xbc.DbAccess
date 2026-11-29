@@ -49,10 +49,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>Token 列的模拟转换器：存储值带 enc: 前缀。</summary>
-        private sealed class GroupTokenConverter : Xbc.DbAccess.Entity.IDbValueConverter<string>
+        private sealed class GroupTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue == null ? null! : dbValue.ToString()!.Substring(4);
-            public object ConvertTo(string value) => value == null ? null! : "enc:" + value;
+            protected override string ConvertToCore(string value) => "enc:" + value;
+            protected override string ConvertFromCore(string value) => value.Substring(4);
         }
 
         /// <summary>命名复合键载体。</summary>
@@ -726,18 +726,29 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public async Task GroupedQuery_AggregateToAggregateHaving_Throws()
+        public async Task GroupedQuery_AggregateToAggregateHaving_Translates()
         {
-            // HAVING 延迟到终结构建时翻译（参数名避让依赖终结时的源参数域），非法形态在执行时抛出
-            await Assert.ThrowsAsync<NotSupportedException>(
-                () => Query().GroupBy(u => new { u.CustomerId }).Having(g => g.Count() == g.Sum(x => x.Qty)).CountAsync());
+            // 聚合间比较与键列对键列一样直拼：COUNT(*) = COUNT(*) 恒真，全部分组命中
+            var rows = await Query()
+                .GroupBy(u => new { u.CustomerId })
+                .Having(g => g.Count() == g.Count())
+                .Select(g => new { g.Key.CustomerId, Cnt = g.Count() })
+                .ToListAsync();
+
+            Assert.Equal(3, rows.Count);
         }
 
         [Fact]
-        public async Task GroupedQuery_ConstantHaving_Throws()
+        public async Task GroupedQuery_ConstantHaving_FoldsToConstantCondition()
         {
-            await Assert.ThrowsAsync<NotSupportedException>(
-                () => Query().GroupBy(u => new { u.CustomerId }).Having(g => true).CountAsync());
+            // 恒真 HAVING：折叠为 1 = 1，全部分组命中
+            var rows = await Query()
+                .GroupBy(u => new { u.CustomerId })
+                .Having(g => true)
+                .Select(g => new { g.Key.CustomerId, Cnt = g.Count() })
+                .ToListAsync();
+
+            Assert.Equal(3, rows.Count);
         }
 
         [Fact]
@@ -860,7 +871,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Equal(1, layer.Sql.Split("SUM(\"Amount\")").Length - 1);// 分组 SELECT 中聚合片段仅出现一次
             Assert.StartsWith("\"s_", layer.OrderByClause);// 排序引用与投影共用同一别名
-            Assert.Equal(1, layer.AggregateAliases.Count);
+            Assert.Single(layer.AggregateAliases);
         }
 
         [Fact]

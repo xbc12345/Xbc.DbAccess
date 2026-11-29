@@ -48,10 +48,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// <summary>
         /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等不同构存储）。
         /// </summary>
-        private sealed class KeysetTokenConverter : Xbc.DbAccess.Entity.IDbValueConverter<string>
+        /// <summary>
+        /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等不同构存储）。
+        /// </summary>
+        private sealed class KeysetTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue?.ToString() ?? string.Empty;
-            public object ConvertTo(string value) => value == null ? null! : "enc:" + value;
+            protected override string ConvertToCore(string value) => "enc:" + value;
+            protected override string ConvertFromCore(string value) => value;
         }
 
         #endregion
@@ -321,7 +324,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task After_EnumAsStringColumnKey_PaginatesByStoredNameOrder()
         {
             // 枚举名称字符串列的行序为名称字典序（Nine < One）而非枚举数值序（One < Nine），本枚举刻意令两序相反；
-            // 游标参数经 GetValueForDb 与存储值同域，行序与游标比较序一致（名称字典序），翻页自洽无重复无丢失
+            // 游标参数经 CreateParameter 与存储值同域，行序与游标比较序一致（名称字典序），翻页自洽无重复无丢失
             var firstPage = await DbAccess.Set<UserEntity>().AsQuery().OrderBy(u => u.Status).KeysetAfterAsync(null, 4);
 
             Assert.Equal(4, firstPage.Count);
@@ -334,7 +337,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.All(secondPage, u => Assert.Equal(KeysetUserStatus.One, u.Status));
 
             var firstIds = firstPage.Select(u => u.Id).ToHashSet();
-            Assert.All(secondPage, u => Assert.False(firstIds.Contains(u.Id)));
+            Assert.All(secondPage, u => Assert.DoesNotContain(u.Id, firstIds));
         }
 
         [Fact]

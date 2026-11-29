@@ -121,11 +121,11 @@ namespace Xbc.DbAccess.UnitTests
         [InlineData(null)]
         [InlineData("")]
         [InlineData("   ")]
-        public void GetParameterName_NullOrWhitespace_Throws(string name)
+        public void GetParameterName_NullOrWhitespace_Throws(string? name)
         {
             var builder = new StubParameterBuilder();
 
-            Assert.ThrowsAny<ArgumentException>(() => builder.GetParameterName(name));
+            Assert.ThrowsAny<ArgumentException>(() => builder.GetParameterName(name!));
         }
 
         [Fact]

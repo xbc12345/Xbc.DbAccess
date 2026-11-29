@@ -36,7 +36,20 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 自定义数据库值转换器类型。
         /// 转换器类型须定义无参构造函数、ConvertFrom(object) 和 ConvertTo(T) 方法用于双向转换，
-        /// 按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口。
+        /// 按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口，也不强制继承
+        /// <see cref="StringValueConverter"/> 基类（建议文本到文本转换器继承，由基类统一空串与 null 的双向守卫）。
+        /// <para><b>谓词语义</b>：属性值经转换后存储，存储值与属性值可能不同构
+        /// （如加密、编码），框架不做结构保持性校验——包裹列的 SQL 函数/文本匹配与按属性值的语义是否一致，
+        /// 由转换器实现方保证。谓词翻译统一按以下口径执行：</para>
+        /// <list type="bullet">
+        /// <item>值域形态：等值/比较/IN/判空（IsNullOrEmpty/IsNullOrWhiteSpace）/字符串变换（ToLower 等）与
+        /// LIKE 的比较值一律经转换链（ConvertTo）与存储值同域比较；LIKE 在转换产物上做通配符转义后再追加通配符
+        /// （转换器引入的通配符字符同样被字面量化）。</item>
+        /// <item>计数域形态：Length/日期部分（Year/Month/Day/Hour/Minute/Second）/Math 包裹列的数值比较值
+        /// 原样绑定，不经转换链；SQL 函数作用于存储值。</item>
+        /// <item>空串：判空的空串比较值经转换链参数化（不内联 '' 字面量），可命中属性空串行；
+        /// 若转换器把 "" 转换为 null，空串行由 IS NULL 命中，纯空白行（如 " "）不命中，同样需转换器实现方自行保证。</item>
+        /// </list>
         /// </summary>
         public Type ConverterType { get; set; }
 

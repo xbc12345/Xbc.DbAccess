@@ -76,7 +76,7 @@ namespace Xbc.DbAccess.UnitTests.Common
             public List<(LogLevel Level, string Message)> Entries { get; }
                 = new List<(LogLevel, string)>();
 
-            public IDisposable? BeginScope<TState>(TState state) => null;
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
             public bool IsEnabled(LogLevel logLevel) => true;
 

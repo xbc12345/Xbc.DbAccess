@@ -1,6 +1,6 @@
 using System.Linq.Expressions;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 表达式参数替换访问器，将表达式中的源参数替换为目标参数。

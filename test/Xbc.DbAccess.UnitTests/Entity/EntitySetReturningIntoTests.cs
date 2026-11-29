@@ -428,8 +428,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// <inheritdoc />
         public override ISqlDialect SqlDialect => OracleDialect.Instance;
 
-        /// <inheritdoc />
-        public override ISavepointSqlDialect SavepointSqlDialect => OracleSavepointSqlDialect.Instance;
     }
 
     /// <summary>

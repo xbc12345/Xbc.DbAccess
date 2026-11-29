@@ -63,7 +63,7 @@ namespace Xbc.DbAccess.Entity
         private async Task<int> InsertSingleWithIdentityAsync(T entity, ColumnMetadata identityColumn, CancellationToken cancellationToken)
         {
             var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-            var mode = sqlDialect.GetInsertIdentityMode(serverInfo);
+            var mode = sqlDialect.InsertIdentity.GetInsertIdentityMode(serverInfo);
 
             if (mode != InsertIdentityMode.SelectLastInsertId)
             {
@@ -173,7 +173,7 @@ namespace Xbc.DbAccess.Entity
         private async Task<int> InsertWithSelectIdentityAsync(object entity, ColumnMetadata identityColumn, ReusableCommand insertCommand, CancellationToken cancellationToken)
         {
             // 先生成取回语句：不支持的方言在此即抛异常，避免 INSERT 已成功、取 ID 失败的挫败路径
-            var getIdSql = sqlDialect.SelectLastInsertId(identityColumn.ColumnName);
+            var getIdSql = sqlDialect.InsertIdentity.SelectLastInsertId(sqlDialect.QuoteIdentifier(identityColumn.ColumnName));
             var sql = BuildInsertSql(entity, out var parameters);
             var affectedRows = await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
 
@@ -218,7 +218,7 @@ namespace Xbc.DbAccess.Entity
             if (identityColumn != null)
             {
                 var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-                var mode = sqlDialect.GetInsertIdentityMode(serverInfo);
+                var mode = sqlDialect.InsertIdentity.GetInsertIdentityMode(serverInfo);
                 return await InsertRangeWithIdentityAsync(entityList, identityColumn, mode, cancellationToken).ConfigureAwait(false);
             }
 
@@ -435,11 +435,8 @@ namespace Xbc.DbAccess.Entity
                     identityExplicit = true;
                 }
 
-                var columnName = column.ColumnName;
-                var dbValue = column.GetValueForDb(entity);
-                var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate(columnName), dbValue, column.DbType);
-
-                columns.Add(sqlDialect.QuoteIdentifier(columnName));
+                var dbParameter = column.CreateParameter(parameterBuilder, allocator, column.GetValue(entity));
+                columns.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
                 values.Add(dbParameter.ParameterName);
                 parametersList.Add(dbParameter);
             }
@@ -462,7 +459,7 @@ namespace Xbc.DbAccess.Entity
             else if (retrieveIdentity)
                 identityContext = InsertIdentityContext.ForRetrieval(sqlDialect.QuoteIdentifier(entityMetadata.IdentityColumn.ColumnName), identityOutputParameter?.ParameterName);
 
-            return sqlBuilder.BuildInsertSql(
+            return sqlBuilder.InsertUpsert.BuildInsertSql(
                 quotedTableName,
                 columns,
                 values,
@@ -524,12 +521,12 @@ namespace Xbc.DbAccess.Entity
                     if (column.IsIdentity)
                         continue;
 
-                    var columnName = column.ColumnName;
-                    var dbValue = column.GetValueForDb(entity);
-
                     // 带批内行索引的参数名（如 @Name_0）避免多行冲突，经分配器防撞名；
                     // 满批次间 SQL 文本完全相同，利于提供程序侧的计划缓存
-                    var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate($"{columnName}_{i}"), dbValue, column.DbType);
+                    var dbParameter = column.CreateParameter(
+                        parameterBuilder,
+                        allocator.Allocate($"{column.ColumnName}_{i}"),
+                        column.GetValue(entity));
                     values.Add(dbParameter.ParameterName);
                     parametersList.Add(dbParameter);
                 }

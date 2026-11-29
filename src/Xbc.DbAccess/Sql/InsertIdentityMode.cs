@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// INSERT 语句自增 ID 的取回方式，由方言按引擎能力（结合版本）判定，见 <see cref="ISqlDialect.GetInsertIdentityMode"/>。
+    /// INSERT 语句自增 ID 的取回方式，由方言按引擎能力（结合版本）判定，见 <see cref="IInsertIdentityDialect.GetInsertIdentityMode"/>。
     /// </summary>
     public enum InsertIdentityMode
     {

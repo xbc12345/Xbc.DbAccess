@@ -20,10 +20,10 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             Environment.GetEnvironmentVariable("XBC_IT_MSSQL")
             ?? "Server=127.0.0.1,1433;Database=master;Integrated Security=True;TrustServerCertificate=True;Pooling=False;Connect Timeout=5";
 
-        /// <summary>MySQL 连接串（环境变量 XBC_IT_MYSQL 可覆盖）。</summary>
+        /// <summary>MySQL 连接串（环境变量 XBC_IT_MYSQL 可覆盖；AllowLoadLocalInfile 供批量插入的原生 LOAD DATA 路径使用）。</summary>
         public static readonly string MySqlConnectionString =
             Environment.GetEnvironmentVariable("XBC_IT_MYSQL")
-            ?? "Server=127.0.0.1;Port=3306;User ID=root;Password=123456;Database=mysql;Pooling=False;Connection Timeout=5";
+            ?? "Server=127.0.0.1;Port=3306;User ID=root;Password=123456;Database=mysql;AllowLoadLocalInfile=true;Pooling=False;Connection Timeout=5";
 
         /// <summary>Oracle 连接串（环境变量 XBC_IT_ORACLE 可覆盖，EZCONNECT 格式）。</summary>
         public static readonly string OracleConnectionString =

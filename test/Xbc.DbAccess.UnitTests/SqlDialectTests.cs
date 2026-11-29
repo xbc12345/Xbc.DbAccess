@@ -68,7 +68,7 @@ namespace Xbc.DbAccess.UnitTests
                     ? new DbServerInfo { MajorVersion = major.Value, MinorVersion = minor, RevisionVersion = revision }
                     : null;
 
-                Assert.Equal(expected, dialect.GetInsertIdentityMode(serverInfo));
+                Assert.Equal(expected, dialect.InsertIdentity.GetInsertIdentityMode(serverInfo));
             }
 
             /// <summary>
@@ -87,7 +87,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetIdentitySelectSql_给定列名_应返回正确的SQL()
             {
                 var dialect = SqliteDialect.Instance;
-                var result = dialect.SelectLastInsertId("Id");
+                var result = dialect.InsertIdentity.SelectLastInsertId(dialect.QuoteIdentifier("Id"));
                 Assert.Equal("SELECT LAST_INSERT_ROWID() AS \"Id\"", result);
             }
 
@@ -98,7 +98,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetIdentitySelectSql_各种列名_应正确嵌入(string columnName)
             {
                 var dialect = SqliteDialect.Instance;
-                var result = dialect.SelectLastInsertId(columnName);
+                var result = dialect.InsertIdentity.SelectLastInsertId(dialect.QuoteIdentifier(columnName));
                 Assert.Contains($"\"{columnName}\"", result);
                 Assert.Contains("LAST_INSERT_ROWID()", result);
             }
@@ -139,18 +139,18 @@ namespace Xbc.DbAccess.UnitTests
             /// Second 日期部分提取为整秒语义（strftime('%S') 无小数秒），与五方言的整秒语义保持一致。
             /// </summary>
             [Fact]
-            public void GetDatePartExpression_Second_应为整秒语义()
+            public void GetDatePartFunction_Second_应为整秒语义()
             {
-                Assert.Equal("CAST(strftime('%S', \"CreatedAt\") AS INTEGER)", SqliteDialect.Instance.GetDatePartExpression("\"CreatedAt\"", DatePart.Second));
+                Assert.Equal("CAST(strftime('%S', \"CreatedAt\") AS INTEGER)", SqliteDialect.Instance.GetDatePartFunction("\"CreatedAt\"", DatePart.Second));
             }
 
             /// <summary>
             /// AVG 聚合表达式使用默认形式：SQLite 的 AVG 恒返回浮点数值，无整数截断问题。
             /// </summary>
             [Fact]
-            public void BuildAverageExpression_应为默认Avg形式()
+            public void GetAverageFunction_应为默认Avg形式()
             {
-                Assert.Equal("AVG(\"Amount\")", SqliteDialect.Instance.BuildAverageExpression("\"Amount\""));
+                Assert.Equal("AVG(\"Amount\")", SqliteDialect.Instance.GetAverageFunction("\"Amount\""));
             }
         }
 
@@ -300,7 +300,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetInsertIdentityMode_按引擎版本判定(int? major, InsertIdentityMode expected)
             {
                 DbServerInfo serverInfo = major.HasValue ? new DbServerInfo { MajorVersion = major.Value } : null;
-                Assert.Equal(expected, SqlServerDialect.Instance.GetInsertIdentityMode(serverInfo));
+                Assert.Equal(expected, SqlServerDialect.Instance.InsertIdentity.GetInsertIdentityMode(serverInfo));
             }
 
             /// <summary>
@@ -336,7 +336,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetIdentitySelectSql_给定列名_应返回正确的SQL()
             {
                 var dialect = SqlServerDialect.Instance;
-                var result = dialect.SelectLastInsertId("Id");
+                var result = dialect.InsertIdentity.SelectLastInsertId(dialect.QuoteIdentifier("Id"));
                 Assert.Equal("SELECT SCOPE_IDENTITY() AS [Id]", result);
             }
 
@@ -344,9 +344,9 @@ namespace Xbc.DbAccess.UnitTests
             /// Second 日期部分提取为整秒语义（DATEPART(SECOND) 无小数秒），作为 PG/Oracle 整秒化修复的对照基准。
             /// </summary>
             [Fact]
-            public void GetDatePartExpression_Second_应为整秒语义()
+            public void GetDatePartFunction_Second_应为整秒语义()
             {
-                Assert.Equal("DATEPART(SECOND, [CreatedAt])", SqlServerDialect.Instance.GetDatePartExpression("[CreatedAt]", DatePart.Second));
+                Assert.Equal("DATEPART(SECOND, [CreatedAt])", SqlServerDialect.Instance.GetDatePartFunction("[CreatedAt]", DatePart.Second));
             }
 
             /// <summary>
@@ -355,9 +355,9 @@ namespace Xbc.DbAccess.UnitTests
             /// decimal 列升位 DECIMAL(38,6) 无损（默认精度低于 38）。
             /// </summary>
             [Fact]
-            public void BuildAverageExpression_应包裹DecimalCast()
+            public void GetAverageFunction_应包裹DecimalCast()
             {
-                Assert.Equal("AVG(CAST([Amount] AS DECIMAL(38,6)))", SqlServerDialect.Instance.BuildAverageExpression("[Amount]"));
+                Assert.Equal("AVG(CAST([Amount] AS DECIMAL(38,6)))", SqlServerDialect.Instance.GetAverageFunction("[Amount]"));
             }
 
             [Fact]
@@ -385,7 +385,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildInsertSql_自增列带显式值_应以IdentityInsert包裹()
             {
-                var sql = SqlServerSqlBuilder.Instance.BuildInsertSql(
+                var sql = SqlServerInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "[Users]",
                     new List<string> { "[Id]", "[Name]", "[Age]" },
                     new List<string> { "@Id", "@Name", "@Age" },
@@ -408,7 +408,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildInsertSql_无自增列上下文_不应包裹()
             {
-                var sql = SqlServerSqlBuilder.Instance.BuildInsertSql(
+                var sql = SqlServerInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "[Users]",
                     new List<string> { "[Name]", "[Age]" },
                     new List<string> { "@Name", "@Age" });
@@ -454,7 +454,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetIdentitySelectSql_给定列名_应返回正确的SQL()
             {
                 var dialect = MySqlDialect.Instance;
-                var result = dialect.SelectLastInsertId("Id");
+                var result = dialect.InsertIdentity.SelectLastInsertId(dialect.QuoteIdentifier("Id"));
                 Assert.Equal("SELECT LAST_INSERT_ID() AS `Id`", result);
             }
 
@@ -468,18 +468,18 @@ namespace Xbc.DbAccess.UnitTests
             /// Second 日期部分提取为整秒语义（SECOND() 函数无小数秒），作为 PG/Oracle 整秒化修复的对照基准。
             /// </summary>
             [Fact]
-            public void GetDatePartExpression_Second_应为整秒语义()
+            public void GetDatePartFunction_Second_应为整秒语义()
             {
-                Assert.Equal("SECOND(`CreatedAt`)", MySqlDialect.Instance.GetDatePartExpression("`CreatedAt`", DatePart.Second));
+                Assert.Equal("SECOND(`CreatedAt`)", MySqlDialect.Instance.GetDatePartFunction("`CreatedAt`", DatePart.Second));
             }
 
             /// <summary>
             /// AVG 聚合表达式使用默认形式：MySQL 的 AVG 恒返回精确数值（DECIMAL），无整数截断问题。
             /// </summary>
             [Fact]
-            public void BuildAverageExpression_应为默认Avg形式()
+            public void GetAverageFunction_应为默认Avg形式()
             {
-                Assert.Equal("AVG(`Amount`)", MySqlDialect.Instance.BuildAverageExpression("`Amount`"));
+                Assert.Equal("AVG(`Amount`)", MySqlDialect.Instance.GetAverageFunction("`Amount`"));
             }
         }
 
@@ -515,7 +515,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetIdentitySelectSql_给定列名_应返回正确的SQL()
             {
                 var dialect = NpgsqlDialect.Instance;
-                var result = dialect.SelectLastInsertId("Id");
+                var result = dialect.InsertIdentity.SelectLastInsertId(dialect.QuoteIdentifier("Id"));
                 Assert.Equal("SELECT lastval() AS \"Id\"", result);
             }
 
@@ -531,18 +531,18 @@ namespace Xbc.DbAccess.UnitTests
             /// 包裹后与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。
             /// </summary>
             [Fact]
-            public void GetDatePartExpression_Second_应包裹Floor归一整秒()
+            public void GetDatePartFunction_Second_应包裹Floor归一整秒()
             {
-                Assert.Equal("FLOOR(EXTRACT(SECOND FROM \"CreatedAt\"))", NpgsqlDialect.Instance.GetDatePartExpression("\"CreatedAt\"", DatePart.Second));
+                Assert.Equal("FLOOR(EXTRACT(SECOND FROM \"CreatedAt\"))", NpgsqlDialect.Instance.GetDatePartFunction("\"CreatedAt\"", DatePart.Second));
             }
 
             /// <summary>
             /// AVG 聚合表达式使用默认形式：PostgreSQL 的 AVG 对整数列返回 numeric（精确数值），无整数截断问题。
             /// </summary>
             [Fact]
-            public void BuildAverageExpression_应为默认Avg形式()
+            public void GetAverageFunction_应为默认Avg形式()
             {
-                Assert.Equal("AVG(\"Amount\")", NpgsqlDialect.Instance.BuildAverageExpression("\"Amount\""));
+                Assert.Equal("AVG(\"Amount\")", NpgsqlDialect.Instance.GetAverageFunction("\"Amount\""));
             }
         }
 
@@ -596,7 +596,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void GetIdentitySelectSql_应抛出NotSupportedException()
             {
-                Assert.Throws<NotSupportedException>(() => OracleDialect.Instance.SelectLastInsertId("Id"));
+                Assert.Throws<NotSupportedException>(() => OracleDialect.Instance.InsertIdentity.SelectLastInsertId(OracleDialect.Instance.QuoteIdentifier("Id")));
             }
 
             [Fact]
@@ -615,7 +615,7 @@ namespace Xbc.DbAccess.UnitTests
             public void GetInsertIdentityMode_始终返回ReturningInto(int? major)
             {
                 DbServerInfo serverInfo = major.HasValue ? new DbServerInfo { MajorVersion = major.Value } : null;
-                Assert.Equal(InsertIdentityMode.ReturningInto, OracleDialect.Instance.GetInsertIdentityMode(serverInfo));
+                Assert.Equal(InsertIdentityMode.ReturningInto, OracleDialect.Instance.InsertIdentity.GetInsertIdentityMode(serverInfo));
             }
 
             /// <summary>
@@ -625,18 +625,42 @@ namespace Xbc.DbAccess.UnitTests
             /// 的整秒语义一致（CAST AS TIMESTAMP 维持既有形态：对 DATE 列的 SECOND 提取要求 TIMESTAMP 来源）。
             /// </summary>
             [Fact]
-            public void GetDatePartExpression_Second_应包裹Trunc归一整秒()
+            public void GetDatePartFunction_Second_应包裹Trunc归一整秒()
             {
-                Assert.Equal("TRUNC(EXTRACT(SECOND FROM CAST(\"CreatedAt\" AS TIMESTAMP)))", OracleDialect.Instance.GetDatePartExpression("\"CreatedAt\"", DatePart.Second));
+                Assert.Equal("TRUNC(EXTRACT(SECOND FROM CAST(\"CreatedAt\" AS TIMESTAMP)))", OracleDialect.Instance.GetDatePartFunction("\"CreatedAt\"", DatePart.Second));
             }
 
             /// <summary>
             /// AVG 聚合表达式使用默认形式：Oracle 的 AVG 恒返回精确数值（NUMBER），无整数截断问题。
             /// </summary>
             [Fact]
-            public void BuildAverageExpression_应为默认Avg形式()
+            public void GetAverageFunction_应为默认Avg形式()
             {
-                Assert.Equal("AVG(\"Amount\")", OracleDialect.Instance.BuildAverageExpression("\"Amount\""));
+                Assert.Equal("AVG(\"Amount\")", OracleDialect.Instance.GetAverageFunction("\"Amount\""));
+            }
+
+            /// <summary>
+            /// Math 函数的向上取整使用 CEIL 拼写（Oracle 无 CEILING 函数）；ABS/POWER 沿用基类默认拼写。
+            /// </summary>
+            [Fact]
+            public void GetMathFunction_Ceiling_应使用Ceil拼写()
+            {
+                Assert.Equal("CEIL(\"Amount\")", OracleDialect.Instance.GetMathFunction(MathFunction.Ceiling, "\"Amount\""));
+                Assert.Equal("ABS(\"Amount\")", OracleDialect.Instance.GetMathFunction(MathFunction.Abs, "\"Amount\""));
+                Assert.Equal("POWER(\"Amount\", @Exponent)", OracleDialect.Instance.GetMathFunction(MathFunction.Pow, "\"Amount\"", "@Exponent"));
+            }
+        }
+
+        public class StringLengthFunctionTests
+        {
+            /// <summary>
+            /// 字符串长度提取函数：默认方言 LENGTH 拼写，SQL Server 重写为 LEN（无标准 LENGTH 函数）。
+            /// </summary>
+            [Fact]
+            public void GetStringLengthFunction_默认LENGTH拼写_SqlServer重写为Len()
+            {
+                Assert.Equal("LENGTH(\"Code\")", SqliteDialect.Instance.GetStringLengthFunction("\"Code\""));
+                Assert.Equal("LEN(\"Code\")", SqlServerDialect.Instance.GetStringLengthFunction("\"Code\""));
             }
         }
 
@@ -648,7 +672,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildInsertSql_输出自增ID_应生成ReturningInto子句()
             {
-                var sql = OracleSqlBuilder.Instance.BuildInsertSql(
+                var sql = OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { ":Name", ":Age" },
@@ -665,7 +689,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildInsertSql_未输出自增ID_应为普通Insert()
             {
-                var sql = OracleSqlBuilder.Instance.BuildInsertSql(
+                var sql = OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"" },
                     new List<string> { ":Name" });
@@ -683,7 +707,7 @@ namespace Xbc.DbAccess.UnitTests
             [InlineData("\"Id\"", null)]// 缺输出参数名
             public void BuildInsertSql_输出自增ID但缺少必要参数_应抛出ArgumentException(string? identityColumn, string? outputParameterName)
             {
-                Assert.Throws<ArgumentException>(() => OracleSqlBuilder.Instance.BuildInsertSql(
+                Assert.Throws<ArgumentException>(() => OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"" },
                     new List<string> { ":Name" },
@@ -696,7 +720,7 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildInsertSql_列数与值数不匹配_应抛出ArgumentException()
             {
-                Assert.Throws<ArgumentException>(() => OracleSqlBuilder.Instance.BuildInsertSql(
+                Assert.Throws<ArgumentException>(() => OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { ":Name" }));
@@ -791,16 +815,17 @@ namespace Xbc.DbAccess.UnitTests
 
         /// <summary>
         /// 各方言的会话状态重置命令契约（回池时按序执行，任一失败连接销毁）：
-        /// SQL Server 用 sp_reset_connection 一次性复位；PostgreSQL 用 DISCARD ALL；
-        /// MySQL 用 ROLLBACK 兜底 + 常用会话变量复位（无原生等价机制）；
-        /// Oracle（临时表为全局临时表对象、事务隔离为事务级设置）与 SQLite（无会话级可变状态）默认空序列。
+        /// PostgreSQL 用 DISCARD ALL；MySQL 用 ROLLBACK 兜底 + 常用会话变量复位（无原生等价机制）；
+        /// SQL Server 返回 null（sp_reset_connection 是驱动内部对象，不可被用户 T-SQL 显式调用，显式 EXEC 恒报
+        /// Msg 208 会导致回池连接全量销毁、池复用失效）；Oracle（临时表为全局临时表对象、事务隔离为事务级设置）
+        /// 与 SQLite（无会话级可变状态）默认空序列。
         /// </summary>
         public class SessionStateResetCommandTests
         {
             [Fact]
-            public void SqlServerDialect_应返回sp_reset_connection()
+            public void SqlServerDialect_应返回null_因sp_reset_connection不可显式调用()
             {
-                Assert.Equal("EXEC sp_reset_connection", SqlServerDialect.Instance.SessionStateResetCommand);
+                Assert.Null(SqlServerDialect.Instance.SessionStateResetCommand);
             }
 
             [Fact]

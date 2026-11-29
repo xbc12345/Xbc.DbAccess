@@ -77,7 +77,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>SET 子句项，如 <c>[RowVersion] = @RowVersion</c>。</returns>
         private string BuildConcurrencyTokenSetClause(ColumnMetadata tokenColumn, byte[] newToken, ParameterNameAllocator allocator, List<DbParameter> parametersList)
         {
-            var parameter = parameterBuilder.CreateParameter(allocator.Allocate(tokenColumn.ColumnName), newToken, tokenColumn.DbType);
+            var parameter = tokenColumn.CreateParameter(parameterBuilder, allocator, newToken);
             parametersList.Add(parameter);
             return $"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {parameter.ParameterName}";
         }
@@ -93,7 +93,10 @@ namespace Xbc.DbAccess.Entity
         /// <returns>WHERE 条件项，如 <c>[RowVersion] = @RowVersion_Old</c>。</returns>
         private string BuildConcurrencyTokenCondition(ColumnMetadata tokenColumn, byte[] oldToken, ParameterNameAllocator allocator, List<DbParameter> parametersList)
         {
-            var parameter = parameterBuilder.CreateParameter(allocator.Allocate(tokenColumn.ColumnName + "_Old"), oldToken, tokenColumn.DbType);
+            var parameter = tokenColumn.CreateParameter(
+                parameterBuilder,
+                allocator.Allocate(tokenColumn.ColumnName + "_Old"),
+                oldToken);
             parametersList.Add(parameter);
             return $"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {parameter.ParameterName}";
         }

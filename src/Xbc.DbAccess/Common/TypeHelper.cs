@@ -6,6 +6,18 @@ namespace Xbc.DbAccess.Common
     internal static class TypeHelper
     {
         /// <summary>
+        /// 数值族判定的共用前置：includeNullable 为 true 时剥开 Nullable&lt;&gt; 外壳（GetUnderlyingType 对非可空类型
+        /// 按位标志短路直接返回 null，无反射查找开销），否则原样返回。
+        /// </summary>
+        /// <param name="type">要检查的类型。</param>
+        /// <param name="includeNullable">是否包含可空类型。</param>
+        /// <returns>剥开可空外壳后的底层类型。</returns>
+        private static Type GetUnderlyingType(Type type, bool includeNullable)
+        {
+            return includeNullable ? Nullable.GetUnderlyingType(type) ?? type : type;
+        }
+
+        /// <summary>
         /// 检查类型是否为整数类型。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
@@ -15,12 +27,7 @@ namespace Xbc.DbAccess.Common
         {
             Guard.ThrowIfNull(type, nameof(type));
 
-            Type underlyingType;
-            if (includeNullable)
-                underlyingType = Nullable.GetUnderlyingType(type) ?? type;
-            else
-                underlyingType = type;
-
+            var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(int) ||
                    underlyingType == typeof(long) ||
                    underlyingType == typeof(short) ||
@@ -41,12 +48,7 @@ namespace Xbc.DbAccess.Common
         {
             Guard.ThrowIfNull(type, nameof(type));
 
-            Type underlyingType;
-            if (includeNullable)
-                underlyingType = Nullable.GetUnderlyingType(type) ?? type;
-            else
-                underlyingType = type;
-
+            var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(double) || underlyingType == typeof(float);
         }
 
@@ -60,12 +62,7 @@ namespace Xbc.DbAccess.Common
         {
             Guard.ThrowIfNull(type, nameof(type));
 
-            Type underlyingType;
-            if (includeNullable)
-                underlyingType = Nullable.GetUnderlyingType(type) ?? type;
-            else
-                underlyingType = type;
-
+            var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(decimal);
         }
 
@@ -92,12 +89,7 @@ namespace Xbc.DbAccess.Common
         {
             Guard.ThrowIfNull(type, nameof(type));
 
-            Type underlyingType;
-            if (includeNullable)
-                underlyingType = Nullable.GetUnderlyingType(type) ?? type;
-            else
-                underlyingType = type;
-
+            var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(DateTime) ||
                    underlyingType == typeof(DateTimeOffset) ||
                    underlyingType == typeof(TimeSpan);
@@ -113,12 +105,7 @@ namespace Xbc.DbAccess.Common
         {
             Guard.ThrowIfNull(type, nameof(type));
 
-            Type underlyingType;
-            if (includeNullable)
-                underlyingType = Nullable.GetUnderlyingType(type) ?? type;
-            else
-                underlyingType = type;
-
+            var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(Guid);
         }
 

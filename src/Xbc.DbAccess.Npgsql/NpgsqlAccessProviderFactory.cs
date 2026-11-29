@@ -33,10 +33,6 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         public override ISqlDialect SqlDialect => NpgsqlDialect.Instance;
 
-        /// <summary>
-        /// 保存点 SQL 方言。
-        /// </summary>
-        public override ISavepointSqlDialect SavepointSqlDialect => NpgsqlSavepointSqlDialect.Instance;
 
         /// <summary>
         /// 原生 bulk 插入器（基于 COPY BINARY）。

@@ -1,9 +1,10 @@
+using Xbc.DbAccess.Sqlite;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Sql
 {
     /// <summary>
-    /// SqlBuilderBase 默认实现的窗口构建与 SELECT/INSERT 拼接测试（变异测试 NoCoverage 补齐）：
+    /// 窗口组装基类默认实现与 SELECT/INSERT 拼接测试（变异测试 NoCoverage 补齐）：
     /// SQL Server / Oracle 各自重写了窗口构建，基类默认实现（OFFSET/FETCH 标准形态与 ROW_NUMBER 兼容形态）
     /// 作为「未重写方言的回退路径」用 stub 方言直接锁定产出形态，防止死分支悄悄劣化。
     /// </summary>
@@ -19,10 +20,10 @@ namespace Xbc.DbAccess.UnitTests.Sql
 
             public override string QuoteIdentifier(string identifier) => identifier;
             public override string QuoteTableName(string schema, string tableName) => tableName;
-            public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => InsertIdentityMode.SelectLastInsertId;
-            public override string SelectLastInsertId(string columnName) => throw new NotSupportedException();
-            public override string GetDatePartExpression(string quotedColumn, DatePart part) => throw new NotSupportedException();
-            public override string BuildAverageExpression(string quotedColumn) => "AVG(" + quotedColumn + ")";
+            public override ISavepointSqlDialect Savepoint => throw new NotSupportedException();
+            public override IInsertIdentityDialect InsertIdentity => throw new NotSupportedException();
+            public override string GetDatePartFunction(string quotedColumn, DatePart part) => throw new NotSupportedException();
+            public override string GetAverageFunction(string quotedColumn) => "AVG(" + quotedColumn + ")";
 
             public override bool SupportsOffsetFetch(DbServerInfo serverInfo) => true;
         }
@@ -34,34 +35,26 @@ namespace Xbc.DbAccess.UnitTests.Sql
         }
 
         /// <summary>输出子句钩子的 stub 构建器：BeforeValues 钩子返回 OUTPUT 形态。</summary>
-        private sealed class BeforeValuesBuilder : SqlBuilderBase
+        private sealed class BeforeValuesBuilder : InsertUpsertSqlBuilderBase
         {
-            public override ISqlDialect SqlDialect { get; } = new OffsetFetchDialect();
-
             protected override string BuildInsertOutputClauseBeforeValues(InsertIdentityContext identity)
                 => "OUTPUT INSERTED.Id";
         }
 
         /// <summary>默认窗口构建（不重写 BuildWindowSqlCore）的 stub 构建器。</summary>
-        private sealed class DefaultWindowBuilder : SqlBuilderBase
+        private sealed class DefaultWindowBuilder : WindowSqlBuilderBase
         {
-            private readonly ISqlDialect dialect;
-
             public DefaultWindowBuilder(ISqlDialect dialect)
+                : base(dialect)
             {
-                this.dialect = dialect;
             }
-
-            public override ISqlDialect SqlDialect => dialect;
         }
 
         [Fact]
         public void BuildSelectSql_Distinct_AndOrderBy()
         {
             // DISTINCT 关键字与 ORDER BY 子句的拼接（distinct/orderBy 双路径）
-            var builder = new DefaultWindowBuilder(new OffsetFetchDialect());
-
-            var sql = builder.BuildSelectSql("Users", new List<string> { "Id", "Name" }, orderBy: "Name DESC", distinct: true);
+            var sql = SqliteSqlBuilder.Instance.BuildSelectSql("Users", new List<string> { "Id", "Name" }, orderBy: "Name DESC", distinct: true);
 
             Assert.Contains("SELECT DISTINCT", sql);
             Assert.Contains("Id, Name", sql);

@@ -690,7 +690,8 @@ namespace Xbc.DbAccess.Entity
         /// <para>校验项：无参构造函数（构建元数据时实例化）、<c>ConvertFrom(object)</c> 与 <c>ConvertTo(T)</c>
         /// 公共实例方法（static 由 BindingFlags 排除、开放泛型方法定义由查找后判定）；
         /// ConvertFrom 返回类型须可赋给属性类型（可空属性按基础类型校验）；ConvertTo 按属性类型签名匹配。
-        /// 按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口。</para>
+        /// 按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口，也不强制继承
+        /// <see cref="StringValueConverter"/> 基类（文本到文本转换器建议继承以获得统一的空串与 null 守卫）。</para>
         /// </summary>
         /// <param name="entityType">实体类型，用于异常消息。</param>
         /// <param name="property">属性信息，用于异常消息。</param>

@@ -3,7 +3,7 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
     /// <summary>
     /// 模拟 SQL 构建器（诊断基准不触发构建方法，仅满足提供程序工厂契约）。
     /// </summary>
-    public sealed class FakeSqlBuilder : ISqlBuilder
+    public sealed class FakeSqlBuilder : ISqlBuilder, IInsertUpsertSqlBuilder, IWindowSqlBuilder
     {
         /// <summary>
         /// 单例实例。
@@ -15,7 +15,10 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
         }
 
         /// <inheritdoc />
-        public ISqlDialect SqlDialect => FakeSqlDialect.Instance;
+        public IInsertUpsertSqlBuilder InsertUpsert => this;
+
+        /// <inheritdoc />
+        public IWindowSqlBuilder Window => this;
 
         /// <inheritdoc />
         public string BuildSelectSql(string tableName,

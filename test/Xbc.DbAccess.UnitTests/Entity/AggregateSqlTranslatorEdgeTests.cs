@@ -77,10 +77,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public override string QuoteIdentifier(string identifier) => identifier;
             public override string QuoteTableName(string schema, string tableName) => tableName;
-            public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => InsertIdentityMode.SelectLastInsertId;
-            public override string SelectLastInsertId(string columnName) => throw new NotSupportedException();
-            public override string GetDatePartExpression(string quotedColumn, DatePart part) => throw new NotSupportedException();
-            public override string BuildAverageExpression(string quotedColumn) => "AVG(" + quotedColumn + ")";
+            public override ISavepointSqlDialect Savepoint => throw new NotSupportedException();
+            public override IInsertIdentityDialect InsertIdentity => throw new NotSupportedException();
+            public override string GetDatePartFunction(string quotedColumn, DatePart part) => throw new NotSupportedException();
+            public override string GetAverageFunction(string quotedColumn) => "AVG(" + quotedColumn + ")";
         }
 
         /// <summary>纯翻译用参数构建器：@ 前缀 + 最小 DbParameter 桩。</summary>
@@ -342,7 +342,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var ex = Assert.Throws<NotSupportedException>(() => TranslateHaving(lambda, keys));
 
-            Assert.Contains("不支持方法", ex.Message);
+            Assert.Contains("方法调用", ex.Message);
         }
 
         [Fact]
@@ -375,18 +375,18 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void TranslateHaving_NullableConstantDotValue_TreatedAsConstant()
+        public void TranslateHaving_NullableConstantDotValue_FoldsToConstantCondition()
         {
-            // 常量上的 .Value 访问（非键路径）：不误判为键引用，按两侧常量拒绝
+            // 常量上的 .Value 访问（非键路径）：不误判为键引用，折叠为常量条件
             var keys = ParseKey((Expression<Func<Row, decimal?>>)(x => x.CustomerId));
             var g = Expression.Parameter(typeof(IGrouping<decimal?, Row>), "g");
             var constantValue = Expression.Property(Expression.Constant(5m, typeof(decimal?)), "Value");
             var body = Expression.Equal(constantValue, Expression.Constant(5m));
             var lambda = Expression.Lambda(body, g);
 
-            var ex = Assert.Throws<NotSupportedException>(() => TranslateHaving(lambda, keys));
+            var result = TranslateHaving(lambda, keys);
 
-            Assert.Contains("两侧均为常量", ex.Message);
+            Assert.Equal("1 = 1", result.Fragment);
         }
 
         [Fact]

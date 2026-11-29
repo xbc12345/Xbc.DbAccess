@@ -522,7 +522,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void BuildWindowSql_Sqlite_LimitOffsetPath()
         {
-            var sql = SqliteSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC");
+            var sql = SqliteWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC");
 
             Assert.Contains("ORDER BY Id ASC", sql);
             Assert.Contains("LIMIT 10 OFFSET 5", sql);
@@ -532,7 +532,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void BuildWindowSql_SqlServer_RowNumberPathWhenServerInfoUnknown()
         {
             // serverInfo 未知时走 ROW_NUMBER 兼容路径（SQL Server 2008 及以下）
-            var sql = SqlServerSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC");
+            var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC");
 
             Assert.Contains("ROW_NUMBER() OVER (ORDER BY Id ASC)", sql);
             Assert.Contains("> 5", sql);
@@ -549,16 +549,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var serverInfo = new DbServerInfo { ServerVersion = "14.0.1000", MajorVersion = 14 };
 
             Assert.Throws<ArgumentOutOfRangeException>(() =>
-                SqlServerSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 0, "Id ASC", serverInfo: serverInfo));
+                SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 0, "Id ASC", serverInfo: serverInfo));
             Assert.Throws<ArgumentOutOfRangeException>(() =>
-                SqliteSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 0, "Id ASC"));
+                SqliteWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 0, "Id ASC"));
         }
 
         [Fact]
         public void BuildWindowSql_MultiLineQuerySql_IndentsEveryLine_Sqlite()
         {
             // 多行内嵌 SQL 逐行缩进（IndentLines）：包裹后子查询树状对齐，换行风格保留
-            var sql = SqliteSqlBuilder.Instance.BuildWindowSql("SELECT *\nFROM Users\nWHERE Age > 18", 5, 10, "Id ASC");
+            var sql = SqliteWindowSqlBuilder.Instance.BuildWindowSql("SELECT *\nFROM Users\nWHERE Age > 18", 5, 10, "Id ASC");
 
             Assert.Matches(@"(?m)^    SELECT \*\r?$", sql);
             Assert.Matches(@"(?m)^    FROM Users\r?$", sql);
@@ -571,7 +571,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // OFFSET/FETCH 形态：内嵌 SQL 独立成行、逐行缩进
             var serverInfo = new DbServerInfo { ServerVersion = "14.0.1000", MajorVersion = 14 };
 
-            var sql = SqlServerSqlBuilder.Instance.BuildWindowSql("SELECT *\r\nFROM Users\r\nWHERE Age > 18", 5, 10, "Id ASC", serverInfo: serverInfo);
+            var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT *\r\nFROM Users\r\nWHERE Age > 18", 5, 10, "Id ASC", serverInfo: serverInfo);
 
             Assert.Matches(@"(?m)^    SELECT \*\r?$", sql);
             Assert.Matches(@"(?m)^    FROM Users\r?$", sql);
@@ -582,7 +582,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void BuildWindowSql_MultiLineQuerySql_IndentsEveryLine_SqlServer2008()
         {
             // ROW_NUMBER 形态：内嵌 SQL 同样独立成行、嵌套两层缩进（与其他形态同构，不因行内嵌破坏缩进）
-            var sql = SqlServerSqlBuilder.Instance.BuildWindowSql("SELECT *\nFROM Users\nWHERE Age > 18", 5, 10, "Id ASC");
+            var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT *\nFROM Users\nWHERE Age > 18", 5, 10, "Id ASC");
 
             Assert.Matches(@"(?m)^        SELECT \*\r?$", sql);
             Assert.Matches(@"(?m)^        FROM Users\r?$", sql);
@@ -598,7 +598,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void BuildWindowSql_WithoutRowOrder_Sqlite_LimitOffsetPath()
         {
             // LIMIT/OFFSET 方言形态与行序模式无关：派生表内 ORDER BY 合法（回归绕过方言分派误发 ROW_NUMBER）
-            var sql = SqliteSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false);
+            var sql = SqliteWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false);
 
             Assert.Contains("ORDER BY Id ASC", sql);
             Assert.Contains("LIMIT 10 OFFSET 5", sql);
@@ -608,7 +608,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void BuildWindowSql_WithoutRowOrder_MySql_LimitOffsetPath()
         {
-            var sql = MySqlSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 0, 10, "Id ASC", appendRowOrder: false);
+            var sql = MySqlWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 0, 10, "Id ASC", appendRowOrder: false);
 
             Assert.Contains("ORDER BY Id ASC", sql);
             Assert.Contains("LIMIT 10 OFFSET 0", sql);
@@ -620,7 +620,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var serverInfo = new DbServerInfo { ServerVersion = "14.0.1000", MajorVersion = 14 };
 
-            var sql = SqlServerSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false, serverInfo);
+            var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false, serverInfo);
 
             Assert.Contains("OFFSET 5 ROWS", sql);
             Assert.Contains("FETCH NEXT 10 ROWS ONLY", sql);
@@ -631,7 +631,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // serverInfo 未知（2008 及以下）走 ROW_NUMBER 兼容路径；包裹场景（appendRowOrder=false）回退嵌套形态
             // （CTE 不能出现在派生表内），且无尾部裸 ORDER BY（派生表内为 Msg 1033 语法错误）
-            var sql = SqlServerSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false);
+            var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false);
 
             Assert.Contains("ROW_NUMBER() OVER (ORDER BY Id ASC)", sql);
             Assert.Contains("> 5", sql);

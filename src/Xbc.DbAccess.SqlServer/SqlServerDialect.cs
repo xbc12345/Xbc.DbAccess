@@ -17,16 +17,28 @@ namespace Xbc.DbAccess.SqlServer
         }
 
         /// <summary>
+        /// 保存点 SQL 方言（无状态单例）。
+        /// </summary>
+        public override ISavepointSqlDialect Savepoint => SqlSavepointSqlDialect.Instance;
+
+        /// <summary>
+        /// 自增取回方言（无状态单例）。
+        /// </summary>
+        public override IInsertIdentityDialect InsertIdentity => SqlServerInsertIdentityDialect.Instance;
+
+        /// <summary>
         /// 单条 SQL 语句允许的最大参数数量。引擎上限为 2100（RPC 请求的总参数量，含内部参数），
         /// sp_executesql/sp_prepexec 等内部机制会占用少量参数位，不预留余量时恰好打满 2100 会报 too many parameters。
         /// </summary>
         public override int MaxParameterCount => 2090;
 
         /// <summary>
-        /// 会话状态重置命令：回池时执行 <c>sp_reset_connection</c>，一次性复位临时表、SET 选项、残留事务、
-        /// CONTEXT_INFO 等会话状态（对标 SQL Server 内置连接池的复用复位行为）。
+        /// 会话状态重置命令：T-SQL 无用户级等价命令，返回 null（禁用回池会话重置）。
+        /// <para><c>sp_reset_connection</c> 是驱动内部对象，用户 T-SQL 显式调用恒报 Msg 208，导致每条连接
+        /// 归还即被销毁、池复用完全失效；其复位行为仅由 Microsoft.Data.SqlClient 内置连接池内部触发。
+        /// 使用本框架池时会话状态（临时表、SET 选项等）透传给下一借用者，如有残留风险请改用内置池。</para>
         /// </summary>
-        public override string SessionStateResetCommand => "EXEC sp_reset_connection";
+        public override string SessionStateResetCommand => null;
 
         /// <summary>
         /// 引用标识符（表名、列名等）。标识符中的 <c>]</c> 会被转义为 <c>]]</c>，避免提前闭合。
@@ -36,27 +48,6 @@ namespace Xbc.DbAccess.SqlServer
         public override string QuoteIdentifier(string identifier)
         {
             return $"[{identifier.Replace("]", "]]")}]";
-        }
-
-        /// <summary>
-        /// 获取 INSERT 语句自增 ID 的取回方式：SQL Server 2005（版本 9.0）起使用 OUTPUT 子句（结果集方式），
-        /// 更低的已知版本降级为 INSERT + SELECT SCOPE_IDENTITY() 两条语句。
-        /// <para>版本未知时选择 OUTPUT：该路径在不支持的老版本上产生显式语法错误（立即可见）；
-        /// 若保守降级则会走 SelectLastInsertId 备用路径，该路径在本框架的两条命令模式下
-        /// 会静默返回 NULL（SCOPE_IDENTITY 按批隔离），危害更大。</para>
-        /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息。</param>
-        /// <returns>引擎版本 >= 9.0 或版本未知时返回 <see cref="InsertIdentityMode.OutputClause"/>。</returns>
-        public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo)
-        {
-            // 版本未知时选择 OUTPUT，理由见 doc 说明：两个路径的失败模式不同，应指向显式失败的一方
-            if (serverInfo == null || serverInfo.MajorVersion == 0)
-                return InsertIdentityMode.OutputClause;
-
-            // 从 SQL Server 2005 开始支持 OUTPUT 子句（版本 9.0）
-            return serverInfo.MajorVersion >= 9
-                ? InsertIdentityMode.OutputClause
-                : InsertIdentityMode.SelectLastInsertId;
         }
 
         /// <summary>
@@ -82,17 +73,21 @@ namespace Xbc.DbAccess.SqlServer
         public override int MaxRowsPerInsertValues => 1000;
 
         /// <summary>
-        /// 获取查询最后插入的自增 ID 的 SQL 语句。
-        /// <para>SCOPE_IDENTITY() 按批处理（batch）隔离：INSERT 与本语句须在同一命令文本内执行才能取到值，
-        /// 拆分为两条独立命令会返回 NULL。本框架中 SQL Server 2005 及以上（含版本未知）走 OUTPUT 子句路径
-        /// （见 <see cref="GetInsertIdentityMode"/>），仅已知低于 9.0 的版本会走到此备用路径，
-        /// 启用前须确保与 INSERT 拼接为同一批。</para>
+        /// LIKE 通配符字符集含方括号：'[a-z]' 字符类也是通配符，匹配值中的 '[' 必须转义，防止用户输入注入字符类改变匹配范围。
         /// </summary>
-        /// <param name="columnName">自增 ID 列名。</param>
-        /// <returns></returns>
-        public override string SelectLastInsertId(string columnName)
+        public override string LikeWildcardCharacters => "%_[";
+
+        /// <summary>
+        /// 生成数值列的 AVG 聚合表达式。
+        /// <para>SQL Server 的 AVG 继承参数的整数类型（引擎行为：AVG(int) 返回 int，1 与 2 的均值为 1 而非 1.5），
+        /// 无条件 CAST 为 DECIMAL(38,6) 恢复精确均值语义：decimal 列升位 DECIMAL(38,6) 无损（默认精度低于 38），
+        /// 与其余方言（AVG 恒返回精确数值）的结果语义对齐。</para>
+        /// </summary>
+        /// <param name="quotedColumn">已引用的列名。</param>
+        /// <returns>AVG 聚合表达式。</returns>
+        public override string GetAverageFunction(string quotedColumn)
         {
-            return $"SELECT SCOPE_IDENTITY() AS {QuoteIdentifier(columnName)}";
+            return $"AVG(CAST({quotedColumn} AS DECIMAL(38,6)))";
         }
 
         /// <summary>
@@ -102,7 +97,7 @@ namespace Xbc.DbAccess.SqlServer
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
         /// <returns>日期部分提取的 SQL 表达式。</returns>
-        public override string GetDatePartExpression(string quotedColumn, DatePart part)
+        public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)
             {
@@ -126,16 +121,12 @@ namespace Xbc.DbAccess.SqlServer
         }
 
         /// <summary>
-        /// 生成数值列的 AVG 聚合表达式。
-        /// <para>SQL Server 的 AVG 继承参数的整数类型（引擎行为：AVG(int) 返回 int，1 与 2 的均值为 1 而非 1.5），
-        /// 无条件 CAST 为 DECIMAL(38,6) 恢复精确均值语义：decimal 列升位 DECIMAL(38,6) 无损（默认精度低于 38），
-        /// 与其余方言（AVG 恒返回精确数值）的结果语义对齐。</para>
+        /// 字符串长度提取函数：SQL Server 无标准 LENGTH 函数，使用 LEN。
+        /// 已知边缘差异：LEN 会去除尾随空格（'abc  ' 的 LEN 为 3），C# Length 不去。
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名。</param>
-        /// <returns>AVG 聚合表达式。</returns>
-        public override string BuildAverageExpression(string quotedColumn)
+        public override string GetStringLengthFunction(string quotedColumn)
         {
-            return $"AVG(CAST({quotedColumn} AS DECIMAL(38,6)))";
+            return $"LEN({quotedColumn})";
         }
     }
 }

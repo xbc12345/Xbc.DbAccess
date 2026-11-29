@@ -1,12 +1,30 @@
+using System.Text;
 using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体查询共享辅助：终结执行前的窗口状态校验、包裹前基础 SQL 准备与手写 ORDER BY 检测、排序子句生成与方言窗口 SQL 构建，供查询基类、投影执行器与 keyset 分页共用。
+    /// 实体查询共享辅助：终结执行前的窗口状态校验、包裹前基础 SQL 准备与手写 ORDER BY 检测、排序子句生成、方言窗口 SQL 构建与全列 DISTINCT 包裹，供查询基类、投影执行器与 keyset 分页共用。
     /// </summary>
     internal static class EntityQuerySqlHelpers
     {
+        /// <summary>
+        /// 以全列 DISTINCT 派生表包裹内层查询（SELECT DISTINCT * FROM (内层) 别名）：DISTINCT 是内层 SELECT 的正常形态，
+        /// 五方言均无限制；包裹机制统一加别名（Oracle 派生表强制别名的要求同时满足），别名带随机段防撞（与 q/k/p 生成同规矩）。
+        /// <para>行序契约：内层不得含裸 ORDER BY（DISTINCT 下排序列必须在 select 列表内，包裹前经 PrepareWrappableBaseSql
+        /// 保证）；外层排序引用派生表暴露的列——DISTINCT 内层以 * 暴露全列，引用合法。</para>
+        /// </summary>
+        /// <param name="innerSql">被包裹的内层查询 SQL（已去尾分号与空白，无裸 ORDER BY）。</param>
+        /// <returns>全列 DISTINCT 包裹后的 SQL。</returns>
+        internal static string WrapDistinctAllColumns(string innerSql)
+        {
+            var builder = new StringBuilder();
+            builder.AppendLine("SELECT DISTINCT * FROM (");
+            builder.AppendLine(SqlFormatter.IndentLines(innerSql));
+            builder.AppendLine($") {SqlIdentifierHelper.Generate("d")}");
+            return builder.ToString();
+        }
+
         /// <summary>
         /// 准备包裹/扩展用基础 SQL：TrimSql 去尾分号与空白，并检测手写顶层 ORDER BY（命中抛 <see cref="InvalidOperationException"/>，大小写不敏感）。
         /// </summary>
@@ -101,7 +119,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="skip">跳过的行数（OFFSET），非负；0 表示从第一行开始。</param>
         /// <param name="take">取回的行数（FETCH），正数。</param>
         /// <param name="orderBy">ORDER BY 子句（由调用方经 <see cref="BuildOrderClause"/> 构建）。</param>
-        /// <param name="appendRowOrder">是否保证输出行序（契约见 <see cref="ISqlBuilder.BuildWindowSql"/>）。</param>
+        /// <param name="appendRowOrder">是否保证输出行序（契约见 <see cref="IWindowSqlBuilder.BuildWindowSql"/>）。</param>
         /// <returns>包裹后的窗口 SQL。</returns>
         internal static async Task<string> BuildWindowSqlAsync(
             IDbAccess dbAccess,
@@ -112,7 +130,7 @@ namespace Xbc.DbAccess.Entity
             bool appendRowOrder)
         {
             var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-            return dbAccess.ProviderFactory.SqlBuilder.BuildWindowSql(querySql, skip, take, orderBy, appendRowOrder, serverInfo);
+            return dbAccess.ProviderFactory.SqlBuilder.Window.BuildWindowSql(querySql, skip, take, orderBy, appendRowOrder, serverInfo);
         }
 
         /// <summary>

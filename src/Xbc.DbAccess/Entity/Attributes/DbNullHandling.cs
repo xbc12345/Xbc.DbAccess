@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.Entity
     {
         /// <summary>
         /// 默认行为，根据属性类型自动选择处理方式。
-        /// <para>非可空值类型：不检查 NULL 直接读取，若数据库值为 NULL 由 ADO.NET 提供程序抛出原生异常（与 Dapper、EF Core 行为一致）。
+        /// <para>非可空值类型：不检查 NULL 直接读取，若数据库值为 NULL 由 ADO.NET 提供程序抛出原生异常。
         /// 例外：枚举、<see cref="DateTimeOffset"/>、<see cref="TimeSpan"/> 等无专用提供程序读取方法的类型经框架转换层
         /// （EntityValueConverter）读取，NULL 时抛出框架的 <see cref="System.InvalidCastException"/>；
         /// 带 <c>[Column(ConverterType)]</c> 转换器的列会把 DBNull 递给转换器的 ConvertFrom。</para>

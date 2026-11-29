@@ -18,8 +18,9 @@ namespace Xbc.DbAccess.Entity
             DbParameter[] parameters,
             List<(ColumnMetadata Column, bool Descending)> orderings = null,
             int? skip = null,
-            int? take = null)
-            : base(dbAccess, sql, parameters, orderings, skip, take)
+            int? take = null,
+            bool distinct = false)
+            : base(dbAccess, sql, parameters, orderings, skip, take, distinct)
         {
         }
 
@@ -37,7 +38,7 @@ namespace Xbc.DbAccess.Entity
             var navigationIncludes = new List<NavigationInclude> { newNavInclude };
 
             return new IncludableEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters,
-                navigationIncludes, newNavInclude, orderings, skip, take);
+                navigationIncludes, newNavInclude, orderings, skip, take, distinct);
         }
 
         protected override Task PopulateNavigationsAsync(List<T> entities, CancellationToken cancellationToken)
@@ -97,11 +98,19 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 创建携带指定排序/窗口状态的 EntityQuery 派生实例。
+        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重，与 EF Core 的 Distinct 口径一致）。
         /// </summary>
-        protected override EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take)
+        public IEntityQuery<T> Distinct()
         {
-            return new EntityQuery<T>(dbAccess, originalSql, originalParameters, orderings, skip, take);
+            return (IEntityQuery<T>)DistinctCore();
+        }
+
+        /// <summary>
+        /// 创建携带指定排序/窗口/去重状态的 EntityQuery 派生实例。
+        /// </summary>
+        protected override EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take, bool distinct)
+        {
+            return new EntityQuery<T>(dbAccess, originalSql, originalParameters, orderings, skip, take, distinct);
         }
         #endregion
 
@@ -118,7 +127,10 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException("GroupBy 之前不能设置排序或窗口（OrderBy/ThenBy/Skip/Take），源行序对分组结果无意义、窗口语义属分组后的结果集，请在 GroupBy 之后链排序与窗口。");
 
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(keySelector, entityMetadata);
-            return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns);
+
+            // DISTINCT 锚定客户端所见行集（设计 §2，调用位置不敏感）：分组后的客户端行集是裁剪后的投影输出，
+            // distinct 状态随 GroupBy 传入分组查询，经 Select 落到裁剪外层前缀（分组层键列恒唯一，源行不去重）
+            return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns, distinct: distinct);
         }
         #endregion
     }

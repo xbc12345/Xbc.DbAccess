@@ -67,8 +67,17 @@ namespace Xbc.DbAccess.Entity
         IIncludableEntityQuery<T, TPrevious> Take(int count);
 
         /// <summary>
+        /// 去重：DISTINCT 作用于投影列集整体（实体查询为全列组合去重），无参算子、复制式派生（幂等，重复调用同态实例）。
+        /// <para>语义锚定客户端所见行集：父查询去重后导航装配照常（拆查 IN 键取自父查询键列，DISTINCT 父行键仍唯一）；
+        /// 已设置窗口（Skip/Take）后调用抛 <see cref="InvalidOperationException"/>（消歧守卫，唯一合法顺序为先 Distinct 后 Skip/Take）。
+        /// 详见设计文档 12-DistinctDesign.md。</para>
+        /// </summary>
+        /// <returns>带去重状态的新查询实例（不可变构建器，原实例不变，导航链随实例传递）。</returns>
+        IIncludableEntityQuery<T, TPrevious> Distinct();
+
+        /// <summary>
         /// 从根实体开始新的导航链，包含另一个导航属性。
-        /// <para>重复 Include 同一导航属性时幂等复用既有节点，其后的 ThenInclude 挂载到既有节点（语义与 EF Core 一致）。</para>
+        /// <para>重复 Include 同一导航属性时幂等复用既有节点，其后的 ThenInclude 挂载到既有节点。</para>
         /// </summary>
         /// <typeparam name="TResult">导航属性类型。</typeparam>
         /// <param name="selector">导航属性选择器表达式。</param>

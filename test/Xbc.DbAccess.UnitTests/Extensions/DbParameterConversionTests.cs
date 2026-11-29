@@ -93,7 +93,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             Assert.Equal(2, parameters.Length);
             Assert.Contains(parameters, p => p.ParameterName == "@Name" && (string)p.Value == "Tom");
-            Assert.Contains(parameters, p => p.ParameterName == "@Age" && (int)p.Value == 20);
+            Assert.Contains(parameters, p => p.ParameterName == "@Age" && (int)p.Value! == 20);
         }
 
         [Fact]
@@ -123,11 +123,11 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void Convert_CollectionExpansion_DapperStyleAutoParentheses()
+        public void Convert_CollectionExpansion_BracketlessInAutoParentheses()
         {
             var dict = new Dictionary<string, object> { { "Ids", new[] { 1, 2 } } };
 
-            // Dapper 风格：IN @Ids 无括号，展开时自动补括号
+            // 无括号写法：IN @Ids 展开时自动补括号
             string sql = "SELECT * FROM T WHERE Id IN @Ids";
             DbAccess.ConvertToDbParameters(dict, ref sql);
 
@@ -139,7 +139,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         {
             var dict = new Dictionary<string, object> { { "Ids", new[] { 1, 2 } } };
 
-            // 非子句语境（Dapper In 扩展风格）仅替换为参数列表，不补括号
+            // 非子句语境仅替换为参数列表，不补括号
             string sql = "SELECT * FROM T WHERE Id = @Ids";
             DbAccess.ConvertToDbParameters(dict, ref sql);
 
@@ -188,7 +188,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             // @Ids 展开不得破坏 @Id（词边界保护），标量参数与展开参数共存
             Assert.Equal("SELECT * FROM T WHERE Id = @Id AND Key IN (@Ids_0, @Ids_1)", sql);
             Assert.Equal(3, parameters.Length);
-            Assert.Contains(parameters, p => p.ParameterName == "@Id" && (int)p.Value == 99);
+            Assert.Contains(parameters, p => p.ParameterName == "@Id" && (int)p.Value! == 99);
         }
 
         [Fact]
@@ -270,8 +270,8 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             Assert.Equal("SELECT * FROM T WHERE Name = @Name AND Id IN (@Ids_0, @Ids_1)", sql);
             Assert.Equal(3, parameters.Length);
             Assert.Contains(parameters, p => p.ParameterName == "@Name" && (string)p.Value == "Tom");
-            Assert.Contains(parameters, p => p.ParameterName == "@Ids_0" && (int)p.Value == 1);
-            Assert.Contains(parameters, p => p.ParameterName == "@Ids_1" && (int)p.Value == 2);
+            Assert.Contains(parameters, p => p.ParameterName == "@Ids_0" && (int)p.Value! == 1);
+            Assert.Contains(parameters, p => p.ParameterName == "@Ids_1" && (int)p.Value! == 2);
         }
 
         [Fact]

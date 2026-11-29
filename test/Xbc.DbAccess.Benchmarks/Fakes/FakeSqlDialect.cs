@@ -3,7 +3,7 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
     /// <summary>
     /// 模拟 SQL 方言，继承方言基类并实现保存点方言接口（诊断基准不触发这些方法，仅满足提供程序工厂契约）。
     /// </summary>
-    public sealed class FakeSqlDialect : SqlDialectBase, ISavepointSqlDialect
+    internal sealed class FakeSqlDialect : SqlDialectBase, ISavepointSqlDialect
     {
         /// <summary>
         /// 单例实例。
@@ -15,10 +15,13 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
         }
 
         /// <inheritdoc />
-        public override bool SupportsSchema => false;
+        public override ISavepointSqlDialect Savepoint => this;
 
         /// <inheritdoc />
-        public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => InsertIdentityMode.SelectLastInsertId;
+        public override IInsertIdentityDialect InsertIdentity => FakeInsertIdentityDialect.Instance;
+
+        /// <inheritdoc />
+        public override bool SupportsSchema => false;
 
         /// <inheritdoc />
         public override bool SupportsOffsetFetch(DbServerInfo serverInfo) => true;
@@ -33,7 +36,7 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
         public bool IsSavepointSupported => true;
 
         /// <inheritdoc />
-        public override string GetDatePartExpression(string quotedColumn, DatePart part) => part.ToString().ToUpperInvariant() + "(" + quotedColumn + ")";
+        public override string GetDatePartFunction(string quotedColumn, DatePart part) => part.ToString().ToUpperInvariant() + "(" + quotedColumn + ")";
 
         /// <inheritdoc />
         public bool IsReleaseSavepointSupported => true;
@@ -43,9 +46,6 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
 
         /// <inheritdoc />
         public override string QuoteTableName(string schema, string tableName) => tableName;
-
-        /// <inheritdoc />
-        public override string SelectLastInsertId(string columnName) => "SELECT LAST_INSERT_ROWID()";
 
         /// <inheritdoc />
         public string CreateSavepoint(string savepointName) => $"SAVEPOINT {savepointName}";

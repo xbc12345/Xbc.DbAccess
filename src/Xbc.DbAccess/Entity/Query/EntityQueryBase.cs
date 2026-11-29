@@ -26,6 +26,7 @@ namespace Xbc.DbAccess.Entity
         protected readonly List<(ColumnMetadata Column, bool Descending)> orderings;
         protected readonly int? skip;// 窗口跳过行数（OFFSET 语义）
         protected readonly int? take;// 窗口取行数（FETCH/LIMIT 语义）
+        protected readonly bool distinct;// 去重状态（Distinct 算子设置，锚定客户端所见行集；终结执行时按执行形态选择 SQL 出口）
 
         /// <summary>
         /// 是否包含导航属性。
@@ -41,12 +42,14 @@ namespace Xbc.DbAccess.Entity
         /// <param name="orderings">查询级排序链；null 归一为空列表（无排序）。</param>
         /// <param name="skip">窗口跳过行数；null 表示未设置。</param>
         /// <param name="take">窗口取行数；null 表示未设置。</param>
+        /// <param name="distinct">去重状态；false 表示未设置。</param>
         protected EntityQueryBase(IDbAccess dbAccess,
             string sql,
             DbParameter[] parameters,
             List<(ColumnMetadata Column, bool Descending)> orderings = null,
             int? skip = null,
-            int? take = null)
+            int? take = null,
+            bool distinct = false)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -61,6 +64,7 @@ namespace Xbc.DbAccess.Entity
                 : new List<(ColumnMetadata, bool)>();
             this.skip = skip;
             this.take = take;
+            this.distinct = distinct;
 
             entityMetadata = EntityMetadataCache<T>.Metadata;
         }
@@ -104,6 +108,10 @@ namespace Xbc.DbAccess.Entity
             {
                 executedSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
 
+                // DISTINCT 进源查询包裹层（无窗口：包裹即去重；窗口态：DISTINCT 内层在窗口之内，语义 = 先去重后取页）
+                if (distinct)
+                    executedSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(executedSql);
+
                 // 排序与限量截取在各方言里是一个语法单元（LIMIT/FETCH/ROW_NUMBER 均强制排序），改写后数据库走
                 // top-N 计划流式中途即停，避免全量排序后逐行流出；Single 系取 2 行用于多条检测
                 var fetchLimit = ensureSingle ? 2 : 1;
@@ -117,8 +125,11 @@ namespace Xbc.DbAccess.Entity
             else
             {
                 // 无排序无窗口时流式直读：无行序需兑现，服务端无物化代价；截断需按方言改写 SELECT 结构
-                // （TOP 1/ROWNUM 等），风险大于「提前终止扫描」的有限收益，故不截断
-                executedSql = originalSql;
+                // （TOP 1/ROWNUM 等），风险大于「提前终止扫描」的有限收益，故不截断。
+                // DISTINCT 时以全列 DISTINCT 派生表包裹（无截断需求，包裹即语义），内层不得含裸 ORDER BY（派生表行序契约）
+                executedSql = distinct
+                    ? EntityQuerySqlHelpers.WrapDistinctAllColumns(EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql))
+                    : originalSql;
             }
 
             return await ExecuteSingleCoreAsync(executedSql, originalParameters, throwIfEmpty, ensureSingle, cancellationToken).ConfigureAwait(false);
@@ -194,8 +205,11 @@ namespace Xbc.DbAccess.Entity
             var hasWindowState = EntityQuerySqlHelpers.ValidateWindowState(orderings, skip, take);
             if (hasWindowState)
             {
-                // 含窗口：走方言窗口路径（窗口子查询包裹源查询；ValidateWindowState 已保证窗口态必有 Take）
+                // 含窗口：走方言窗口路径（窗口子查询包裹源查询；ValidateWindowState 已保证窗口态必有 Take）。
+                // DISTINCT 内层在窗口之内（语义 = 去重后的稳定页，唯一合法顺序为先 Distinct 后 Skip/Take 的守卫保证链序）
                 executedSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
+                if (distinct)
+                    executedSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(executedSql);
                 executedSql = await EntityQuerySqlHelpers.BuildWindowSqlAsync(
                     dbAccess,
                     executedSql, skip ?? 0, take.Value,
@@ -204,16 +218,20 @@ namespace Xbc.DbAccess.Entity
             }
             else if (orderings.Count > 0)
             {
-                // 纯排序：在 SQL 末尾附加 ORDER BY（PrepareWrappableBaseSql 校验无手写顶层 ORDER BY 且已去尾分号/空白，直接拼接）
+                // 纯排序：在 SQL 末尾附加 ORDER BY（PrepareWrappableBaseSql 校验无手写顶层 ORDER BY 且已去尾分号/空白，直接拼接）。
+                // DISTINCT 包裹在排序层之内：DISTINCT 层以 * 暴露全列，外层 ORDER BY 引用派生表列恒合法（Set 起源排序列 ⊂ 全列）
                 executedSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
-                //executedSql = $"{executedSql}{Environment.NewLine}ORDER BY {EntityQuerySqlHelpers.BuildOrderClause(orderings, sqlDialect)}";
+                if (distinct)
+                    executedSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(executedSql);
                 executedSql = executedSql + Environment.NewLine
                     + "ORDER BY " + EntityQuerySqlHelpers.BuildOrderClause(orderings, sqlDialect) + Environment.NewLine;
             }
             else
             {
-                // 无排序无窗口时原样执行
-                executedSql = originalSql;
+                // 无排序无窗口时原样执行；DISTINCT 时以全列 DISTINCT 派生表包裹（内层不得含裸 ORDER BY，派生表行序契约）
+                executedSql = distinct
+                    ? EntityQuerySqlHelpers.WrapDistinctAllColumns(EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql))
+                    : originalSql;
             }
 
             return await ExecuteListCoreAsync(executedSql, originalParameters, cancellationToken).ConfigureAwait(false);
@@ -253,14 +271,15 @@ namespace Xbc.DbAccess.Entity
         protected abstract Task PopulateNavigationsAsync(List<T> entities, CancellationToken cancellationToken);
 
         /// <summary>
-        /// 创建携带指定排序/窗口状态的派生查询实例：子类按自身形态构造（EntityQuery/IncludableEntityQuery），
-        /// 排序方向与状态复制的核心逻辑收敛于基类，链式方法仅做校验 + 本工厂调用。
+        /// 创建携带指定排序/窗口/去重状态的派生查询实例：子类按自身形态构造（EntityQuery/IncludableEntityQuery），
+        /// 状态复制的核心逻辑收敛于基类，链式方法仅做校验 + 本工厂调用。
         /// </summary>
         /// <param name="orderings">新实例的排序链。</param>
         /// <param name="skip">新实例的窗口跳过行数；null 表示未设置。</param>
         /// <param name="take">新实例的窗口取行数；null 表示未设置。</param>
+        /// <param name="distinct">新实例的去重状态。</param>
         /// <returns>携带新状态的派生查询实例。</returns>
-        protected abstract EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take);
+        protected abstract EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take, bool distinct);
         #endregion
 
         #region 排序与窗口
@@ -279,7 +298,7 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException("查询 SQL 已包含 ORDER BY 子句，不能再设置查询级排序（OrderBy/ThenBy），混用会生成非法或语义冲突的 SQL，请移除其一。");
 
             var column = ResolveMappedColumn(keySelector);
-            return CreateDerived(new List<(ColumnMetadata, bool)> { (column, descending) }, skip, take);
+            return CreateDerived(new List<(ColumnMetadata, bool)> { (column, descending) }, skip, take, distinct);
         }
 
         /// <summary>
@@ -299,7 +318,7 @@ namespace Xbc.DbAccess.Entity
             var newOrderings = new List<(ColumnMetadata, bool)>(orderings.Count + 1);
             newOrderings.AddRange(orderings);
             newOrderings.Add((column, descending));
-            return CreateDerived(newOrderings, skip, take);
+            return CreateDerived(newOrderings, skip, take, distinct);
         }
 
         /// <summary>
@@ -316,7 +335,7 @@ namespace Xbc.DbAccess.Entity
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count), count, "窗口跳过行数不能为负数。");
 
-            return CreateDerived(orderings, count, take);
+            return CreateDerived(orderings, count, take, distinct);
         }
 
         /// <summary>
@@ -333,7 +352,23 @@ namespace Xbc.DbAccess.Entity
             if (count < 1)
                 throw new ArgumentOutOfRangeException(nameof(count), count, "窗口行数必须为正数。");
 
-            return CreateDerived(orderings, skip, count);
+            return CreateDerived(orderings, skip, count, distinct);
+        }
+
+        /// <summary>
+        /// Distinct 共用核心：校验后设置去重状态，构造派生实例（复制式派生，幂等——重复调用返回同态实例）。
+        /// </summary>
+        /// <returns>带去重状态的派生查询实例。</returns>
+        protected EntityQueryBase<T> DistinctCore()
+        {
+            // 消歧守卫（设计 §2 末条）：窗口态后调 Distinct 抛。窗口后的 DISTINCT 若静默放行，从 EF Core 过来的用户会按链序
+            // 心智误读为「页内去重」（Skip(10).Take(5).Distinct() 在 EF Core 下先分页再去重，页内行数不定、跨页可能重复），
+            // 结果与预期不符且不自知；守卫后窗口 × DISTINCT 只有唯一合法顺序（先 Distinct 后 Skip/Take，语义 = 去重后的稳定页）。
+            // 排序无需守卫：排序是行序操作、DISTINCT 是行集操作，两者正交
+            if (skip.HasValue || take.HasValue)
+                throw new InvalidOperationException("已设置窗口（Skip/Take）后不能再调用 Distinct：窗口后的去重存在「页内去重」的链序歧义，请按「先 Distinct 后 Skip/Take」的顺序构建查询（先去重、后取页）。");
+
+            return CreateDerived(orderings, skip, take, distinct: true);
         }
         #endregion
 
@@ -454,7 +489,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 异步对查询结果求指定数值列的平均值（AVG 包裹查询），已设置的窗口生效。
-        /// <para>无匹配行时返回 null；NULL 值行不参与平均。列侧表达式经 <see cref="ISqlDialect.BuildAverageExpression"/>
+        /// <para>无匹配行时返回 null；NULL 值行不参与平均。列侧表达式经 <see cref="ISqlDialect.GetAverageFunction"/>
         /// 生成，避免整型列 AVG 的整数截断。</para>
         /// </summary>
         /// <typeparam name="TResult">选择器返回类型（列的属性类型）。</typeparam>
@@ -548,7 +583,7 @@ namespace Xbc.DbAccess.Entity
             // AVG 走方言表达式（其余聚合直接拼接函数名）：SQL Server 对整型列 AVG 返回整型（截断小数），
             // 方言层以 CAST 到 DECIMAL 保住真均值（如 AVG(CAST(col AS DECIMAL(38,6)))）；其余方言整型 AVG 自带高精度，默认实现原样返回
             var aggregateExpression = aggregateFunction == "AVG"
-                ? sqlDialect.BuildAverageExpression($"{queryAlias}.{quotedColumn}")
+                ? sqlDialect.GetAverageFunction($"{queryAlias}.{quotedColumn}")
                 : $"{aggregateFunction}({queryAlias}.{quotedColumn})";
 
             var sqlBuilder = new StringBuilder();
@@ -560,6 +595,10 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 构建聚合目标 SQL：窗口状态时为窗口行集（统计窗口内行，窗口状态先经终结端校验）；否则为原始查询。
+        /// <para>DISTINCT 状态在聚合出口以子查询包裹生效（设计 §4 出口矩阵）：无窗口态为 DISTINCT 源行集
+        /// （SELECT COUNT(*) FROM (SELECT DISTINCT …) 别名，与 EF Core <c>Distinct().Count()</c> 一致）；
+        /// 窗口态 DISTINCT 内层在窗口之内（先去重后取页，守卫保证的唯一合法顺序）——与列表终结对同一链
+        /// 给出一致的行集（ToListAsync 返回去重页，CountAsync 即统计该页行数），避免语义分歧。</para>
         /// </summary>
         private async Task<string> BuildAggregateTargetSqlAsync()
         {
@@ -568,8 +607,12 @@ namespace Xbc.DbAccess.Entity
             {
                 var executedSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
 
-                // 走无行序模式（appendRowOrder=false）：聚合与行序无关，且 ROW_NUMBER 兼容形态的尾部裸 ORDER BY 在派生表/EXISTS 内
-                // 是 SQL Server 语法错误（Msg 1033）；排序仅参与窗口内行的 ROW_NUMBER 计算
+                // DISTINCT 内层在窗口之内（先去重后取页）；走无行序模式（appendRowOrder=false）：聚合与行序无关，
+                // 且 ROW_NUMBER 兼容形态的尾部裸 ORDER BY 在派生表/COUNT 包裹内是 SQL Server 语法错误（Msg 1033）；
+                // 排序仅参与窗口内行的 ROW_NUMBER 计算
+                if (distinct)
+                    executedSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(executedSql);
+
                 return await EntityQuerySqlHelpers.BuildWindowSqlAsync(
                     dbAccess,
                     executedSql, skip ?? 0, take.Value,
@@ -580,7 +623,8 @@ namespace Xbc.DbAccess.Entity
             // 无窗口态有意忽略排序链：聚合结果只由行集决定（COUNT/SUM/EXISTS 与行序无关），应用排序只是无意义的全量排序成本；
             // 排序链在此方法里唯一的存在意义是窗口分支的窗口成员定义（OFFSET/ROW_NUMBER 语义定义在有序序列上），
             // 该路径已由 ValidateWindowState 的「窗口必有排序」强制保证非空
-            return EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
+            var baseSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
+            return distinct ? EntityQuerySqlHelpers.WrapDistinctAllColumns(baseSql) : baseSql;
         }
 
         /// <summary>
@@ -614,7 +658,10 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException("投影（Select）与 Include 互斥：投影结果为非实体类型，无法装配导航属性。");
 
             var plan = ResolveProjectionPlan(selector);
-            return new ProjectedEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters, orderings, skip, take, plan);
+
+            // 列集锚定分叉（设计 §4 注②）：Distinct 在 Select 之前调用时列集 = 全列（投影尚未发生），
+            // DISTINCT 作用于源行集（源查询 DISTINCT 化），随 Select 传入投影执行器为 sourceDistinct 形态
+            return new ProjectedEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters, orderings, skip, take, plan, distinct);
         }
 
         /// <summary>
@@ -771,8 +818,14 @@ namespace Xbc.DbAccess.Entity
                 throw new ArgumentNullException(nameof(cursor), "向前翻页需要游标实体定位取页起点，第一页请使用 KeysetAfterAsync（游标为 null 表示从第一页开始）。");
 
             // 游标键列的存储变换（JSON/令牌/转换器）已在排序键解析端统一拒绝；枚举名称字符串放行——
-            // 游标参数经 GetValueForDb 与存储值同域，行序（名称字母序）与游标比较序一致，翻页自洽
+            // 游标参数经 CreateParameter 与存储值同域，行序（名称字母序）与游标比较序一致，翻页自洽
             var innerSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
+
+            // DISTINCT 锚定客户端行集：先去重再键集定位（重复行会虚增 OFFSET 行数导致翻页漂移）；
+            // DISTINCT 层以 * 暴露全列，键集条件与窗口排序对派生表列的引用恒合法
+            if (distinct)
+                innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);
+
             var allParameters = originalParameters;
 
             if (cursor != null)
@@ -790,10 +843,7 @@ namespace Xbc.DbAccess.Entity
                     if (rawValue == null)
                         throw new ArgumentException($"游标实体的键列 '{column.PropertyName}' 值为 null，keyset 分页要求键列为非空列。", nameof(cursor));
 
-                    keysetParameters[i] = parameterBuilder.CreateParameter(
-                        allocator.Allocate(column.ColumnName),
-                        column.GetValueForDb(cursor),
-                        column.DbType);
+                    keysetParameters[i] = column.CreateParameter(parameterBuilder, allocator, rawValue);
 
                     if (i > 0)
                         clause.Append(" OR ");

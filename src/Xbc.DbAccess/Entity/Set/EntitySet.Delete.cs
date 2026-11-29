@@ -194,8 +194,10 @@ namespace Xbc.DbAccess.Entity
             {
                 // 参数名以批次内行号组合（如 @Id_0）：满批次 SQL 文本完全相同，利于提供程序侧的计划缓存；
                 // 列名经分配器清洗（用户列名可能含特殊字符）
-                var pkValue = pk.GetValueForDb(entities[startIndex + i]);
-                var pkParam = parameterBuilder.CreateParameter(allocator.Allocate($"{pk.ColumnName}_{i}"), pkValue, pk.DbType);
+                var pkParam = pk.CreateParameter(
+                    parameterBuilder,
+                    allocator.Allocate($"{pk.ColumnName}_{i}"),
+                    pk.GetValue(entities[startIndex + i]));
                 pkParamNames.Add(pkParam.ParameterName);
                 parametersList.Add(pkParam);
             }

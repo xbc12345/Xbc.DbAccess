@@ -69,7 +69,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             collection.Add("Name", "Tom");
 
-            Assert.Equal(1, collection.Count);
+            Assert.Single(collection);
             Assert.False(collection.IsReadOnly);
             Assert.IsType<MockParameterBuilder>(collection.ParameterBuilder);
 
@@ -236,7 +236,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             collection.Add(second);
 
             // Contains/Remove 按 DbParameter 实例（含手工无前缀参数名归一化）
-            Assert.True(collection.Contains(first));
+            Assert.Contains(first, collection);
             var array = new DbParameter[4];
             collection.CopyTo(array, 1);
             Assert.Same(first, array[1]);
@@ -245,7 +245,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             Assert.True(collection.Remove(first));
             Assert.False(collection.Remove(first));
             Assert.True(collection.Remove("age"));
-            Assert.Equal(0, collection.Count);
+            Assert.Empty(collection);
 
             Assert.Throws<ArgumentNullException>(() => collection.Remove((DbParameter)null));
             Assert.Throws<ArgumentNullException>(() => collection.Contains((DbParameter)null));

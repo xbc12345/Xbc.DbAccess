@@ -313,7 +313,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             public override Type GetProviderSpecificFieldType(int ordinal) => typeof(object);
             public override object GetProviderSpecificValue(int ordinal) => throw new NotSupportedException();
             public override int GetProviderSpecificValues(object[] values) => 0;
-            public override DataTable GetSchemaTable() => null;
+            public override DataTable GetSchemaTable() => null!;
             public override IEnumerator GetEnumerator() => Array.Empty<object>().GetEnumerator();
         }
 

@@ -18,7 +18,7 @@ namespace Xbc.DbAccess
         public abstract IDbParameterBuilder ParameterBuilder { get; }
 
         /// <summary>
-        /// SQL 构建器。
+        /// SQL 构建器（SELECT 与窗口语句组装；INSERT/Upsert 组装子协议经 <see cref="ISqlBuilder.InsertUpsert"/> 挂载）。
         /// </summary>
         public abstract ISqlBuilder SqlBuilder { get; }
 
@@ -26,11 +26,6 @@ namespace Xbc.DbAccess
         /// SQL 方言。
         /// </summary>
         public abstract ISqlDialect SqlDialect { get; }
-
-        /// <summary>
-        /// 保存点 SQL 方言。
-        /// </summary>
-        public abstract ISavepointSqlDialect SavepointSqlDialect { get; }
 
         /// <summary>
         /// 原生 bulk 插入器；基类默认返回 null（方言无原生批量写入 API），null 时实体层的 bulk 插入回退多值 INSERT。

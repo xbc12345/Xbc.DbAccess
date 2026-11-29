@@ -31,6 +31,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public bool IsActive { get; set; }
             public decimal? Balance { get; set; }
             public int? Score { get; set; }
+            public DateTime CreatedAt { get; set; }
+            public DateTime? UpdatedAt { get; set; }
+
+            // 名为 Year 的整型列：HAVING 键成员寻址优先于日期部分提取的歧义消解测试载体
+            public int Year { get; set; }
 
             // 枚举名称字符串列：EnumAsString 语义确定，键/聚合合法（资格守卫放行）
             [XbcDbEntity.Column(EnumAsString = true)]
@@ -88,6 +93,12 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Status { get; set; }
 
             public int? Score { get; set; }
+
+            public DateTime CreatedAt { get; set; }
+
+            public DateTime? UpdatedAt { get; set; }
+
+            public int Year { get; set; }
         }
 
         /// <summary>命名复合键的初始化器形态载体（无参构造 + 可写属性）。</summary>
@@ -116,10 +127,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Cnt { get; set; }
         }
 
-        private sealed class GroupTokenConverter : Xbc.DbAccess.Entity.IDbValueConverter<string>
+        private sealed class GroupTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue == null ? null! : dbValue.ToString()!.Substring(4);
-            public object ConvertTo(string value) => value == null ? null! : "enc:" + value;
+            protected override string ConvertToCore(string value) => "enc:" + value;
+            protected override string ConvertFromCore(string value) => value.Substring(4);
         }
 
         #endregion
@@ -136,10 +147,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public override string QuoteIdentifier(string identifier) => identifier;
             public override string QuoteTableName(string schema, string tableName) => tableName;
-            public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo) => InsertIdentityMode.SelectLastInsertId;
-            public override string SelectLastInsertId(string columnName) => throw new NotSupportedException();
-            public override string GetDatePartExpression(string quotedColumn, DatePart part) => throw new NotSupportedException();
-            public override string BuildAverageExpression(string quotedColumn) => "AVG(" + quotedColumn + ")";
+            public override ISavepointSqlDialect Savepoint => throw new NotSupportedException();
+            public override IInsertIdentityDialect InsertIdentity => throw new NotSupportedException();
+            public override string GetDatePartFunction(string quotedColumn, DatePart part) => part.ToString().ToUpperInvariant() + "(" + quotedColumn + ")";
+            public override string GetAverageFunction(string quotedColumn) => "AVG(" + quotedColumn + ")";
         }
 
         /// <summary>纯翻译用参数构建器：@ 前缀 + 最小 DbParameter 桩（仅承载 ParameterName/Value/DbType 供断言）。</summary>
@@ -587,6 +598,19 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
+        public void TranslateHaving_KeyMemberEquals_TranslatesAsEquality()
+        {
+            // 实例 Equals 与 == 语义同义，改写为比较运算走共享流程（与 WhereClauseTranslator 同款识别）
+            var keys = ParseKey(x => new { x.CustomerId, x.Status });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.CustomerId.Equals(7L);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("CustomerId = @CustomerId", result.Fragment);
+            Assert.Equal(7L, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
         public void TranslateHaving_KeyVersusKey_NoParameters()
         {
             var keys = ParseKey(x => new { x.CustomerId, x.Status });
@@ -638,12 +662,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void TranslateHaving_AggregateToAggregateComparison_Throws()
+        public void TranslateHaving_AggregateToAggregateComparison_TranslatesDirectly()
         {
+            // 聚合间比较（SUM(A) == COUNT(B) 等）直拼翻译，与键列对键列同路
             var keys = ParseKey(x => x.CustomerId);
             Expression<Func<IGrouping<long, GroupRow>, bool>> predicate = g => g.Count() == g.Sum(x => x.Amount);
 
-            Assert.Throws<NotSupportedException>(() => TranslateHaving(predicate, keys));
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("COUNT(*) = SUM(Amount)", result.Fragment);
+            Assert.Empty(result.Parameters);
         }
 
         [Fact]
@@ -657,12 +685,15 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void TranslateHaving_ConstantPredicate_Throws()
+        public void TranslateHaving_ConstantPredicate_FoldsToConstantCondition()
         {
             var keys = ParseKey(x => x.CustomerId);
             Expression<Func<IGrouping<long, GroupRow>, bool>> predicate = g => true;
 
-            Assert.Throws<NotSupportedException>(() => TranslateHaving(predicate, keys));
+            // 恒真常量谓词：翻译期求值折叠为常量条件（恒假为 1 = 0）
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("1 = 1", result.Fragment);
         }
 
         [Fact]
@@ -761,13 +792,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_NullableKeyHasValuePredicate_TranslatesToIsNotNull()
         {
-            // 可空键 HasValue 直接作谓词与 WhereClauseTranslator 对齐：g.Key.HasValue → (Score IS NOT NULL)
+            // 可空键 HasValue 直接作谓词与 WhereClauseTranslator 对齐：g.Key.HasValue → Score IS NOT NULL
             var keys = ParseKey(x => x.Score);
             Expression<Func<IGrouping<int?, GroupRow>, bool>> predicate = g => g.Key.HasValue;
 
             var result = TranslateHaving(predicate, keys);
 
-            Assert.Equal("(Score IS NOT NULL)", result.Fragment);
+            Assert.Equal("Score IS NOT NULL", result.Fragment);
             Assert.Empty(result.Parameters);
         }
 
@@ -780,20 +811,20 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var result = TranslateHaving(predicate, keys);
 
-            Assert.Equal("(Score IS NOT NULL)", result.Fragment);
+            Assert.Equal("Score IS NOT NULL", result.Fragment);
             Assert.Empty(result.Parameters);
         }
 
         [Fact]
         public void TranslateHaving_NegatedHasValuePredicate_TranslatesToIsNull()
         {
-            // !g.Key.HasValue → (Score IS NULL)，避免 NOT (col IS NOT NULL) 的双重否定
+            // NOT 语境提前识别 HasValue，直接化简为 IS NULL（免双重否定包裹，与 WhereClauseTranslator 同款）
             var keys = ParseKey(x => x.Score);
             Expression<Func<IGrouping<int?, GroupRow>, bool>> predicate = g => !g.Key.HasValue;
 
             var result = TranslateHaving(predicate, keys);
 
-            Assert.Equal("(Score IS NULL)", result.Fragment);
+            Assert.Equal("Score IS NULL", result.Fragment);
             Assert.Empty(result.Parameters);
         }
 
@@ -806,8 +837,329 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var result = TranslateHaving(predicate, keys);
 
-            Assert.Equal("(Score IS NOT NULL)", result.Fragment);
+            Assert.Equal("Score IS NOT NULL", result.Fragment);
             Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyColumnEmptinessCheck_TranslatesToNullOrEmptString()
+        {
+            // 判空谓词与 WhereClauseTranslator 统一（键列就是 GROUP BY 的列，判空语义成立）：
+            // 精确恒等式改写 string.IsNullOrEmpty(g.Key) → g.Key == null || g.Key == ''，空串内联 ''
+            var keys = ParseKey(x => x.Region);
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => string.IsNullOrEmpty(g.Key);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("(Region IS NULL OR Region = '')", result.Fragment);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void TranslateHaving_NegatedKeyColumnEmptinessCheck_DeMorganPositiveForm()
+        {
+            // 取反形态按 De Morgan 展开为 AND 正形（WhereClauseTranslator 同款），免双重否定包裹；空串内联 ''
+            var keys = ParseKey(x => x.Region);
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => !string.IsNullOrEmpty(g.Key);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("(Region IS NOT NULL AND Region <> '')", result.Fragment);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void TranslateHaving_SingleKeyDatePart_FoldsToDatePartExpression()
+        {
+            // 单成员日期键的 g.Key.Year：日期部分提取（方言函数包裹键列），值侧参数化
+            var keys = ParseKey(x => x.CreatedAt);
+            Expression<Func<IGrouping<DateTime, GroupRow>, bool>> predicate = g => g.Key.Year == 2024;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("YEAR(CreatedAt) = @CreatedAt", result.Fragment);
+            Assert.Equal(2024, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_CompositeKeyDatePart_FoldsToDatePartExpression()
+        {
+            // 复合键成员的日期部分提取：g.Key.CreatedAt.Year → 日期函数包裹键成员列
+            var keys = ParseKey(x => new { x.CustomerId, x.CreatedAt });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.CreatedAt.Year == 2024;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("YEAR(CreatedAt) = @CreatedAt", result.Fragment);
+            Assert.Equal(2024, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_NullableKeyDatePartValueAccess_FoldsToDatePartExpression()
+        {
+            // 可空键成员的 .Value 解包：g.Key.UpdatedAt.Value.Year → 日期函数包裹键成员列（.Value 由语境列解析剥离）
+            var keys = ParseKey(x => new { x.CustomerId, x.UpdatedAt });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.UpdatedAt!.Value.Year == 2024;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("YEAR(UpdatedAt) = @UpdatedAt", result.Fragment);
+            Assert.Equal(2024, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_SingleKeyMathAbs_FoldsToMathFunction()
+        {
+            // 单成员数值键的 Math.Abs(g.Key)：Math 函数包裹键列，值侧参数化
+            var keys = ParseKey(x => x.Qty);
+            Expression<Func<IGrouping<int, GroupRow>, bool>> predicate = g => Math.Abs(g.Key) > 5;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("ABS(Qty) > @Qty", result.Fragment);
+            Assert.Equal(5, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_CompositeKeyMathCeiling_FoldsToMathFunction()
+        {
+            // 复合键成员的 Math 函数包裹：Math.Ceiling(g.Key.CustomerId) → 函数包裹键成员列
+            var keys = ParseKey(x => new { x.CustomerId, x.CreatedAt });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => Math.Ceiling((double)g.Key.CustomerId) == 5;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("CEILING(CustomerId) = @CustomerId", result.Fragment);
+            Assert.Equal(5.0, Convert.ToDouble(Assert.Single(result.Parameters).Value));
+        }
+
+        [Fact]
+        public void TranslateHaving_CoalesceOnNullableKey_TranslatesToCoalesce()
+        {
+            // (g.Key.Score ?? 0) > 5：可空键列空合并，HAVING 与 WHERE 同面（基类共享识别）
+            var keys = ParseKey(x => new { x.Region, x.Score });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => (g.Key.Score ?? 0) > 5;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("COALESCE(Score, @Score) > @Score_2", result.Fragment);
+            Assert.Equal(2, result.Parameters.Count);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyStringLength_TranslatesToLengthFunction()
+        {
+            // g.Key.Region.Length == 3：二级成员链识别先于键成员寻址（同日期部分优先级）
+            var keys = ParseKey(x => new { x.Region, x.Status });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.Length == 3;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("LENGTH(Region) = @Region", result.Fragment);
+            Assert.Equal(3, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_CoalesceOnAggregate_Throws()
+        {
+            // 聚合作为空合并左侧不在列槽面：左侧解析不出列，按引用检测显式拒绝（与 WHERE 同面，基类共享识别）
+            var keys = ParseKey(x => x.CustomerId);
+            Expression<Func<IGrouping<long, GroupRow>, bool>> predicate = g => (g.Sum(x => x.Balance) ?? 0m) > 5m;
+
+            var exception = Assert.Throws<NotSupportedException>(() => TranslateHaving(predicate, keys));
+
+            Assert.Contains("左侧不支持", exception.Message);
+        }
+
+        [Fact]
+        public void TranslateHaving_MathRound_Throws()
+        {
+            // 白名单之外的 Math 方法在 HAVING 键列上同样显式拒绝（基类共享识别）
+            var keys = ParseKey(x => x.Qty);
+            Expression<Func<IGrouping<int, GroupRow>, bool>> predicate = g => Math.Round((double)g.Key) > 1;
+
+            var exception = Assert.Throws<NotSupportedException>(() => TranslateHaving(predicate, keys));
+
+            Assert.Contains("Round(", exception.Message);
+        }
+
+        [Fact]
+        public void TranslateHaving_CompositeKeyStringTransform_FoldsToTransformFunction()
+        {
+            // 复合键成员的字符串变换（基类共享识别，与 WHERE 同款）：g.Key.Region.ToLower() → 列侧 LOWER 包裹，值侧参数化
+            var keys = ParseKey(x => new { x.Region, x.CustomerId });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.ToLower() == "cn";
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("LOWER(Region) = @Region", result.Fragment);
+            Assert.Equal("cn", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_NamedYearKeyMember_TakesPrecedenceOverDatePart()
+        {
+            // 键成员名寻址优先于日期部分提取：复合键 {Year, Region} 的 g.Key.Year 是名为 Year 的键成员
+            //（EF Core 键解构同款优先级），译文为键列等值比较而非日期函数
+            var keys = ParseKey(x => new { x.Year, x.Region });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Year == 2024;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("Year = @Year", result.Fragment);
+            Assert.Equal(2024, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyStartsWith_PatternParameterizedWithEscape()
+        {
+            // 键列 LIKE 与 WHERE 实体列共享识别（基类 TryTranslateStringMethod），模式参数化并转义
+            var keys = ParseKey(x => x.Region);
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => g.Key.StartsWith("S%");
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("Region LIKE @Region ESCAPE '!'", result.Fragment);
+            var parameter = Assert.Single(result.Parameters);
+            // 转义后的字面量 S!% 追加前缀模式的 %
+            Assert.Equal("S!%%", parameter.Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyContains_PatternParameterized()
+        {
+            var keys = ParseKey(x => x.Region);
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => g.Key.Contains("abc");
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("Region LIKE @Region ESCAPE '!'", result.Fragment);
+            Assert.Equal("%abc%", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyEndsWith_PatternParameterized()
+        {
+            var keys = ParseKey(x => x.Region);
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => g.Key.EndsWith("x");
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("Region LIKE @Region ESCAPE '!'", result.Fragment);
+            Assert.Equal("%x", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyIn_PullsElementsIntoInClause()
+        {
+            // ids.Contains(g.Key)：闭包集合逐元素参数化展开 IN
+            var keys = ParseKey(x => x.Region);
+            var regions = new[] { "East", "West" };
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => regions.Contains(g.Key);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("Region IN (@Region_0, @Region_1)", result.Fragment);
+            Assert.Equal(2, result.Parameters.Count);
+            Assert.Equal("East", result.Parameters[0].Value);
+            Assert.Equal("West", result.Parameters[1].Value);
+        }
+
+        #endregion
+
+        #region 补充覆盖（Equals / NOT / IN / 字符串变换边角）
+
+        [Fact]
+        public void TranslateHaving_AggregateEquals_TranslatesAsEquality()
+        {
+            // 聚合的实例 Equals（g.Count().Equals(5)）：改写为等值比较走共享流程，COUNT 无源列时参数基名为 Count
+            var keys = ParseKey(x => x.CustomerId);
+            Expression<Func<IGrouping<long, GroupRow>, bool>> predicate = g => g.Count().Equals(5);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("COUNT(*) = @Count", result.Fragment);
+            Assert.Equal(5, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyEqualsNull_TranslatesToIsNull()
+        {
+            // 键列的 Equals(null)（装箱绑定 Equals(object)）：null 实参改写为 == null 规范形态产出 IS NULL（与 WHERE 侧同款）
+            var keys = ParseKey(x => new { x.CustomerId, x.CreatedAt });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.CreatedAt.Equals(null);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("CreatedAt IS NULL", result.Fragment);
+            Assert.Empty(result.Parameters);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyEqualsClosureValue_IsParameterized()
+        {
+            // 键列 Equals 的闭包非 null 值：与 == 闭包同路求值参数化（不内联）
+            var region = "cn";
+            var keys = ParseKey(x => new { x.Region, x.CustomerId });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.Equals(region);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("Region = @Region", result.Fragment);
+            Assert.Equal("cn", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_NegatedBareBoolKey_TranslatesToNot()
+        {
+            // NOT 语境的布尔键列裸谓词：常规 NOT 括号包裹（非判空/HasValue 免包裹形态）
+            var keys = ParseKey(x => x.IsActive);
+            Expression<Func<IGrouping<bool, GroupRow>, bool>> predicate = g => !g.Key;
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("NOT (IsActive = @IsActive)", result.Fragment);
+            Assert.Equal(true, Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_NegatedKeyIn_WrapsWithNot()
+        {
+            // !regions.Contains(g.Key)：IN 展开整体括号包裹于 NOT，与 WHERE 侧同款优先级保护
+            var keys = ParseKey(x => x.Region);
+            var regions = new[] { "East", "West" };
+            Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => !regions.Contains(g.Key);
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("NOT (Region IN (@Region_0, @Region_1))", result.Fragment);
+            Assert.Equal(2, result.Parameters.Count);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyToUpper_TranslatesToUpperFunction()
+        {
+            // 键列 ToUpper：列侧 UPPER 包裹，值侧原样参数化（与 WHERE 侧字符串变换同款）
+            var keys = ParseKey(x => new { x.Region, x.CustomerId });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.ToUpper() == "CN";
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("UPPER(Region) = @Region", result.Fragment);
+            Assert.Equal("CN", Assert.Single(result.Parameters).Value);
+        }
+
+        [Fact]
+        public void TranslateHaving_KeyTrim_TranslatesToNestedTrim()
+        {
+            // 键列 Trim：LTRIM(RTRIM(col)) 嵌套形式（全方言兼容），值侧原样参数化
+            var keys = ParseKey(x => new { x.Region, x.CustomerId });
+            Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.Trim() == "cn";
+
+            var result = TranslateHaving(predicate, keys);
+
+            Assert.Equal("LTRIM(RTRIM(Region)) = @Region", result.Fragment);
+            Assert.Equal("cn", Assert.Single(result.Parameters).Value);
         }
 
         #endregion

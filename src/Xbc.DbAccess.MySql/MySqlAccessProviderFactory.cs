@@ -33,10 +33,6 @@ namespace Xbc.DbAccess.MySql
         /// </summary>
         public override ISqlDialect SqlDialect => MySqlDialect.Instance;
 
-        /// <summary>
-        /// 保存点 SQL 方言。
-        /// </summary>
-        public override ISavepointSqlDialect SavepointSqlDialect => MySqlSavepointSqlDialect.Instance;
 
         /// <summary>
         /// 原生 bulk 插入器（基于 MySqlConnector 的 <see cref="MySqlBulkCopy"/>）。

@@ -28,6 +28,10 @@ namespace Xbc.DbAccess.Entity
         private readonly int? take;// 窗口取组数（FETCH/LIMIT 语义）
         private readonly GroupedOutputColumn[] outputColumns;// 分组投影输出列（构建期已解析，按序对应结果集各列）
         private readonly ProjectionPlan plan;// 投影映射计划（结果形态 + 投影列 + 成员绑定；COUNT 类聚合列为 null 走裸读取）
+        private readonly MemberInfo[] members;// 命名类型初始化器各列绑定的目标成员（Distinct 派生复建 plan 的输入）
+        private readonly ConstructorInfo constructor;// 命名类型带参构造绑定的构造函数（Distinct 派生复建 plan 的输入）
+        private readonly ProjectionPlan.Shape shape;// 投影结果形态（Distinct 派生复建 plan 的输入）
+        private readonly bool outputDistinct;// 去重状态：裁剪外层 SELECT 前缀 DISTINCT（分组路径唯一接线点，作用于客户端所见行集）
 
         /// <summary>
         /// 以源查询的执行上下文、分组链状态与投影输出列初始化分组投影执行器。
@@ -44,6 +48,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="members">命名类型初始化器各列绑定的目标成员（解析产物）；位置构造（匿名类型/元组/命名构造）/单列为 null。</param>
         /// <param name="constructor">命名类型带参构造绑定的构造函数（编译器按实参绑定）；其余形态为 null。</param>
         /// <param name="shape">投影结果形态（解析层按选择器形态判定）。</param>
+        /// <param name="outputDistinct">去重状态（GroupBy 之前的 Distinct 经链传入，或分组投影上的 Distinct 派生）。</param>
         public GroupedProjectionQuery(
             IDbAccess dbAccess,
             string sql,
@@ -56,7 +61,8 @@ namespace Xbc.DbAccess.Entity
             GroupedOutputColumn[] outputColumns,
             MemberInfo[] members,
             ConstructorInfo constructor,
-            ProjectionPlan.Shape shape)
+            ProjectionPlan.Shape shape,
+            bool outputDistinct = false)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -77,6 +83,10 @@ namespace Xbc.DbAccess.Entity
             this.skip = skip;
             this.take = take;
             this.outputColumns = (GroupedOutputColumn[])outputColumns.Clone();
+            this.members = members;
+            this.constructor = constructor;
+            this.shape = shape;
+            this.outputDistinct = outputDistinct;
 
             // 投影映射计划：键列/聚合源列直用（COUNT 类聚合为 null，mapper 裸读取分支），形态与绑定构造函数由解析层按选择器判定
             var mapperColumns = this.outputColumns.Select(o => o.Column).ToArray();
@@ -199,6 +209,19 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
+        /// 去重（Select 之后调用，列集锚定 Select 项）：裁剪外层 SELECT 前缀加 DISTINCT，作用于客户端所见行集。
+        /// <para>分组路径豁免窗口守卫（设计 §4.1）：键列在分组层恒唯一，DISTINCT 只有组页后的裁剪外层才有真实折叠作用，
+        /// 位置天然唯一（窗口外层，先取组页后去重），无链序歧义可消——窗口态调用合法。</para>
+        /// </summary>
+        public IProjectedEntityQuery<TResult> Distinct()
+        {
+            return new GroupedProjectionQuery<T, TResult>(
+                dbAccess, originalSql, originalParameters,
+                keyColumns, havingPredicates, orderings, skip, take,
+                outputColumns, members, constructor, shape, outputDistinct: true);
+        }
+
+        /// <summary>
         /// 构建单条截断的分组投影 SQL：分组层经排序截取后派生表裁剪包裹（仅 ExecuteSingleAsync 窗口分支调用）。
         /// </summary>
         /// <param name="fetch">截取组数，由调用方算好——Single 系 2 组（多条检测）与查询级 Take 的交集、First 系 1 组；调用前提为排序链非空（窗口态强制排序或纯排序），截断与排序是各方言的语法单元不可拆分。</param>
@@ -257,7 +280,10 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 以派生表包裹分组层（SELECT Select 项引用 FROM (分组层 SQL) 别名）；Select 项引用为键列自然名与聚合生成别名
         /// （结构性防注入），分组层暴露的超集在此外层裁剪为恰好 Select 项数列，位置映射契约由此保持。
-        /// <para>有排序时在外层追加 ORDER BY 兑现行序（窗口层 appendRowOrder=false 的行序契约在此补齐）。</para>
+        /// <para>outputDistinct 时 SELECT 前缀加 DISTINCT（设计 §4.1：分组路径唯一接线点，窗口态时 DISTINCT 在窗口外层，
+        /// 先取组页后去重；纯聚合投影行可重复时有真实折叠作用，含键列时退化为无害冗余）。</para>
+        /// <para>有排序时在外层追加 ORDER BY 兑现行序（窗口层 appendRowOrder=false 的行序契约在此补齐）；
+        /// DISTINCT 下排序列必须在 select 列表内——排序引用未投影的聚合时交数据库报错（设计 §5，不守卫）。</para>
         /// </summary>
         private string WrapTrimSelect(string innerSql, GroupedLayerBuilder.GroupedLayer layer)
         {
@@ -271,7 +297,8 @@ namespace Xbc.DbAccess.Entity
                     : sqlDialect.QuoteIdentifier(output.Column.ColumnName);
             }
 
-            builder.AppendLine($"SELECT {string.Join(", ", selectReferences)} FROM (");
+            var distinctPrefix = outputDistinct ? "DISTINCT " : string.Empty;
+            builder.AppendLine($"SELECT {distinctPrefix}{string.Join(", ", selectReferences)} FROM (");
             builder.AppendLine(SqlFormatter.IndentLines(innerSql));
             builder.AppendLine($") {SqlIdentifierHelper.Generate("p")}");
 

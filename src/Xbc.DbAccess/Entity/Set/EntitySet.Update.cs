@@ -148,9 +148,9 @@ namespace Xbc.DbAccess.Entity
 
             foreach (var set in sets)
             {
-                var name = allocator.Allocate(set.Column.ColumnName);
-                assignments.Add($"{sqlDialect.QuoteIdentifier(set.Column.ColumnName)} = {parameterBuilder.GetParameterName(name)}");
-                parameters.Add(parameterBuilder.CreateParameter(name, set.DbValue, set.Column.DbType));
+                var parameter = set.Column.CreateParameter(parameterBuilder, allocator, set.Value);
+                assignments.Add($"{sqlDialect.QuoteIdentifier(set.Column.ColumnName)} = {parameter.ParameterName}");
+                parameters.Add(parameter);
             }
 
             // 乐观并发：条件更新同样换发新令牌（SET 令牌列 = 新随机值），无实体引用不回填，
@@ -158,9 +158,9 @@ namespace Xbc.DbAccess.Entity
             var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
             if (tokenColumn != null)
             {
-                var tokenName = allocator.Allocate(tokenColumn.ColumnName);
-                assignments.Add($"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {parameterBuilder.GetParameterName(tokenName)}");
-                parameters.Add(parameterBuilder.CreateParameter(tokenName, GenerateConcurrencyToken(), tokenColumn.DbType));
+                var tokenParameter = tokenColumn.CreateParameter(parameterBuilder, allocator, GenerateConcurrencyToken());
+                assignments.Add($"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {tokenParameter.ParameterName}");
+                parameters.Add(tokenParameter);
             }
 
             var translation = TranslatePredicate(predicate, allocator);
@@ -198,10 +198,8 @@ namespace Xbc.DbAccess.Entity
                 if (column.IsPrimaryKey || column.IsIdentity || column.IsConcurrencyToken)
                     continue;
 
-                var dbValue = column.GetValueForDb(entity);
-                var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate(column.ColumnName), dbValue, column.DbType);
-
                 // 例如：[ColumnName] = @ColumnName
+                var dbParameter = column.CreateParameter(parameterBuilder, allocator, column.GetValue(entity));
                 sets.Add($"{sqlDialect.QuoteIdentifier(column.ColumnName)} = {dbParameter.ParameterName}");
                 parametersList.Add(dbParameter);
             }

@@ -123,7 +123,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                     .GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
                     .Single(m => m.Name == "GetOrAddProjectionMapper" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 2)
                     .MakeGenericMethod(entityType, typeof(TResult))
-                    .Invoke(null, new object[] { reader, plan });
+                    .Invoke(null, new object[] { reader, plan })!;
             }
             catch (TargetInvocationException tie) when (tie.InnerException != null)
             {

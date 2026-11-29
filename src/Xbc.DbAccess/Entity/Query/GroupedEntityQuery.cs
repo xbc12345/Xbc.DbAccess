@@ -202,6 +202,7 @@ namespace Xbc.DbAccess.Entity
         private readonly List<GroupedOrderingTarget> orderings;// 分组排序目标链
         private readonly int? skip;// 窗口跳过组数（OFFSET 语义）
         private readonly int? take;// 窗口取组数（FETCH/LIMIT 语义）
+        private readonly bool distinct;// 去重状态（GroupBy 之前设置的 Distinct，锚定客户端所见行集，随 Select 落到裁剪外层前缀）
 
         /// <summary>
         /// 以源查询的执行上下文与分组键列初始化分组查询。
@@ -214,6 +215,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="orderings">分组排序目标链；null 归一为空列表。</param>
         /// <param name="skip">窗口跳过组数；null 表示未设置。</param>
         /// <param name="take">窗口取组数；null 表示未设置。</param>
+        /// <param name="distinct">去重状态（GroupBy 之前的 Distinct 经 EntityQuery.GroupBy 传入）。</param>
         public GroupedEntityQuery(
             IDbAccess dbAccess,
             string sql,
@@ -222,7 +224,8 @@ namespace Xbc.DbAccess.Entity
             List<LambdaExpression> havingPredicates = null,
             List<GroupedOrderingTarget> orderings = null,
             int? skip = null,
-            int? take = null)
+            int? take = null,
+            bool distinct = false)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -243,6 +246,7 @@ namespace Xbc.DbAccess.Entity
                 : new List<GroupedOrderingTarget>();
             this.skip = skip;
             this.take = take;
+            this.distinct = distinct;
         }
 
         #region 分组过滤
@@ -383,6 +387,12 @@ namespace Xbc.DbAccess.Entity
                     appendRowOrder: false).ConfigureAwait(false);
             }
 
+            // DISTINCT 状态在组数出口真实生效（设计 §5 红线：不允许收了状态却产出不含 DISTINCT 的 SQL）：
+            // 包裹在窗口之外（窗口态时作用于窗口内组行，与聚合终结出口矩阵一致）。分组层每键一行、键列恒唯一，
+            // 此包裹语义恒真（优化器可消除），区别于「静默忽略」——SQL 中 DISTINCT 真实存在
+            if (distinct)
+                innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);
+
             // COUNT 的结果经实体列值转换链归一（不同驱动返回 int/long/decimal 不一）
             var builder = new StringBuilder();
             builder.AppendLine("SELECT COUNT(*) FROM (");
@@ -402,10 +412,13 @@ namespace Xbc.DbAccess.Entity
 
             var (outputColumns, members, constructor, shape) = AggregateSqlTranslator.ParseSelectSelector(
                 selector, keyColumns, typeof(TResult), entityMetadata, sqlDialect);
+
+            // distinct 状态（GroupBy 之前设置的 Distinct）落到分组投影的裁剪外层前缀：键列在分组层恒唯一，
+            // DISTINCT 只有组页后的裁剪外层（客户端所见行集）才有真实折叠作用（设计 §4.1）
             return new GroupedProjectionQuery<T, TResult>(
                 dbAccess, originalSql, originalParameters,
                 keyColumns, havingPredicates, orderings, skip, take,
-                outputColumns, members, constructor, shape);
+                outputColumns, members, constructor, shape, distinct);
         }
 
         #endregion
@@ -421,7 +434,7 @@ namespace Xbc.DbAccess.Entity
             int? skip,
             int? take)
         {
-            return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns, havingPredicates, orderings, skip, take);
+            return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns, havingPredicates, orderings, skip, take, distinct);
         }
 
         #endregion

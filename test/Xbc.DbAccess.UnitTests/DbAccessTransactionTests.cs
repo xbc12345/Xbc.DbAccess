@@ -226,6 +226,102 @@ namespace Xbc.DbAccess.UnitTests
             Assert.NotNull(scope);
         }
 
+        [Fact]
+        public async Task BeginConnectionScope_先开_事务提交后_作用域内仍可执行()
+        {
+            // Arrange：作用域先开，事务采纳其连接（先开先得）
+            using var scope = await DbAccess.BeginConnectionScopeAsync();
+            const string sql = "SELECT COUNT(*) FROM TestUsers";
+
+            using (var transaction = await DbAccess.BeginTransactionAsync())
+            {
+                await transaction.CommitAsync();
+            }
+
+            // Act：事务提交后连接仍归作用域持有（事务不释放采纳的连接），作用域内执行正常路由
+            var result = await DbAccess.ExecuteScalarAsync(sql);
+
+            // Assert
+            Assert.NotNull(result);
+        }
+
+        [Fact]
+        public async Task BeginTransaction_先开_提交后_悬挂作用域内执行_非池化下显式失败()
+        {
+            // Arrange：事务先开，作用域采纳其连接；事务提交后连接由根事务归还释放，作用域悬挂
+            IDbConnectionScope? danglingScope = null;
+            try
+            {
+                using (var transaction = await DbAccess.BeginTransactionAsync())
+                {
+                    danglingScope = await DbAccess.BeginConnectionScopeAsync();
+                    await transaction.CommitAsync();
+                }
+
+                // Act & Assert：悬挂作用域内的执行在命令创建点显式失败（连接包装器已释放），
+                // 不静默执行、不误用已释放连接；悬挂作用域释放时不二次释放连接
+                await Assert.ThrowsAsync<ObjectDisposedException>(() => DbAccess.ExecuteScalarAsync("SELECT 1"));
+            }
+            finally
+            {
+                danglingScope?.Dispose();
+            }
+        }
+
+        [Fact]
+        public async Task BeginTransaction_先开_提交后_悬挂作用域内执行_池化下抛回收异常()
+        {
+            // Arrange：池化连接管理器下复现同一悬挂场景：事务提交归还连接 → 连接回收入池，
+            // 悬挂作用域仍持有回收后的连接包装器
+            var dbFilePath = Path.Combine(Path.GetTempPath(), $"XbcTest_{Guid.NewGuid():N}.db");
+            var options = new DbConnectionOptions
+            {
+                ConnectionString = $"Data Source={dbFilePath}",
+                PoolOptions = { Enabled = true }
+            };
+            var factory = new SqliteAccessFactory(options);
+            var dbAccess = factory.Create();
+            try
+            {
+                IDbConnectionScope? danglingScope = null;
+                try
+                {
+                    using (var transaction = await dbAccess.BeginTransactionAsync())
+                    {
+                        danglingScope = await dbAccess.BeginConnectionScopeAsync();
+                        await transaction.CommitAsync();
+                    }
+
+                    // Act & Assert：回收的连接包装器在命令创建点抛 DbConnectionRecycledException，
+                    // 不静默执行、不与池中后续借用者共享物理连接
+                    await Assert.ThrowsAsync<DbConnectionRecycledException>(() => dbAccess.ExecuteScalarAsync("SELECT 1"));
+                }
+                finally
+                {
+                    danglingScope?.Dispose();
+                }
+            }
+            finally
+            {
+                dbAccess.Dispose();
+                if (factory is IDisposable disposableFactory)
+                {
+                    disposableFactory.Dispose();
+                }
+                try
+                {
+                    if (File.Exists(dbFilePath))
+                    {
+                        File.Delete(dbFilePath);
+                    }
+                }
+                catch
+                {
+                    // 忽略删除失败
+                }
+            }
+        }
+
         #endregion
 
         #region 嵌套事务测试

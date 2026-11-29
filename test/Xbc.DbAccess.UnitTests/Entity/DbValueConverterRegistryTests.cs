@@ -68,6 +68,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             DbValueConverterRegistry.Unregister<DateTimeOffset>();
             DbValueConverterRegistry.Unregister<int>();
             DbValueConverterRegistry.Unregister<int?>();
+            DbValueConverterRegistry.Unregister<string>();
         }
 
         #region Register<T>(IDbValueConverter<T>) 测试
@@ -164,6 +165,73 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.IsType<string>(dbValue);
             Assert.Equal(guid, convertedBack);
+        }
+
+        #endregion
+
+        #region T 为 string 的全局转换器测试
+
+        /// <summary>继承 StringValueConverter 的合法全局转换器（string → 文本存储，写向加前缀、读向剥前缀）。</summary>
+        public class GuardedTextConverter : StringValueConverter
+        {
+            protected override string ConvertToCore(string value) => "enc:" + value;
+
+            protected override string ConvertFromCore(string value) => value.Substring(4);
+        }
+
+        /// <summary>未继承基类的自由文本转换器。</summary>
+        public class FreeTextConverter : IDbValueConverter<string>
+        {
+            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
+
+            public object ConvertTo(string value) => value;
+        }
+
+        [Fact]
+        public void Register_委托_string类型_应注册双向转换器()
+        {
+            // 基类不强制：委托形态的 string 转换器同样允许注册（空串/null 语义由实现方保证）
+            Func<object, string> convertFrom = dbValue => dbValue?.ToString()!;
+            Func<string, object> convertTo = value => value;
+
+            DbValueConverterRegistry.Register(convertFrom, convertTo);
+
+            Assert.NotNull(DbValueConverterRegistry.GetToConverter(typeof(string)));
+            Assert.Equal("abc", DbValueConverterRegistry.GetFromConverter(typeof(string))("abc"));
+        }
+
+        [Fact]
+        public void Register_实例_string类型未继承基类_应注册()
+        {
+            // 基类不强制：未继承 StringValueConverter 的 string 转换器同样允许注册
+            DbValueConverterRegistry.Register<string>(new FreeTextConverter());
+
+            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(string));
+            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(string));
+
+            Assert.NotNull(toConverter);
+            Assert.NotNull(fromConverter);
+            Assert.Equal("abc", toConverter("abc"));
+            Assert.Equal("abc", fromConverter("abc"));
+        }
+
+        [Fact]
+        public void Register_实例_string类型继承基类_应注册并带守卫()
+        {
+            DbValueConverterRegistry.Register<string>(new GuardedTextConverter());
+
+            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(string));
+            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(string));
+
+            Assert.NotNull(toConverter);
+            Assert.NotNull(fromConverter);
+
+            // 守卫生效：null 走 DBNull、空串恒空串、非空值经转换核心
+            Assert.Equal(DBNull.Value, toConverter(null));
+            Assert.Equal("", toConverter(""));
+            Assert.Equal("enc:abc", toConverter("abc"));
+            Assert.Null(fromConverter(null));
+            Assert.Equal("abc", fromConverter("enc:abc"));
         }
 
         #endregion

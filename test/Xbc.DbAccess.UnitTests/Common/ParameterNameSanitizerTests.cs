@@ -11,10 +11,10 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Theory]
         [InlineData(null)]
         [InlineData("")]
-        public void CreateSafeName_NullOrEmpty_ReturnsFallbackPrefix(string baseName)
+        public void CreateSafeName_NullOrEmpty_ReturnsFallbackPrefix(string? baseName)
         {
             // 空基名兜底为 "p_"（不抛异常）：调用方无需预先判空
-            Assert.Equal("p_", ParameterNameSanitizer.CreateSafeName(baseName));
+            Assert.Equal("p_", ParameterNameSanitizer.CreateSafeName(baseName!));
         }
 
         [Theory]

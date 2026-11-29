@@ -17,6 +17,16 @@ namespace Xbc.DbAccess.MySql
         }
 
         /// <summary>
+        /// 保存点 SQL 方言（无状态单例）。
+        /// </summary>
+        public override ISavepointSqlDialect Savepoint => MySqlSavepointSqlDialect.Instance;
+
+        /// <summary>
+        /// 自增取回方言（无状态单例）。
+        /// </summary>
+        public override IInsertIdentityDialect InsertIdentity => MySqlInsertIdentityDialect.Instance;
+
+        /// <summary>
         /// 单条 SQL 语句允许的最大参数数量。协议每个预编译语句最多支持 65535 个占位符参数。
         /// </summary>
         public override int MaxParameterCount => 65535;
@@ -46,27 +56,9 @@ namespace Xbc.DbAccess.MySql
         }
 
         /// <summary>
-        /// 获取 INSERT 语句自增 ID 的取回方式：MySQL 不支持 OUTPUT/RETURNING 子句，
-        /// 自增 ID 由 INSERT + SELECT LAST_INSERT_ID() 两条语句取回。
-        /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息（未使用）。</param>
-        public override InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo)
-            => InsertIdentityMode.SelectLastInsertId;
-
-        /// <summary>
         /// 单条多值 INSERT 语句允许的最大行数。MySQL 无行数硬限制。
         /// </summary>
         public override int MaxRowsPerInsertValues => int.MaxValue;
-
-        /// <summary>
-        /// 获取查询最后插入的自增 ID 的 SQL 语句。
-        /// </summary>
-        /// <param name="columnName">自增 ID 列名。</param>
-        /// <returns></returns>
-        public override string SelectLastInsertId(string columnName)
-        {
-            return $"SELECT LAST_INSERT_ID() AS {QuoteIdentifier(columnName)}";
-        }
 
         /// <summary>
         /// 生成日期部分提取表达式：年/月/日/时/分/秒使用 YEAR/MONTH/DAY/HOUR/MINUTE/SECOND 函数，日期归一使用 DATE(col) 函数。
@@ -74,7 +66,7 @@ namespace Xbc.DbAccess.MySql
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
         /// <returns>日期部分提取的 SQL 表达式。</returns>
-        public override string GetDatePartExpression(string quotedColumn, DatePart part)
+        public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)
             {

@@ -1,5 +1,6 @@
 using System.Data;
 using Xbc.DbAccess.Entity;
+using Xbc.DbAccess.Sqlite;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Entity
@@ -20,12 +21,34 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public Guid? ExternalId { get; set; }
         }
 
+        public enum TestStatus
+        {
+            Active,
+            Inactive
+        }
+
+        public class EnumEntity
+        {
+            public TestStatus Status { get; set; }
+        }
+
         /// <summary>
         /// 构建测试用的 ColumnMetadata 实例（通过 Builder 构建，符合生产代码路径）。
         /// </summary>
         private static ColumnMetadata BuildMetadata(string propertyName, Action<ColumnMetadata.Builder> configure = null)
         {
             var property = typeof(TestEntity).GetProperty(propertyName);
+            var builder = new ColumnMetadata.Builder { PropertyInfo = property };
+            configure?.Invoke(builder);
+            return builder.Build();
+        }
+
+        /// <summary>
+        /// 构建枚举属性的测试用 ColumnMetadata 实例（转换链变形存储形态的载体）。
+        /// </summary>
+        private static ColumnMetadata BuildEnumMetadata(Action<ColumnMetadata.Builder> configure = null)
+        {
+            var property = typeof(EnumEntity).GetProperty("Status");
             var builder = new ColumnMetadata.Builder { PropertyInfo = property };
             configure?.Invoke(builder);
             return builder.Build();
@@ -148,64 +171,108 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region ConvertToDb 测试
+        #region CreateParameter 值转换测试
 
         [Fact]
-        public void ConvertToDb_Null值_应返回DBNull()
+        public void CreateParameter_Null值_应绑定DBNull()
         {
             var metadata = BuildMetadata("Name");
-            var result = metadata.ConvertToDb(null);
-            Assert.Equal(DBNull.Value, result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Name", null);
+            Assert.Equal(DBNull.Value, parameter.Value);
         }
 
         [Fact]
-        public void ConvertToDb_字符串值_应返回相同值()
+        public void CreateParameter_字符串值_应原样绑定()
         {
             var metadata = BuildMetadata("Name");
-            var result = metadata.ConvertToDb("Test");
-            Assert.Equal("Test", result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Name", "Test");
+            Assert.Equal("Test", parameter.Value);
         }
 
         [Fact]
-        public void ConvertToDb_整数值_应返回相同值()
+        public void CreateParameter_整数值_应原样绑定()
         {
             var metadata = BuildMetadata("Id");
-            var result = metadata.ConvertToDb(42);
-            Assert.Equal(42, result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Id", 42);
+            Assert.Equal(42, parameter.Value);
         }
 
         [Fact]
-        public void ConvertToDb_DateTime值_应返回DateTime()
+        public void CreateParameter_DateTime值_应原样绑定()
         {
             var metadata = BuildMetadata("CreatedAt");
             var dateTime = new DateTime(2024, 1, 15);
-            var result = metadata.ConvertToDb(dateTime);
-            Assert.Equal(dateTime, result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "CreatedAt", dateTime);
+            Assert.Equal(dateTime, parameter.Value);
         }
 
         [Fact]
-        public void ConvertToDb_Guid值_应返回Guid()
+        public void CreateParameter_Guid值_应原样绑定()
         {
             var metadata = BuildMetadata("ExternalId");
             var guid = Guid.NewGuid();
-            var result = metadata.ConvertToDb(guid);
-            Assert.Equal(guid, result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "ExternalId", guid);
+            Assert.Equal(guid, parameter.Value);
         }
 
         [Fact]
-        public void ConvertToDb_可空Int有值_应返回整数值()
+        public void CreateParameter_可空Int有值_应绑定整数值()
         {
             var metadata = BuildMetadata("Age");
-            var result = metadata.ConvertToDb(25);
-            Assert.Equal(25, result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Age", 25);
+            Assert.Equal(25, parameter.Value);
         }
 
         [Fact]
-        public void ConvertToDb_可空Int为Null_应返回DBNull()
+        public void CreateParameter_可空Int为Null_应绑定DBNull()
         {
             var metadata = BuildMetadata("Age");
-            var result = metadata.ConvertToDb(null);
-            Assert.Equal(DBNull.Value, result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Age", null);
+            Assert.Equal(DBNull.Value, parameter.Value);
+        }
+
+        [Fact]
+        public void CreateParameter_Null值声明DbType_应沿用声明DbType()
+        {
+            // null 存储值无类型可推断：NULL 参数须沿用声明 DbType 提供类型上下文
+            var metadata = BuildMetadata("Name", b => b.DbType = DbType.String);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Name", null);
+            Assert.Equal(DBNull.Value, parameter.Value);
+            Assert.Equal(DbType.String, parameter.DbType);
+        }
+
+        [Fact]
+        public void CreateParameter_同构值声明DbType_应沿用声明DbType()
+        {
+            var metadata = BuildMetadata("Id", b => b.DbType = DbType.Int32);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Id", 42);
+            Assert.Equal(42, parameter.Value);
+            Assert.Equal(DbType.Int32, parameter.DbType);
+        }
+
+        [Fact]
+        public void CreateParameter_转换链变形存储值_声明DbType置Null交提供程序推断()
+        {
+            // EnumAsString 名称字符串与属性域枚举不同构：声明 DbType 描述存储列，判定须基于转换产物
+            //（矛盾配置如声明 Int32 不得强绑到字符串存储值上，交提供程序按值推断）
+            var metadata = BuildEnumMetadata(b =>
+            {
+                b.EnumAsString = true;
+                b.DbType = DbType.Int32;
+            });
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Status", TestStatus.Active);
+            Assert.Equal("Active", parameter.Value);
+            Assert.NotEqual(DbType.Int32, parameter.DbType);
+        }
+
+        [Fact]
+        public void CreateParameter_域外值声明DbType_应置Null交提供程序推断()
+        {
+            // 类型提升的域外值（int 列收 double）不入列声明域：置 null 交推断
+            var metadata = BuildMetadata("Id", b => b.DbType = DbType.Int32);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "Id", 3.7);
+            Assert.Equal(3.7, parameter.Value);
+            Assert.NotEqual(DbType.Int32, parameter.DbType);
         }
 
         #endregion
@@ -282,7 +349,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void ConvertToDb_使用自定义转换器_应调用转换器()
+        public void CreateParameter_使用自定义转换器_应调用转换器()
         {
             var metadata = BuildMetadata("ExternalId", b =>
             {
@@ -291,8 +358,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             });
 
             var guid = Guid.NewGuid();
-            var result = metadata.ConvertToDb(guid);
-            Assert.Equal(guid.ToString("N"), result);
+            var parameter = metadata.CreateParameter(SqliteParameterBuilder.Instance, "ExternalId", guid);
+            Assert.Equal(guid.ToString("N"), parameter.Value);
         }
 
         #endregion

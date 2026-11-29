@@ -24,10 +24,11 @@ namespace Xbc.DbAccess.Entity
     /// </summary>
     internal sealed class AggregateFragment
     {
-        public AggregateFragment(string sql, ColumnMetadata column)
+        public AggregateFragment(string sql, ColumnMetadata column, string parameterBaseName = null)
         {
             Sql = sql;
             Column = column;
+            ParameterBaseName = parameterBaseName;
         }
 
         /// <summary>聚合表达式 SQL 文本（如 <c>SUM("Amount")</c>、<c>COUNT(*)</c>、方言 AVG 表达式）。</summary>
@@ -35,6 +36,9 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>聚合源列元数据；Count/LongCount 无源列为 null（投影读取走 mapper 裸读取分支）。</summary>
         public ColumnMetadata Column { get; }
+
+        /// <summary>无源列片段的参数名基名（COUNT 类为 Count），供比较位置经 PredicateOperand.ForAggregate 携带进操作数；有源列片段为 null（参数名取列名）。</summary>
+        public string ParameterBaseName { get; }
     }
 
     /// <summary>

@@ -152,7 +152,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             {
             }
 
-            public string ConvertFrom(object dbValue) => dbValue?.ToString();
+            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
 
             public object ConvertTo(string value) => value;
         }
@@ -166,7 +166,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         // L724：转换器缺 ConvertTo(string) 公共实例方法（ConvertFrom 返回类型合法以越过前一校验）
         private sealed class NoConvertToConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue?.ToString();
+            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
         }
 
         private class ConverterMissingCtorEntity
@@ -193,6 +193,57 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Id { get; set; }
 
             [XbcDbEntity.Column(ConverterType = typeof(NoConvertToConverter))]
+            public string Token { get; set; }
+        }
+
+        // 文本到文本转换器（string 属性 → 文本存储）未继承 StringValueConverter：框架不强制基类，正常构建
+        private sealed class FreeFormTextConverter : XbcDbEntity.IDbValueConverter<string>
+        {
+            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
+
+            public object ConvertTo(string value) => value;
+        }
+
+        private class TextConverterNoBaseEntity
+        {
+            [XbcDbEntity.PrimaryKey(IsIdentity = true)]
+            public int Id { get; set; }
+
+            [XbcDbEntity.Column(ConverterType = typeof(FreeFormTextConverter))]
+            public string Token { get; set; }
+        }
+
+        // 存储域为二进制：ConvertTo 声明具体非文本返回类型（byte[]）
+        private sealed class BinaryReturnConverter
+        {
+            public string ConvertFrom(object dbValue) => dbValue == null ? null! : System.Text.Encoding.UTF8.GetString((byte[])dbValue);
+
+            public byte[] ConvertTo(string value) => value == null ? null! : System.Text.Encoding.UTF8.GetBytes(value);
+        }
+
+        private class BinaryReturnConverterEntity
+        {
+            [XbcDbEntity.PrimaryKey(IsIdentity = true)]
+            public int Id { get; set; }
+
+            [XbcDbEntity.Column(ConverterType = typeof(BinaryReturnConverter))]
+            public string Token { get; set; }
+        }
+
+        // 返回 object 的接口实现 + 显式声明非文本 DbType
+        private sealed class ObjectReturnBinaryConverter : XbcDbEntity.IDbValueConverter<string>
+        {
+            public string ConvertFrom(object dbValue) => dbValue == null || dbValue == DBNull.Value ? null! : System.Text.Encoding.UTF8.GetString((byte[])dbValue);
+
+            public object ConvertTo(string value) => value == null ? null! : (object)System.Text.Encoding.UTF8.GetBytes(value);
+        }
+
+        private class DeclaredBinaryDbTypeEntity
+        {
+            [XbcDbEntity.PrimaryKey(IsIdentity = true)]
+            public int Id { get; set; }
+
+            [XbcDbEntity.Column(ConverterType = typeof(ObjectReturnBinaryConverter), DbType = System.Data.DbType.Binary)]
             public string Token { get; set; }
         }
 
@@ -376,11 +427,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         // L932-941 四个分支共用的合法转换器（子实体自身构建必须成功，才能走到键列校验）
-        private sealed class NavKeyTestConverter
+        private sealed class NavKeyTestConverter : XbcDbEntity.StringValueConverter
         {
-            public string ConvertFrom(object dbValue) => dbValue?.ToString();
-
-            public object ConvertTo(string value) => value;
+            protected override string ConvertToCore(string value) => value;
+            protected override string ConvertFromCore(string value) => value;
         }
 
         // L956：ThisKey 指定的属性名在本方实体中不存在
@@ -461,7 +511,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         // L298 的替身：仅实现非泛型 IEnumerable 的类型（L302 顶层实体类型校验拒绝）
         private sealed class LegacyEnumerableEntity : System.Collections.IEnumerable
         {
-            public System.Collections.IEnumerator GetEnumerator() => null;
+            public System.Collections.IEnumerator GetEnumerator() => null!;
         }
 
         #endregion
@@ -645,6 +695,34 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Contains("未定义公共实例方法 ConvertTo(String)", ex.Message);
             Assert.Contains("NoConvertToConverter", ex.Message);
+        }
+
+        [Fact]
+        public void Metadata_文本到文本转换器未继承基类_正常构建()
+        {
+            // string 属性 → 文本存储的转换器不强制继承 StringValueConverter（基类为可选便捷方式，
+            // 空串/null 守卫与谓词语义的对齐为转换器实现方责任）
+            var metadata = XbcDbEntity.EntityMetadataCache<TextConverterNoBaseEntity>.Metadata;
+
+            Assert.Equal("Token", metadata.GetColumn("Token").ColumnName);
+        }
+
+        [Fact]
+        public void Metadata_二进制返回类型转换器_正常构建()
+        {
+            // ConvertTo 声明 byte[] 返回类型：存储域确定非文本，正常构建
+            var metadata = XbcDbEntity.EntityMetadataCache<BinaryReturnConverterEntity>.Metadata;
+
+            Assert.NotNull(metadata.GetColumn("Token"));
+        }
+
+        [Fact]
+        public void Metadata_返回object转换器声明非文本DbType_正常构建()
+        {
+            // 接口实现返回 object + 列显式声明 DbType.Binary，正常构建
+            var metadata = XbcDbEntity.EntityMetadataCache<DeclaredBinaryDbTypeEntity>.Metadata;
+
+            Assert.NotNull(metadata.GetColumn("Token"));
         }
 
         #endregion

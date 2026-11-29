@@ -20,6 +20,8 @@ namespace Xbc.DbAccess.Entity
         private readonly int? skip;// 窗口跳过行数（OFFSET 语义）
         private readonly int? take;// 窗口取行数（FETCH/LIMIT 语义）
         private readonly ProjectionPlan plan;// 投影映射计划（结果形态 + 投影列 + 成员绑定，构建期已解析，列序 = 结果集列序）
+        private readonly bool sourceDistinct;// Select 之前设置的 DISTINCT（列集 = 全列，源查询 DISTINCT 化，语义 = 全列去重 → 取页 → 投影）
+        private readonly bool outputDistinct;// Select 之后调用的 DISTINCT（列集 = Select 项，外层裁剪 SELECT 前缀，作用于客户端所见行集）
 
         /// <summary>
         /// 以源查询的执行上下文与排序/窗口状态初始化投影执行器。
@@ -31,6 +33,8 @@ namespace Xbc.DbAccess.Entity
         /// <param name="skip">窗口跳过行数；null 表示未设置。</param>
         /// <param name="take">窗口取行数；null 表示未设置。</param>
         /// <param name="plan">投影映射计划（结果形态 + 投影列组 + 成员绑定）。</param>
+        /// <param name="sourceDistinct">源查询去重状态（Distinct 在 Select 之前调用，经 EntityQueryBase.Select 传入）。</param>
+        /// <param name="outputDistinct">投影输出去重状态（Distinct 在 Select 之后调用）。</param>
         public ProjectedEntityQuery(
             IDbAccess dbAccess,
             string sql,
@@ -38,7 +42,9 @@ namespace Xbc.DbAccess.Entity
             List<(ColumnMetadata Column, bool Descending)> orderings,
             int? skip,
             int? take,
-            ProjectionPlan plan)
+            ProjectionPlan plan,
+            bool sourceDistinct = false,
+            bool outputDistinct = false)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -54,6 +60,8 @@ namespace Xbc.DbAccess.Entity
             this.skip = skip;
             this.take = take;
             this.plan = plan;
+            this.sourceDistinct = sourceDistinct;
+            this.outputDistinct = outputDistinct;
         }
 
         /// <inheritdoc/>
@@ -150,6 +158,21 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
+        /// 去重（Select 之后调用，列集锚定 Select 项）：外层裁剪 SELECT 前缀加 DISTINCT，作用于客户端所见行集。
+        /// <para>窗口态后调用抛 <see cref="InvalidOperationException"/>（消歧守卫，设计 §2 末条）；排序无需守卫（行序与行集操作正交）。
+        /// 两个 DISTINCT 形态可共存：sourceDistinct（Select 前设置，源行集全列去重）+ outputDistinct（本方法，投影列去重）。</para>
+        /// </summary>
+        public IProjectedEntityQuery<TResult> Distinct()
+        {
+            // 消歧守卫：窗口态后调 Distinct 抛——Select 项列集的去重若放在窗口后，从 EF Core 过来的用户会按链序心智
+            // 误读为「页内去重」，结果与预期不符且不自知；唯一合法顺序为先 Distinct 后 Skip/Take（去重后的稳定页）
+            if (skip.HasValue || take.HasValue)
+                throw new InvalidOperationException("已设置窗口（Skip/Take）后不能再调用 Distinct：窗口后的去重存在「页内去重」的链序歧义，请按「先 Distinct 后 Skip/Take」的顺序构建查询（先去重、后取页）。");
+
+            return new ProjectedEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters, orderings, skip, take, plan, sourceDistinct, outputDistinct: true);
+        }
+
+        /// <summary>
         /// 构建单条截断的投影 SQL：源查询经排序截取后派生表包裹投影列（仅 ExecuteSingleAsync 窗口分支调用）。
         /// </summary>
         /// <param name="fetch">截取行数，由调用方算好——Single 系 2 行（多条检测）与查询级 Take 的交集、First 系 1 行；调用前提为排序链非空（窗口态强制排序或纯排序），截断与排序是各方言的语法单元不可拆分。</param>
@@ -157,6 +180,11 @@ namespace Xbc.DbAccess.Entity
         private async Task<string> BuildSingleProjectionSqlAsync(int fetch)
         {
             var innerSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
+
+            // 源查询 DISTINCT 化（Select 之前的 Distinct，列集 = 全列）：窗口态时 DISTINCT 内层在窗口之内（先去重后取页）
+            if (sourceDistinct)
+                innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);
+
             var windowedSql = await EntityQuerySqlHelpers.BuildWindowSqlAsync(
                 dbAccess,
                 innerSql, skip ?? 0, fetch,
@@ -172,6 +200,10 @@ namespace Xbc.DbAccess.Entity
         private async Task<string> BuildProjectionSqlAsync()
         {
             var innerSql = EntityQuerySqlHelpers.PrepareWrappableBaseSql(originalSql);
+
+            // 源查询 DISTINCT 化（Select 之前的 Distinct，列集 = 全列）：无窗口时进源查询包裹层，窗口态时进窗口内层
+            if (sourceDistinct)
+                innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);
 
             // 窗口分支（窗口态已由入口校验）：截取包在源查询内层（ROW_NUMBER 方言的排序列须在内层可见），
             // 走无行序模式（appendRowOrder=false）（ROW_NUMBER 兼容形态的尾部裸 ORDER BY 在派生表内是语法错误），行序由包裹层追加的排序兑现
@@ -191,12 +223,15 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 以派生表包裹内层查询（SELECT 投影列组 FROM (内层 SQL) 别名）；投影列清单逐列方言引用（结构性防注入）。
-        /// <para>有查询级排序时在外层追加 ORDER BY 兑现行序（窗口层 appendRowOrder=false 的行序契约在此补齐）。</para>
+        /// <para>outputDistinct 时 SELECT 前缀加 DISTINCT（Select 之后调用的 Distinct，列集 = Select 项，作用于客户端所见行集）。</para>
+        /// <para>有查询级排序时在外层追加 ORDER BY 兑现行序（窗口层 appendRowOrder=false 的行序契约在此补齐）；
+        /// DISTINCT 下排序列必须在 select 列表内——排序键未投影时交数据库报错（设计 §5，不守卫）。</para>
         /// </summary>
         private string WrapDerivedTable(string innerSql)
         {
+            var distinctPrefix = outputDistinct ? "DISTINCT " : string.Empty;
             var builder = new StringBuilder();
-            builder.AppendLine($"SELECT {string.Join(", ", plan.Columns.Select(c => sqlDialect.QuoteIdentifier(c.ColumnName)))} FROM (");
+            builder.AppendLine($"SELECT {distinctPrefix}{string.Join(", ", plan.Columns.Select(c => sqlDialect.QuoteIdentifier(c.ColumnName)))} FROM (");
             builder.AppendLine(SqlFormatter.IndentLines(innerSql));
             builder.AppendLine($") {SqlIdentifierHelper.Generate("p")}");
 

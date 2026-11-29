@@ -31,7 +31,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         [Fact]
-        public void Lock_Twice_SecondWaitsForFirst()
+        public async Task Lock_Twice_SecondWaitsForFirst()
         {
             using var releaser1 = _asyncLock.Lock();
 
@@ -43,8 +43,8 @@ namespace Xbc.DbAccess.UnitTests.Common
 
             Assert.False(task.IsCompleted);
             releaser1.Dispose();
-            Assert.True(task.Wait(200));
-            Assert.True(task.Result);
+            await task.WaitAsync(TimeSpan.FromMilliseconds(200));
+            Assert.True(await task);
         }
 
         [Fact]
@@ -273,7 +273,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         [Fact]
-        public void Lock_ConcurrentAccess_OnlyOneThreadAtATime()
+        public async Task Lock_ConcurrentAccess_OnlyOneThreadAtATime()
         {
             int counter = 0;
             var tasks = new Task[10];
@@ -289,7 +289,7 @@ namespace Xbc.DbAccess.UnitTests.Common
                 });
             }
 
-            Task.WaitAll(tasks);
+            await Task.WhenAll(tasks);
             Assert.Equal(10, counter);
         }
 

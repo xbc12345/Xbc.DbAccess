@@ -119,7 +119,7 @@ namespace Xbc.DbAccess
                 var context = new DbAccessContext()
                 {
                     ConnectionScopeManager = new NestedDbConnectionScopeManager(factory.ConnectionManager),
-                    TransactionManager = new NestedDbTransactionManager(factory.ConnectionManager, ProviderFactory.SavepointSqlDialect),
+                    TransactionManager = new NestedDbTransactionManager(factory.ConnectionManager, ProviderFactory.SqlDialect.Savepoint),
                 };
 
                 // 初始化当前线程（AsyncLocal）的上下文，并跟踪到 allContexts 以便释放时统一释放（弱引用，见字段说明）
