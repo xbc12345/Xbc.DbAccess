@@ -1,17 +1,16 @@
 namespace Xbc.DbAccess.Common
 {
     /// <summary>
-    /// 类型工具类，提供类型判断的静态方法。
+    /// 类型判断工具。
     /// </summary>
     internal static class TypeHelper
     {
         /// <summary>
-        /// 数值族判定的共用前置：includeNullable 为 true 时剥开 Nullable&lt;&gt; 外壳（GetUnderlyingType 对非可空类型
-        /// 按位标志短路直接返回 null，无反射查找开销），否则原样返回。
+        /// 数值类判定的共用步骤，<c>includeNullable</c> 为 true 时返回可空类型的底层类型，否则原样返回。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>剥开可空外壳后的底层类型。</returns>
+        /// <returns>参与判定的实际类型。</returns>
         private static Type GetUnderlyingType(Type type, bool includeNullable)
         {
             return includeNullable ? Nullable.GetUnderlyingType(type) ?? type : type;
@@ -22,7 +21,7 @@ namespace Xbc.DbAccess.Common
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns></returns>
+        /// <returns>是整数类型时返回 true。</returns>
         public static bool IsInteger(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -43,7 +42,7 @@ namespace Xbc.DbAccess.Common
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns></returns>
+        /// <returns>是浮点数类型时返回 true。</returns>
         public static bool IsFloating(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -57,7 +56,7 @@ namespace Xbc.DbAccess.Common
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns></returns>
+        /// <returns>是 decimal 类型时返回 true。</returns>
         public static bool IsDecimal(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -71,7 +70,7 @@ namespace Xbc.DbAccess.Common
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns></returns>
+        /// <returns>是数值类型时返回 true。</returns>
         public static bool IsNumeric(Type type, bool includeNullable = true)
         {
             return IsInteger(type, includeNullable) ||
@@ -84,7 +83,7 @@ namespace Xbc.DbAccess.Common
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns></returns>
+        /// <returns>是日期时间类型时返回 true。</returns>
         public static bool IsDateTime(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -100,7 +99,7 @@ namespace Xbc.DbAccess.Common
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns></returns>
+        /// <returns>是 Guid 类型时返回 true。</returns>
         public static bool IsGuid(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -113,8 +112,8 @@ namespace Xbc.DbAccess.Common
         /// 检查类型是否为泛型可枚举类型（排除 <see cref="string"/>）。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <param name="elementType">可枚举类型的元素类型。</param>
-        /// <returns></returns>
+        /// <param name="elementType">泛型元素类型，未命中时为 null。</param>
+        /// <returns>是泛型可枚举类型时返回 true。</returns>
         public static bool IsGenericEnumerable(Type type, out Type elementType)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -126,9 +125,8 @@ namespace Xbc.DbAccess.Common
                 return false;
             }
 
-            // GetInterfaces() 不包含类型自身：导航属性直接声明为 IEnumerable<T> 等接口类型时，
-            // 接口本身不在返回结果中，需先检查类型自身（IReadOnlyList<T>/ICollection<T> 等实现
-            // IEnumerable<T> 的接口不受影响，仍由 GetInterfaces 匹配）
+            // 类型自身为 IEnumerable<T> 时 GetInterfaces 不含自身，需先查自身；
+            // 实现 IEnumerable<T> 的接口（如 IReadOnlyList<T>）仍由 GetInterfaces 匹配
             Type enumerableType;
             if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IEnumerable<>))
                 enumerableType = type;
@@ -151,7 +149,7 @@ namespace Xbc.DbAccess.Common
         /// 检查类型是否为匿名类型（编译器生成的类型）。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <returns></returns>
+        /// <returns>是匿名类型时返回 true。</returns>
         public static bool IsAnonymousType(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -159,13 +157,11 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 检查类型是否为 System.ValueTuple 元组类型（泛型参数 1~8 的形态均判定为真：
-        /// 1~7 元素为平铺形态，8 元素为 ValueTuple&lt;T1..T7, ValueTuple&lt;T1&gt;&gt; 的 TRest 嵌套形态）。
-        /// <para>以泛型定义精确比较判定（类型名前缀与 struct 判定均不可靠）；0 元素的非泛型 System.ValueTuple 不予识别，
-        /// 其零实参构造在解析层以空形态统一拒绝。</para>
+        /// 检查类型是否为 System.ValueTuple 元组类型（1~8 元的泛型形态均算，8 元时第 8 泛型参数为嵌套 ValueTuple）。
+        /// <para>以泛型定义精确比较判定，按类型名前缀或 struct 判定均不可靠；非泛型的 0 元 ValueTuple 不视为元组。</para>
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <returns></returns>
+        /// <returns>是 ValueTuple 元组类型时返回 true。</returns>
         public static bool IsValueTuple(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -185,11 +181,10 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 检查元组类型是否超出平铺装配范围：8 元素即 ValueTuple&lt;T1..T7, TRest&gt; 的 TRest 嵌套形态，
-        /// 构造函数第 8 参为嵌套 ValueTuple 而非第 8 个元素，按列位置装配无法承载（投影层构建期显式拒绝）。
+        /// 检查类型是否为 8 元 ValueTuple（TRest 嵌套形态），按列位置装配时构造函数第 8 参是嵌套元组而非第 8 个元素，无法支持。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <returns></returns>
+        /// <returns>是 8 元元组时返回 true。</returns>
         public static bool IsOverLengthValueTuple(Type type)
         {
             return IsValueTuple(type) && type.GetGenericArguments().Length == 8;

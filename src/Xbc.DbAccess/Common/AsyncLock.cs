@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess.Common
 {
     /// <summary>
-    /// 异步锁，提供同步和异步的互斥锁定功能。
+    /// 异步锁，提供同步和异步的互斥锁定功能，支持取消和超时。
     /// </summary>
     internal sealed class AsyncLock : DisposableBase
     {
@@ -16,7 +16,7 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 同步获取锁。
+        /// 获取锁。
         /// </summary>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
         public IDisposable Lock()
@@ -28,11 +28,10 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 同步获取锁，支持取消。
+        /// 获取锁，支持取消。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
-        /// <exception cref="OperationCanceledException"></exception>
         public IDisposable Lock(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -42,11 +41,11 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 同步获取锁，支持超时。
+        /// 获取锁，支持超时。
         /// </summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
-        /// <exception cref="TimeoutException"></exception>
+        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public IDisposable Lock(int millisecondsTimeout)
         {
             ThrowIfDisposed();
@@ -58,13 +57,12 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 同步获取锁，支持超时和取消。
+        /// 获取锁，支持超时和取消。
         /// </summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
-        /// <exception cref="TimeoutException"></exception>
-        /// <exception cref="OperationCanceledException"></exception>
+        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public IDisposable Lock(int millisecondsTimeout, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -76,7 +74,7 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 异步获取锁。
+        /// 获取锁。
         /// </summary>
         /// <returns>异步任务，结果为锁释放器。</returns>
         public Task<IDisposable> LockAsync()
@@ -85,13 +83,13 @@ namespace Xbc.DbAccess.Common
 
             var wait = semaphore.WaitAsync();
 
-            // 检查任务是否成功完成（不是取消也不是错误）
+            // 等待已完成（未取消、未出错）时直接返回，无需挂接延续任务
             if (wait.Status == TaskStatus.RanToCompletion)
                 return Task.FromResult((IDisposable)new LockReleaser(semaphore));
 
             return wait.ContinueWith((task, state) =>
                 {
-                    // 如果任务被取消或出错，抛出异常而不创建 LockReleaser
+                    // 取消或出错时在此抛出，不创建释放器
                     if (task.IsCanceled)
                         throw new OperationCanceledException();
 
@@ -107,24 +105,23 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 异步获取锁，支持取消。
+        /// 获取锁，支持取消。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>异步任务，结果为锁释放器。</returns>
-        /// <exception cref="OperationCanceledException"></exception>
         public Task<IDisposable> LockAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
 
             var wait = semaphore.WaitAsync(cancellationToken);
 
-            // 检查任务是否成功完成（不是取消也不是错误）
+            // 等待已完成（未取消、未出错）时直接返回，无需挂接延续任务
             if (wait.Status == TaskStatus.RanToCompletion)
                 return Task.FromResult((IDisposable)new LockReleaser(semaphore));
 
             return wait.ContinueWith((task, state) =>
                 {
-                    // 如果任务被取消或出错，抛出异常而不创建 LockReleaser；取消时携带调用者的令牌
+                    // 取消或出错时在此抛出，不创建释放器；取消时携带调用者的令牌
                     if (task.IsCanceled)
                         throw new OperationCanceledException(cancellationToken);
 
@@ -140,11 +137,11 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 异步获取锁，支持超时。
+        /// 获取锁，支持超时。
         /// </summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <returns>异步任务，结果为锁释放器。</returns>
-        /// <exception cref="TimeoutException"></exception>
+        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public async Task<IDisposable> LockAsync(int millisecondsTimeout)
         {
             ThrowIfDisposed();
@@ -156,13 +153,12 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 异步获取锁，支持超时和取消。
+        /// 获取锁，支持超时和取消。
         /// </summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>异步任务，结果为锁释放器。</returns>
-        /// <exception cref="TimeoutException"></exception>
-        /// <exception cref="OperationCanceledException"></exception>
+        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public async Task<IDisposable> LockAsync(int millisecondsTimeout, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -201,11 +197,11 @@ namespace Xbc.DbAccess.Common
             }
 
             /// <summary>
-            /// 释放锁，归还信号量。使用 <see cref="Interlocked.CompareExchange(ref int,int,int)"/> 防止重复释放。
+            /// 释放锁（归还信号量），重复调用无副作用。
             /// </summary>
             public void Dispose()
             {
-                // 使用 Interlocked 确保线程安全，防止重复释放
+                // Interlocked 保证只释放一次
                 if (Interlocked.CompareExchange(ref disposeState, 1, 0) == 1)
                     return;
 
