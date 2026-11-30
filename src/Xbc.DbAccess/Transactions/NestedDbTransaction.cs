@@ -6,24 +6,21 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 嵌套数据库事务，子事务通过保存点（Savepoint）实现嵌套。
-    /// <para>
-    /// 根事务直接包装 ADO.NET 事务对象；子事务复用父事务的连接和事务对象，
-    /// 通过创建/回滚/释放保存点来模拟独立的事务行为。
-    /// </para>
+    /// <para>根事务直接包装 ADO.NET 事务对象；子事务复用父事务的连接和事务对象，通过创建、回滚、释放保存点来模拟独立的事务行为。</para>
     /// </summary>
     internal sealed class NestedDbTransaction : DbTransactionWrapper
     {
-        private readonly DbTransaction innerTransaction;// 实际的 ADO.NET 事务对象
-        private readonly DbConnection innerConnection;// 数据库连接
+        private readonly DbTransaction innerTransaction;
+        private readonly DbConnection innerConnection;
         private readonly NestedDbTransaction parentTransaction;// 父级事务
-        private readonly ISavepointSqlDialect savepointSqlDialect;// 保存点 SQL 方言，用于生成不同数据库的保存点 SQL 语句
+        private readonly ISavepointSqlDialect savepointSqlDialect;// 保存点 SQL 方言
         private readonly string savepointName;// 保存点名称
-        private readonly object syncRoot = new object();// 同步根，用于线程安全操作
+        private readonly object syncRoot = new object();
         private bool isCompleted;// 是否已完成事务
-        private readonly DisposableState disposableState = new DisposableState();// 释放状态
+        private readonly DisposableState disposableState = new DisposableState();
 
         /// <summary>
-        /// 获取关联的数据库连接（继承自 DbTransaction 类）。
+        /// 获取关联的数据库连接。
         /// </summary>
         protected override DbConnection DbConnection => innerTransaction.Connection;
 
@@ -43,7 +40,7 @@ namespace Xbc.DbAccess
         public override bool IsDisposing => disposableState.IsDisposing;
 
         /// <summary>
-        /// 获取内部事务对象（继承自 DbTransactionWrapper 类）。
+        /// 获取内部事务对象。
         /// </summary>
         internal protected override DbTransaction InnerTransaction
         {
@@ -55,7 +52,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取内部连接对象（继承自 DbTransactionWrapper 类）。
+        /// 获取内部连接对象。
         /// </summary>
         internal protected override DbConnection InnerConnection
         {
@@ -77,7 +74,7 @@ namespace Xbc.DbAccess
         /// <param name="innerTransaction">内部 ADO.NET 事务对象。</param>
         /// <param name="innerConnection">数据库连接。</param>
         /// <param name="manageConnection">是否在事务释放时同时释放连接。</param>
-        /// <param name="transactionId">事务唯一标识，由非 async 入口生成。</param>
+        /// <param name="transactionId">事务唯一标识。</param>
         public NestedDbTransaction(DbTransaction innerTransaction,
             DbConnection innerConnection,
             bool manageConnection,
@@ -93,7 +90,7 @@ namespace Xbc.DbAccess
         /// <param name="parentTransaction">父级事务。</param>
         /// <param name="savepointName">保存点名称。</param>
         /// <param name="savepointSqlDialect">保存点 SQL 方言。</param>
-        /// <param name="transactionId">事务唯一标识，由非 async 入口生成。</param>
+        /// <param name="transactionId">事务唯一标识。</param>
         public NestedDbTransaction(NestedDbTransaction parentTransaction,
             string savepointName,
             ISavepointSqlDialect savepointSqlDialect,
@@ -113,7 +110,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 提交事务。根事务执行真正的事务提交，子事务释放对应的保存点。
         /// </summary>
-        /// <exception cref="InvalidOperationException"></exception>
+        /// <exception cref="InvalidOperationException">事务已完成时重复提交抛出。</exception>
         public override void Commit()
         {
             ThrowIfDisposed();
@@ -186,7 +183,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 回滚事务。根事务执行真正的事务回滚，子事务回滚到对应的保存点。
         /// </summary>
-        /// <exception cref="InvalidOperationException"></exception>
+        /// <exception cref="InvalidOperationException">事务已完成时重复回滚抛出。</exception>
         public override void Rollback()
         {
             ThrowIfDisposed();
@@ -240,7 +237,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放根事务：未完成则先回滚并触发完成通知，随后释放内部事务与（按需）连接。
+        /// 释放根事务，未完成则先回滚并触发完成通知，随后释放内部事务与（按需）连接。
         /// </summary>
         private void DisposeRoot()
         {
@@ -250,7 +247,7 @@ namespace Xbc.DbAccess
                 {
                     try
                     {
-                        innerTransaction.Rollback();// 回滚事务
+                        innerTransaction.Rollback();
                     }
                     catch (Exception ex)
                     {
@@ -281,8 +278,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放子事务：未完成则回滚到指定的保存点并触发完成通知。
-        /// <para>子事务不持有事务与连接资源，无需释放。</para>
+        /// 释放子事务，未完成则回滚到指定的保存点并触发完成通知。子事务不持有事务与连接资源，无需释放。
         /// </summary>
         private void DisposeChild()
         {

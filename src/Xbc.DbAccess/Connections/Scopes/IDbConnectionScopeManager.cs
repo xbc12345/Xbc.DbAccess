@@ -3,7 +3,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库连接作用域管理器，负责创建和管理连接作用域。
+    /// 连接作用域管理器，负责创建连接作用域并跟踪当前活动作用域。
     /// </summary>
     public interface IDbConnectionScopeManager : IDbConnectionAccessor, IDisposable
     {
@@ -13,20 +13,18 @@ namespace Xbc.DbAccess
         IDbConnectionScope CurrentScope { get; }
 
         /// <summary>
-        /// 异步创建新的连接作用域。
+        /// 创建新的连接作用域，连接来自连接管理器，由根作用域负责释放。
         /// </summary>
-        /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
+        /// <param name="scopeId">作用域唯一标识。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         Task<IDbConnectionScope> CreateScopeAsync(Guid scopeId, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 异步使用指定连接创建连接作用域，作用域不管理连接的释放。
+        /// 创建新的连接作用域，连接由调用方指定，作用域不会释放该连接。
         /// </summary>
-        /// <param name="connection">已有的数据库连接。</param>
-        /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
+        /// <param name="connection">已有的数据库连接，通常是当前父作用域或事务的连接。</param>
+        /// <param name="scopeId">作用域唯一标识。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         Task<IDbConnectionScope> CreateScopeAsync(DbConnection connection, Guid scopeId, CancellationToken cancellationToken = default);
     }
 }

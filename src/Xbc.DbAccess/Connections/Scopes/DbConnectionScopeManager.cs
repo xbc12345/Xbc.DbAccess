@@ -4,15 +4,15 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 嵌套连接作用域管理器，支持在同一连接上创建多层嵌套的作用域，按后进先出（LIFO）顺序释放。
-    /// <para>违例释放的作用域及其栈上之子作用域会被记录日志并一并移除（不抛异常），避免异常从 Dispose 流程逃逸导致连接泄漏。</para>
-    /// <para>非线程安全：设计为单个逻辑调用流内使用；并行分支共享同一实例时作用域会相互嵌套进同一栈，导致层级错乱。</para>
+    /// 连接作用域管理器，支持在同一连接上创建多层嵌套的作用域，按后进先出（LIFO）顺序释放。
+    /// <para>不按后进先出顺序释放的作用域及其上层的子作用域会被记录日志并一并移除，不抛异常，避免异常从 Dispose 流程逃逸导致连接泄漏。</para>
+    /// <para>注意：非线程安全，设计为单个调用流程内使用，并行分支共享同一实例时作用域会嵌套进同一个栈，导致层级错乱。</para>
     /// </summary>
-    internal sealed class NestedDbConnectionScopeManager : DisposableBase, IDbConnectionScopeManager
+    internal sealed class DbConnectionScopeManager : DisposableBase, IDbConnectionScopeManager
     {
         private readonly IDbConnectionManager connectionManager;
-        private readonly Stack<NestedDbConnectionScope> scopeStack = new Stack<NestedDbConnectionScope>();// 连接作用域栈，利用栈的先进后出特性，实现嵌套的连接作用域
-        private readonly AsyncLock asyncLock = new AsyncLock();// 异步锁
+        private readonly Stack<DbConnectionScope> scopeStack = new Stack<DbConnectionScope>();
+        private readonly AsyncLock asyncLock = new AsyncLock();
 
         /// <summary>
         /// 当前活动的连接作用域（栈顶），若无则返回 null。
@@ -60,39 +60,38 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 初始化嵌套连接作用域管理器。
+        /// 初始化连接作用域管理器。
         /// </summary>
         /// <param name="connectionManager">数据库连接管理器。</param>
-        public NestedDbConnectionScopeManager(IDbConnectionManager connectionManager)
+        public DbConnectionScopeManager(IDbConnectionManager connectionManager)
         {
             this.connectionManager = connectionManager ?? throw new ArgumentNullException(nameof(connectionManager));
         }
 
         /// <summary>
-        /// 异步创建新的连接作用域。若无活动作用域则创建根作用域，否则创建共享连接的子作用域。
+        /// 创建新的连接作用域，若无活动作用域则创建根作用域，否则创建共享连接的子作用域。
         /// </summary>
         /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public async Task<IDbConnectionScope> CreateScopeAsync(Guid scopeId, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
 
             using (await asyncLock.LockAsync(cancellationToken).ConfigureAwait(false))
             {
-                NestedDbConnectionScope newScope;
+                DbConnectionScope newScope;
                 if (scopeStack.Count == 0)
                 {
                     // 创建根作用域，该作用域需要管理连接的释放
                     var connection = await connectionManager.GetOrCreateAsync(cancellationToken).ConfigureAwait(false);
-                    newScope = new NestedDbConnectionScope(connection, true, scopeId);
+                    newScope = new DbConnectionScope(connection, true, scopeId);
                     newScope.LifecycleEnded += ConnectionScope_LifecycleEnded;
                 }
                 else
                 {
                     // 创建子作用域，直接使用父作用域的连接，该作用域不需要管理连接的释放
                     var parentScope = scopeStack.Peek();
-                    newScope = new NestedDbConnectionScope(parentScope, scopeId);
+                    newScope = new DbConnectionScope(parentScope, scopeId);
                     newScope.LifecycleEnded += ConnectionScope_LifecycleEnded;
                 }
 
@@ -102,13 +101,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步使用指定连接创建连接作用域。若已存在活动作用域，则连接必须与父作用域一致。
+        /// 使用指定连接创建连接作用域，已存在活动作用域时该连接必须与父作用域的连接一致。
         /// </summary>
         /// <param name="connection">已有的数据库连接。</param>
         /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
-        /// <exception cref="InvalidOperationException"></exception>
+        /// <exception cref="InvalidOperationException">指定的连接与父作用域的连接不同时抛出。</exception>
         public async Task<IDbConnectionScope> CreateScopeAsync(DbConnection connection, Guid scopeId, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(connection, nameof(connection));
@@ -116,11 +114,11 @@ namespace Xbc.DbAccess
 
             using (await asyncLock.LockAsync(cancellationToken).ConfigureAwait(false))
             {
-                NestedDbConnectionScope newScope;
+                DbConnectionScope newScope;
                 if (scopeStack.Count == 0)
                 {
                     // 创建根作用域，该作用域不需要管理连接的释放
-                    newScope = new NestedDbConnectionScope(connection, false, scopeId);
+                    newScope = new DbConnectionScope(connection, false, scopeId);
                     newScope.LifecycleEnded += ConnectionScope_LifecycleEnded;
                 }
                 else
@@ -130,7 +128,7 @@ namespace Xbc.DbAccess
                         throw new InvalidOperationException($"参数 '{nameof(connection)}' 与父连接作用域的连接不同，无法创建子连接作用域。");
 
                     // 创建子作用域，直接使用父作用域的连接，该作用域不需要管理连接的释放
-                    newScope = new NestedDbConnectionScope(parentScope, scopeId);
+                    newScope = new DbConnectionScope(parentScope, scopeId);
                     newScope.LifecycleEnded += ConnectionScope_LifecycleEnded;
                 }
 
@@ -144,10 +142,10 @@ namespace Xbc.DbAccess
         /// </summary>
         private void ConnectionScope_LifecycleEnded(object sender, DbResourceLifecycleEndedEventArgs e)
         {
-            if (sender is not NestedDbConnectionScope connectionScope || connectionScope == null)
+            if (sender is not DbConnectionScope connectionScope || connectionScope == null)
                 return;
 
-            // 已释放时跳过：Dispose 流程会兜底清空作用域栈，飞行事件无需再操作
+            // 已释放时跳过，Dispose 流程会清空作用域栈，期间到达的释放事件无需再处理
             if (IsDisposed || IsDisposing)
                 return;
 
@@ -158,22 +156,20 @@ namespace Xbc.DbAccess
                     if (scopeStack.Count == 0)
                         return;
 
-                    // 正常路径：栈顶即已结束的作用域，直接弹出
+                    // 正常路径，栈顶即已结束的作用域，直接弹出
                     if (scopeStack.Peek().ScopeId == connectionScope.ScopeId)
                     {
                         scopeStack.Pop();
                         return;
                     }
 
-                    // LIFO 违例（如根作用域先于子作用域释放）：不抛异常（异常会从 Dispose 完成通知逃逸
-                    // 且栈会滞留已结束的作用域），记录日志并移除，尽力恢复栈的一致性
-                    DiagnosticLog.Error(nameof(NestedDbConnectionScopeManager),
-                        "连接作用域 '{ScopeId}' 未按照后进先出（LIFO）的顺序释放，已从作用域栈中移除。", connectionScope.ScopeId);
+                    // 作用域未按后进先出顺序释放（如根作用域先于子作用域释放）时不抛异常，否则异常会从 Dispose 完成通知中逃逸，
+                    // 栈也会滞留已结束的作用域，这里记录日志并移除，尽力恢复栈的一致性
+                    DiagnosticLog.Error(nameof(DbConnectionScopeManager), "连接作用域 '{ScopeId}' 未按照后进先出（LIFO）的顺序释放，已从作用域栈中移除。", connectionScope.ScopeId);
 
-                    // 级联弹出位于违例作用域之上的子作用域（其连接引用归根作用域，滞留栈顶会让
-                    // 后续操作落在已释放的连接上）；不跨锁调用子 Dispose：asyncLock 不可重入，
-                    // 会形成 manager → child → manager 锁链死锁，子作用域无自有物理资源，
-                    // 用户随后释放时将被容错处理
+                    // 级联弹出违例作用域之上的子作用域，连接由根作用域负责释放，滞留栈顶会让后续操作落在已释放的连接上，
+                    // 持锁时不调用子作用域的 Dispose，其生命周期结束事件会再次请求本管理器的锁，asyncLock 不可重入，会造成死锁，
+                    // 子作用域不拥有物理连接，用户随后释放它们时不会有副作用
                     while (scopeStack.Count > 0)
                     {
                         var scope = scopeStack.Pop();
@@ -199,7 +195,7 @@ namespace Xbc.DbAccess
         {
             if (disposing)
             {
-                var scopesToDispose = new List<NestedDbConnectionScope>();
+                var scopesToDispose = new List<DbConnectionScope>();
                 using (asyncLock.Lock())
                 {
                     // 在锁内收集需要释放的作用域，避免在持有锁时调用 Dispose 导致死锁
@@ -224,7 +220,7 @@ namespace Xbc.DbAccess
                     }
                     catch (Exception ex)
                     {
-                        DiagnosticLog.Error(nameof(NestedDbConnectionScopeManager), "释放数据库连接作用域时发生异常：{Exception}。", ex);
+                        DiagnosticLog.Error(nameof(DbConnectionScopeManager), "释放数据库连接作用域时发生异常：{Exception}。", ex);
                     }
                 }
             }

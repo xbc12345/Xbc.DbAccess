@@ -3,10 +3,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库事务包装器基类，封装内部事务和连接，提供事务唯一标识、线程安全和生命周期管理。
-    /// <para>
-    /// 派生类包括 <see cref="DefaultDbTransaction"/>（简单事务）和 <see cref="NestedDbTransaction"/>（嵌套事务）。
-    /// </para>
+    /// 数据库事务包装器基类，封装内部事务和连接，提供事务唯一标识与生命周期管理。
     /// </summary>
     internal abstract class DbTransactionWrapper : DbTransaction
     {
@@ -58,7 +55,7 @@ namespace Xbc.DbAccess
         /// 初始化事务包装器。
         /// </summary>
         /// <param name="manageConnection">是否在事务释放时同时释放关联连接。</param>
-        /// <param name="transactionId">事务唯一标识，由非 async 入口生成。</param>
+        /// <param name="transactionId">事务唯一标识。</param>
         protected DbTransactionWrapper(bool manageConnection, Guid transactionId)
         {
             this.manageConnection = manageConnection;
@@ -82,7 +79,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 若已释放或正在释放则抛出 <see cref="ObjectDisposedException"/>。
         /// </summary>
-        /// <exception cref="ObjectDisposedException"></exception>
+        /// <exception cref="ObjectDisposedException">已释放或正在释放时抛出。</exception>
         protected virtual void ThrowIfDisposed()
         {
             if (IsDisposed || IsDisposing)

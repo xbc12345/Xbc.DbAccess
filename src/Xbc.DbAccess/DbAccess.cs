@@ -118,7 +118,7 @@ namespace Xbc.DbAccess
             {
                 var context = new DbAccessContext()
                 {
-                    ConnectionScopeManager = new NestedDbConnectionScopeManager(factory.ConnectionManager),
+                    ConnectionScopeManager = new DbConnectionScopeManager(factory.ConnectionManager),
                     TransactionManager = new NestedDbTransactionManager(factory.ConnectionManager, ProviderFactory.SqlDialect.Savepoint),
                 };
 

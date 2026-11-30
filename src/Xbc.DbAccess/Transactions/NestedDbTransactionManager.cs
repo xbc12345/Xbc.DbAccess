@@ -7,15 +7,15 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 嵌套事务管理器，管理 <see cref="NestedDbTransaction"/> 的生命周期。
     /// <para>已存在活动事务时再次开启将创建子事务（保存点实现），复用父事务的连接和事务对象。</para>
-    /// <para>事务应按后进先出（LIFO）顺序完成；违例完成的事务及其栈上之子事务会被记录日志并一并移除（不抛异常），避免异常从 Dispose 流程逃逸导致内部事务与连接泄漏。</para>
-    /// <para>非线程安全：设计为单个逻辑调用流内使用；并发开启事务会相互嵌套进同一栈，导致保存点语义错误。</para>
+    /// <para>事务应按后进先出（LIFO）顺序完成；违例完成的事务及其上层的子事务会被记录日志并一并移除，不抛异常，避免异常从 Dispose 流程逃逸导致内部事务与连接泄漏。</para>
+    /// <para>注意：非线程安全，设计为单个调用流程内使用，并发开启事务会相互嵌套进同一个栈，导致保存点语义错误。</para>
     /// </summary>
     internal sealed class NestedDbTransactionManager : DisposableBase, IDbTransactionManager
     {
         private readonly IDbConnectionManager connectionManager;
         private readonly Stack<NestedDbTransaction> transactionStack = new Stack<NestedDbTransaction>();// 事务栈，利用栈的先进后出特性，实现嵌套的事务
-        private readonly ISavepointSqlDialect savepointSqlDialect;// 子事务的保存点 SQL 方言
-        private readonly AsyncLock syncLock = new AsyncLock();// 同步锁，用于线程安全操作（支持同步与异步获取）
+        private readonly ISavepointSqlDialect savepointSqlDialect;
+        private readonly AsyncLock syncLock = new AsyncLock();
 
         /// <summary>
         /// 获取当前活动事务（栈顶事务），若无活动事务则返回 null。
@@ -74,12 +74,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步开启事务。若无活动事务则创建根事务，否则创建子事务（通过保存点实现）。
+        /// 开启事务，若无活动事务则创建根事务，否则创建子事务（通过保存点实现）。
         /// </summary>
         /// <param name="transactionId">事务唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public async Task<DbTransaction> BeginTransactionAsync(Guid transactionId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -124,14 +123,13 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步使用指定的连接开启事务。若无活动事务则创建根事务，否则创建子事务（通过保存点实现）。
+        /// 使用指定的连接开启事务，已存在活动事务时创建子事务（通过保存点实现），且该连接必须与父事务的连接一致。
         /// </summary>
         /// <param name="connection">数据库连接。</param>
         /// <param name="transactionId">事务唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
-        /// <exception cref="InvalidOperationException"></exception>
+        /// <exception cref="InvalidOperationException">指定的连接与父事务的连接不同时抛出。</exception>
         public async Task<DbTransaction> BeginTransactionAsync(DbConnection connection, Guid transactionId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(connection, nameof(connection));
@@ -198,7 +196,7 @@ namespace Xbc.DbAccess
             if (sender is not NestedDbTransaction nestedTransaction)
                 return;
 
-            // 正在释放时跳过：Dispose 中异步锁先于状态销毁，窗口期放行会在 Lock() 处抛 ObjectDisposedException
+            // 正在释放时跳过，此时锁可能已销毁，Lock() 会抛 ObjectDisposedException
             if (IsDisposed || IsDisposing)
                 return;
 
@@ -209,22 +207,20 @@ namespace Xbc.DbAccess
                     if (transactionStack.Count == 0)
                         return;
 
-                    // 正常路径：栈顶即已完成的事务，直接弹出
+                    // 正常路径，栈顶即已完成的事务，直接弹出
                     if (transactionStack.Peek().TransactionId == nestedTransaction.TransactionId)
                     {
                         transactionStack.Pop();
                         return;
                     }
 
-                    // LIFO 违例（如根事务先于子事务释放）：不抛异常（异常会从 Dispose 完成通知逃逸，
-                    // 跳过后续内部事务与连接释放，造成泄漏与栈永久滞留），记录日志并移除，尽力恢复栈一致性
-                    DiagnosticLog.Error(nameof(NestedDbTransactionManager),
-                        "事务 '{TransactionId}' 未按照后进先出（LIFO）的顺序完成，已从事务栈中移除。", nestedTransaction.TransactionId);
+                    // 事务未按后进先出顺序完成（如根事务先于子事务完成）时不抛异常，否则异常会从 Dispose 完成通知中逃逸，
+                    // 跳过内部事务与连接的后续释放造成泄漏，这里记录日志并移除，尽力恢复栈的一致性
+                    DiagnosticLog.Error(nameof(NestedDbTransactionManager), "事务 '{TransactionId}' 未按照后进先出（LIFO）的顺序完成，已从事务栈中移除。", nestedTransaction.TransactionId);
 
-                    // 级联弹出位于违例事务之上的子事务（物理上已随根事务回滚/提交失效，滞留栈顶会让
-                    // 后续在已释放连接上创建保存点）；不跨锁调用子 Dispose：syncLock 不可重入，
-                    // 会形成 manager → child → manager 锁链死锁，子事务无自有物理资源，
-                    // 用户随后释放时回滚保存点失败将被容错记录
+                    // 级联弹出违例事务之上的子事务，它们在物理上已随根事务回滚或提交失效，滞留栈顶会让后续操作在已释放的连接上创建保存点，
+                    // 持锁时不调用子事务的 Dispose，其完成事件会再次请求本管理器的锁，syncLock 不可重入，会造成死锁，
+                    // 子事务不持有物理资源，用户随后释放时回滚保存点的失败只记录日志
                     while (transactionStack.Count > 0)
                     {
                         var transaction = transactionStack.Pop();
@@ -238,12 +234,12 @@ namespace Xbc.DbAccess
             }
             catch (ObjectDisposedException)
             {
-                // 上方守卫通过后、Lock() 前，管理器可能已在另一线程完成 Dispose，飞行事件在此窗口到达
+                // 上方守卫通过后、Lock() 前，管理器可能已在另一线程完成 Dispose，事件在此窗口到达
             }
         }
 
         /// <summary>
-        /// 释放资源。
+        /// 释放所有事务和同步锁资源。
         /// </summary>
         /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)

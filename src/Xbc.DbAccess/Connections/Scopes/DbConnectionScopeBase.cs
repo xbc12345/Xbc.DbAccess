@@ -4,9 +4,6 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库连接作用域基类，在多个数据库操作之间共享同一个连接。
-    /// <para>
-    /// 派生类包括 <see cref="DefaultDbConnectionScope"/>（简单连接作用域）和 <see cref="NestedDbConnectionScope"/>（嵌套连接作用域）。
-    /// </para>
     /// </summary>
     internal abstract class DbConnectionScopeBase : DisposableBase, IDbConnectionScope
     {
@@ -45,7 +42,7 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="connection">数据库连接。</param>
         /// <param name="manageConnection">是否在作用域释放时自动释放连接。</param>
-        /// <param name="scopeId">作用域唯一标识，由非 async 入口生成。</param>
+        /// <param name="scopeId">作用域唯一标识。</param>
         protected DbConnectionScopeBase(DbConnection connection, bool manageConnection, Guid scopeId)
         {
             this.connection = connection ?? throw new ArgumentNullException(nameof(connection));
