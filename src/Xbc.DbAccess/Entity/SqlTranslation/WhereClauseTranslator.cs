@@ -91,12 +91,7 @@ namespace Xbc.DbAccess.Entity
                         return innerColumn;
                 }
 
-                // 可空列的 HasValue 出现在非常规位置（方法调用参数等，谓词与比较位置已在前置分支处理）：
-                // 给出针对性引导而非泛泛的嵌套成员路径拒绝
-                if (member.IsNullableHasValue())
-                    throw new NotSupportedException($"不支持 '{member}'：HasValue 请直接作为谓词使用、比较布尔值（== true）或改写为 != null。");
-
-                throw new NotSupportedException($"不支持嵌套成员路径 '{member}'，WHERE 条件仅支持实体列。");
+                throw new NotSupportedException($"不支持嵌套的成员路径 '{member}'，WHERE 条件仅支持实体的直接属性访问。");
             }
 
             // 其余为闭包根成员（x => x.Col == localVar.Field）：与实体列无关，返回 null 交由求值路径参数化

@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
     /// DbAccess 诊断配置入口：日志路由（<see cref="ConfigureLogging"/>）、慢查询告警（<see cref="SlowQueryThreshold"/>）与泄漏连接查询（<see cref="GetLeakedConnections"/>）。
-    /// <para>未配置日志时不输出；经 <c>AddDbAccess</c> 注册时容器中的 <see cref="ILoggerFactory"/> 自动接入，显式配置优先（见 <see cref="ApplyFromContainer"/>）。</para>
+    /// <para>未配置日志时不输出；经 <c>AddDbAccess</c> 注册时容器中的 <see cref="ILoggerFactory"/> 自动接入，显式配置优先。</para>
     /// </summary>
     public static class DbAccessDiagnostics
     {

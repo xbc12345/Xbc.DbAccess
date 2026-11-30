@@ -4,8 +4,7 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 原生 bulk 插入上下文，描述目标表、列集与行数据。
-    /// <para>行数据延迟枚举，但缓冲语义随方言不同：仅 PostgreSQL 的 COPY 逐行流式写入，SQL Server 与 MySQL 经
-    /// <see cref="BuildDataTable"/> 全量物化到内存，Oracle 物化为按列的值数组；回退路径为分批或逐条流式执行。</para>
+    /// <para>行数据延迟枚举，是否及如何缓冲由各方言的 bulk 实现决定。</para>
     /// <para>行值已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与 <see cref="Columns"/> 一一对应。</para>
     /// </summary>
     public sealed class BulkInsertContext
@@ -50,7 +49,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将列集与行数据构建为 <see cref="DataTable"/>（列类型取列描述的归一 CLR 类型），供以 DataTable 为数据源的原生 bulk API 使用。行数据此时物化。
+        /// 将列集与行数据构建为 <see cref="DataTable"/>（列类型取列描述的对齐后的 CLR 类型），供以 DataTable 为数据源的原生 bulk API 使用。行数据此时物化。
         /// </summary>
         /// <returns>数据表（列与行数据已物化）。</returns>
         /// <exception cref="ArgumentException">行数据的数组长度与目标列数不一致。</exception>

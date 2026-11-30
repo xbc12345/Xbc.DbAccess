@@ -6,8 +6,8 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
     /// <summary>
     /// "服务器版本未知"测试工厂：重写服务器信息探测，固定返回 MajorVersion == 0 的空 <see cref="DbServerInfo"/>，
     /// 强制方言构建器走低版本兼容 SQL 路径（SQL Server → ROW_NUMBER 包裹、Oracle → ROWNUM 三层嵌套）。
-    /// <para>用于在新版本真库（默认走 OFFSET/FETCH 主路径）上回归验证兼容 SQL 的可执行性与结果正确性；
-    /// 各方言真实工厂为 sealed，此处直接派生自 <see cref="DbAccessFactoryBase"/> 并复用静态提供程序工厂实例，
+    /// <para>用于在新版本真库（默认走 OFFSET/FETCH 主路径）上回归验证兼容 SQL 的可执行性与结果正确性。</para>
+    /// <para>各方言真实工厂为 sealed，此处直接派生自 <see cref="DbAccessFactoryBase"/> 并复用静态提供程序工厂实例，
     /// 连接管理行为与真实工厂一致。</para>
     /// </summary>
     internal sealed class LegacyVersionSqlAccessFactory : DbAccessFactoryBase

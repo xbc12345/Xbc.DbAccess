@@ -105,8 +105,8 @@ namespace Xbc.DbAccess.Entity
         /// 将元数据中各导航属性的 <see cref="NavigationMetadata.TargetEntityMetadata"/> 重新指向主缓存中的规范实例。
         /// <para>多线程并发构建时，GetOrAdd 败者线程的实例不进主缓存，但可能被对方实体的导航属性持有；
         /// 下游缓存以 <see cref="ColumnMetadata"/> 引用相等为组合键，两份实例会造成缓存键分裂，故返回前统一重指。</para>
-        /// <para>仅查主缓存（不触发构建）；对方类型尚在构建时保留原引用，待其完成后的下一次 GetMetadata 再规范化（尽力而为）。
-        /// 泛型入口经 Lazy 一次性固化，若首击落在导航目标未进入主缓存的窗口内该引用不再修正，影响仅为缓存键分裂导致的重复编译，无正确性问题。</para>
+        /// <para>仅查主缓存（不触发构建）；对方类型尚在构建时保留原引用，待其完成后的下一次 GetMetadata 再规范化（尽力而为）。</para>
+        /// <para>泛型入口经 Lazy 一次性固化，若首击落在导航目标未进入主缓存的窗口内该引用不再修正，影响仅为缓存键分裂导致的重复编译，无正确性问题。</para>
         /// </summary>
         /// <param name="metadata">主缓存中的规范元数据实例。</param>
         private static void NormalizeNavigationTargets(EntityMetadata metadata)
@@ -689,8 +689,8 @@ namespace Xbc.DbAccess.Entity
         /// 校验自定义转换器类型并解析其转换方法，全部通过时输出两方向方法。
         /// <para>校验项：无参构造函数（构建元数据时实例化）、<c>ConvertFrom(object)</c> 与 <c>ConvertTo(T)</c>
         /// 公共实例方法（static 由 BindingFlags 排除、开放泛型方法定义由查找后判定）；
-        /// ConvertFrom 返回类型须可赋给属性类型（可空属性按基础类型校验）；ConvertTo 按属性类型签名匹配。
-        /// 按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口，也不强制继承
+        /// ConvertFrom 返回类型须可赋给属性类型（可空属性按基础类型校验）；ConvertTo 按属性类型签名匹配。</para>
+        /// <para>按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口，也不强制继承
         /// <see cref="StringValueConverter"/> 基类（文本到文本转换器建议继承以获得统一的空串与 null 守卫）。</para>
         /// </summary>
         /// <param name="entityType">实体类型，用于异常消息。</param>
@@ -750,12 +750,12 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 将特性声明的 <see cref="DbType"/> 归一为可空形式：null 表示未指定，按 .NET 类型推断。
+        /// 将特性声明的 <see cref="DbType"/> 统一为可空形式：null 表示未指定，按 .NET 类型推断。
         /// <para>特性实参不支持可空枚举（CS0655），且 <see cref="DbType.AnsiString"/> 枚举值为 0、
         /// 无法作哨兵区分"未指定"，故特性侧以 object 属性承载，此处校验取值为 <see cref="DbType"/> 枚举。</para>
         /// </summary>
         /// <param name="dbType">特性声明的数据库类型（null 或 <see cref="DbType"/> 枚举值）。</param>
-        /// <returns>归一后的数据库类型，未指定时为 null。</returns>
+        /// <returns>统一后的数据库类型，未指定时为 null。</returns>
         private static DbType? NormalizeDbType(object dbType)
         {
             // null（object 属性默认值）表示未指定，按 .NET 类型推断
@@ -899,9 +899,9 @@ namespace Xbc.DbAccess.Entity
         /// 应用转换器会导致两者不一致，破坏外键同步与导航装配的正确性。</para>
         /// <para>键列不支持 EnumAsString/IsJson/IsConcurrencyToken：键的语义是单值等值匹配，EnumAsString 会令参数化形态
         /// （名称字符串）与对方键列存储形态（数值）不一致而静默不命中，IsJson 的复杂类型值无键语义，
-        /// IsConcurrencyToken 是框架乐观锁专用的版本标记而非关系键。禁用清单是列级显式变换配置，
-        /// 刻意不含全局转换器（键列经 GetValueForDb 参数化后全链路自洽，
-        /// 见 <see cref="ColumnMetadata.HasConverterTransform"/> 的等值域说明）。</para>
+        /// IsConcurrencyToken 是框架乐观锁专用的版本标记而非关系键。</para>
+        /// <para>键列同样不支持全局转换器：角色列（主键/并发令牌/自增）的值在写读两侧均短路排除全局转换器（原样存储），
+        /// 普通键列则会应用全局转换器（存储值变形），两端键列存储域分裂会使导航 IN 查询永不命中而静默为空，构建期显式拦截。</para>
         /// <para>两端键的 CLR 类型必须一致（可空包装视为与其基础类型一致）：导航装配按键值装箱相等匹配，
         /// int 主键配 long 外键等类型不匹配会静默装配失败（1:N 集合为空、1:1 引用为 null）。</para>
         /// </summary>
@@ -922,16 +922,17 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 校验单端键列的形态资格（转换器/EnumAsString/IsJson/并发令牌均无键语义），命中时抛 <see cref="InvalidOperationException"/>。
+        /// 校验单端键列的存储形态与角色合法性，命中时抛异常：
+        /// <para>EnumAsString/IsJson/并发令牌无键语义或存储形态与对方键不一致，抛 <see cref="InvalidOperationException"/>；
+        /// 转换器变形（列级显式配置与全局按类型注册，经 <see cref="ColumnMetadata.HasConverterTransform"/> 一并判定，枚举键列不豁免）使键列存储域分裂：
+        /// 角色列（主键/并发令牌/自增）写读两侧短路原样存储，普通键列转换存储，两端分裂使导航 IN 查询永不命中而静默为空，
+        /// 故构建期拦截并抛 <see cref="NotSupportedException"/>。</para>
         /// </summary>
         /// <param name="displayName">导航属性显示名（实体类型全名.属性名），用于异常消息。</param>
         /// <param name="keyName">键端名（ThisKey/OtherKey）。</param>
         /// <param name="column">本端键列。</param>
         private static void ThrowIfInvalidNavigationKey(string displayName, string keyName, ColumnMetadata column)
         {
-            if (column.ConverterType != null)
-                throw new InvalidOperationException($"导航属性 '{displayName}' 的 {keyName} '{column.PropertyName}' 不支持自定义转换器，请移除该键列的转换器配置。");
-
             if (column.EnumAsString)
                 throw new InvalidOperationException($"导航属性 '{displayName}' 的 {keyName} '{column.PropertyName}' 不支持 EnumAsString：名称字符串存储与对方键的存储形态不一致，会静默不命中。");
 
@@ -940,6 +941,15 @@ namespace Xbc.DbAccess.Entity
 
             if (column.IsConcurrencyToken)
                 throw new InvalidOperationException($"导航属性 '{displayName}' 的 {keyName} '{column.PropertyName}' 是并发令牌列，令牌由框架乐观锁专用管理，无键语义。");
+
+            if (column.HasConverterTransform)
+                throw new NotSupportedException(
+                    $"导航属性 '{displayName}' 的 {keyName} '{column.PropertyName}' 的存储值经转换器变换" +
+                    (column.ConverterType != null
+                        ? $"（列级转换器 '{column.ConverterType.Name}'）"
+                        : $"（全局注册于类型 '{column.UnderlyingType ?? column.PropertyType}'）") +
+                    "，不支持作为导航键，键列存储域分裂会使导航 IN 查询永不命中而静默为空，" +
+                    "请移除该键列的转换器配置或全局转换器注册，或更换键列类型。");
         }
 
         /// <summary>

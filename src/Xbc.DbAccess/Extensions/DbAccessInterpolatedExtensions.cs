@@ -6,18 +6,10 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展：
-    /// 插值孔在编译期即与 SQL 骨架结构分离（编译器产出 Format 骨架 + 值数组，不拼最终文本），
-    /// 孔一律转为数据库参数、值永不进入 SQL 文本，注入面在编译期就被结构分离封死，不依赖运行时校验。
-    /// <para>与 string 版裸 SQL 入口的信任等级不同（string = 可信文本透传，本类 = 结构分离参数化），
-    /// 故以独立方法名区分而非同名重载：C# 规范规定插值字符串优先绑定 string 重载（对 string 的转换优于
-    /// 对 FormattableString），同名重载既无法捕获现有调用点，也会让两个信任等级混在一个方法名下。</para>
-    /// <para>方法只接受 FormattableString 参数（string 无隐式转换）：调用点必须内联 $"" 插值，
-    /// 先物化字符串再传入会编译失败，最常见的误用由此在编译期拦下。</para>
-    /// <para>语义约束：插值孔只能是值（标量/集合/null）；孔位于字符串字面量内时显式拒绝
-    /// （参数引用写入字面量不会绑定值，如 '%@fs_0%' 只是普通文本），应把含通配符的整个模式作为孔值；
-    /// 孔也不能承载列名/表名等标识符语义（参数无法表达标识符，运行期 SQL 语法错误暴露）。
-    /// 集合孔经参数转换管道自动展开为 IN 参数列表（与字典参数形态同机制）。</para>
+    /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展：插值孔一律转为数据库参数，值永不进入 SQL 文本。
+    /// <para>方法只接受 FormattableString 参数，调用点必须内联 $"" 书写；先物化字符串再传入会编译失败。</para>
+    /// <para>插值孔只能是值（标量/集合/null），集合孔自动展开为 IN 参数列表。</para>
+    /// <para>孔不能位于 SQL 字符串字面量内（参数引用在字面量内不生效，应把含通配符的整个模式作为孔值），也不能承载列名/表名等标识符语义。</para>
     /// </summary>
     public static class DbAccessInterpolatedExtensions
     {

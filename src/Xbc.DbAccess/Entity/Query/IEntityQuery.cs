@@ -63,8 +63,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 去重：对查询结果整体做 DISTINCT，实体查询按全部映射列组合去重。无参算子，返回新查询实例，原实例不变，重复调用无副作用。
-        /// <para>先去重、后排序、后取页。已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，
-        /// 请改为先 Distinct 再 Skip/Take（原因见 <see cref="Skip"/>）。</para>
+        /// <para>已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take。</para>
         /// </summary>
         /// <returns>带去重状态的新查询实例。</returns>
         IEntityQuery<T> Distinct();
@@ -81,13 +80,15 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 投影：将查询结果投影为映射列的值（SELECT 列组 FROM (查询)），仅支持映射列。
-        /// <para>单列选择器限根实体的单级映射列（如 <c>x => x.Age</c>）；多列选择器限匿名类型（如 <c>x => new { x.Name, x.Age }</c>，构造器按位置映射）、
+        /// <para>单列选择器限根实体的单级映射列（如 <c>x => x.Age</c>）。</para>
+        /// <para>多列选择器限匿名类型（如 <c>x => new { x.Name, x.Age }</c>，构造器按位置映射）、
         /// 元组（如 <c>x => ValueTuple.Create(x.Name, x.Age)</c>，按位置映射；元组字面量在表达式树中不可编译（CS8143），须用 Create 调用形态且无元素名）、
         /// 命名类型带参构造（如 <c>x => new Dto(x.Name, x.Age)</c>，按编译器实参绑定的构造函数位置映射，多构造重载时由编译器按实参类型选定其一）
         /// 或命名类型对象初始化器（如 <c>x => new Dto { Name = x.Name, Age = x.Age }</c>，要求公共无参构造与可写成员），
-        /// 各成员为根实体的单级映射列；不支持计算表达式、嵌套成员路径与聚合。</para>
-        /// <para>与 Include 编译期互斥：Include 后的查询链类型不提供 Select（投影结果不是实体，无法装配导航属性）；
-        /// 各列值转换与实体赋值一致（转换器列、枚举名列、JSON 列按各自配置转换）。</para>
+        /// 各成员为根实体的单级映射列。</para>
+        /// <para>不支持计算表达式、嵌套成员路径与聚合。</para>
+        /// <para>与 Include 编译期互斥：Include 后的查询链类型不提供 Select（投影结果不是实体，无法装配导航属性）。</para>
+        /// <para>各列值转换与实体赋值一致（转换器列、枚举名列、JSON 列按各自配置转换）。</para>
         /// <para>投影是链的最后一步构建操作，之后只能调用终结方法；已设置的排序与 Skip/Take 窗口在执行时生效。</para>
         /// </summary>
         /// <typeparam name="TResult">投影结果类型：单列为属性类型，多列为匿名类型、元组（ValueTuple）或命名类型。</typeparam>
@@ -99,8 +100,9 @@ namespace Xbc.DbAccess.Entity
         /// 分组聚合：按实体列分组，产出服务端聚合 SQL（SELECT 键列与聚合片段 FROM (查询) 别名 GROUP BY ... HAVING ...）。
         /// <para>键选择器仅支持根实体的映射列访问（单列 <c>x => x.CustomerId</c>、匿名类型或对象初始化器
         /// <c>x =&gt; new {{ x.CustomerId, x.Status }}</c>）；计算表达式、常量、导航路径、元组与带参构造形态抛 <see cref="NotSupportedException"/>。</para>
-        /// <para>调用前置校验：此前不能设置排序或窗口（OrderBy/Skip/Take），源行序对分组结果无意义、窗口语义属分组后的结果集，
-        /// 分组后的排序与窗口在 <see cref="IGroupedEntityQuery{T,TKey}"/> 上链；分组后的过滤链点是
+        /// <para>调用前置校验：分组查询不支持排序与窗口（OrderBy/Skip/Take），源行序对分组结果无意义、窗口语义属分组后的结果集，
+        /// 分组后的排序与窗口在 <see cref="IGroupedEntityQuery{T,TKey}"/> 上链。</para>
+        /// <para>分组后的过滤链点是
         /// <see cref="IGroupedEntityQuery{T,TKey}.Having"/>（无 Where，语义即 HAVING）。</para>
         /// <para>分组查询不物化组序列，经 <see cref="IGroupedEntityQuery{T,TKey}.Select{TResult}"/> 出扁平行
         /// 或 <see cref="IGroupedEntityQuery{T,TKey}.CountAsync"/> 统计组数。</para>

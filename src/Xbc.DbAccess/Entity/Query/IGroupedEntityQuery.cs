@@ -16,8 +16,8 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 分组后过滤（HAVING）：谓词支持聚合比较（<c>g =&gt; g.Count() &gt;= 5</c>）、聚合间比较（<c>g =&gt; g.Count() == g.Sum(x =&gt; x.Amount)</c>，直拼翻译）、
         /// 键列比较（<c>g =&gt; g.Key.CustomerId == 5</c>）、
-        /// 布尔键列裸谓词（<c>g =&gt; g.Key.IsActive</c>，与 Where 的布尔列裸谓词同款参数化比较）与逻辑组合（&amp;&amp;/||/!）；
-        /// 常量与闭包值参数化，聚合上的算术运算与条件计数抛 <see cref="NotSupportedException"/>。
+        /// 布尔键列裸谓词（<c>g =&gt; g.Key.IsActive</c>，与 Where 的布尔列裸谓词同款参数化比较）与逻辑组合（&amp;&amp;/||/!）。
+        /// <para>常量与闭包值参数化，聚合上的算术运算与条件计数抛 <see cref="NotSupportedException"/>。</para>
         /// <para>多次调用按 AND 合并（与 Where 的多谓词语义一致）；分组接口不暴露 Where，分组后的过滤语义就是 Having。</para>
         /// </summary>
         /// <param name="predicate">分组谓词表达式，参数为 <see cref="IGrouping{TKey, TElement}"/>。</param>
@@ -25,8 +25,9 @@ namespace Xbc.DbAccess.Entity
         IGroupedEntityQuery<T, TKey> Having(Expression<Func<IGrouping<TKey, T>, bool>> predicate);
 
         /// <summary>
-        /// 设置分组结果排序（升序），开启一条新的排序链；排序键支持分组键引用（<c>g =&gt; g.Key.CustomerId</c>，复合键 <c>g =&gt; g.Key</c> 展开为全部键列）
-        /// 与聚合调用（<c>g =&gt; g.Sum(x =&gt; x.Amount)</c>）。
+        /// 设置分组结果排序（升序），开启一条新的排序链。
+        /// <para>排序键支持分组键引用（<c>g =&gt; g.Key.CustomerId</c>，复合键 <c>g =&gt; g.Key</c> 展开为全部键列）
+        /// 与聚合调用（<c>g =&gt; g.Sum(x =&gt; x.Amount)</c>）。</para>
         /// <para>排序在 SQL 外层以分组 SELECT 列的引用兑现（键列为自然名引用、聚合为生成别名引用），未投影的排序聚合自动注入分组 SELECT 并由投影外层裁剪。</para>
         /// <para>多次调用时后者替换整条排序链（与 LINQ 语义一致）。</para>
         /// </summary>
@@ -81,9 +82,10 @@ namespace Xbc.DbAccess.Entity
         /// 分组投影：将分组结果投影为键列与聚合值（外层按 Select 项配对序裁剪分组层超集，位置映射与实体投影一致）。
         /// <para>单列/多列选择器支持键列引用（<c>g =&gt; g.Key.CustomerId</c>；<c>g =&gt; g.Key</c> 复合键整体出列）、
         /// 聚合调用（<c>g =&gt; g.Count()</c>、<c>g =&gt; g.Sum(x =&gt; x.Amount)</c> 等）及其匿名类型/元组（ValueTuple.Create 形态）/
-        /// 命名类型带参构造（按编译器实参绑定的构造函数位置映射）/初始化器组合；
-        /// 多列选择器内的复合 <c>g.Key</c> 抛 <see cref="NotSupportedException"/>（引导展开为 g.Key.X 逐成员）。</para>
-        /// <para>各列值转换与实体赋值一致（转换器列、枚举名列按各自配置转换）；聚合列无别名读取按位置映射，
+        /// 命名类型带参构造（按编译器实参绑定的构造函数位置映射）/初始化器组合。</para>
+        /// <para>多列选择器内的复合 <c>g.Key</c> 抛 <see cref="NotSupportedException"/>（引导展开为 g.Key.X 逐成员）。</para>
+        /// <para>各列值转换与实体赋值一致（转换器列、枚举名列按各自配置转换）。</para>
+        /// <para>聚合列无别名读取按位置映射，
         /// SUM 建议用 long、AVG 建议用 decimal 承接（聚合列无别名读取按位置映射，返回类型以引擎实际产出为准）。</para>
         /// </summary>
         /// <typeparam name="TResult">投影结果类型：单列为键/聚合值类型，多列为匿名类型、元组（ValueTuple）或命名类型。</typeparam>

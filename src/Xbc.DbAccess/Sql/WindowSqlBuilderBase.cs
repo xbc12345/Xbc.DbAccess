@@ -3,10 +3,10 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 窗口查询语句组装基类（组装子协议，经 <see cref="ISqlBuilder.Window"/> 挂载，独立无状态单例）：
-    /// 入口负责参数校验与 SQL 修剪，方言特定窗口形态由派生类重写 <see cref="BuildWindowSqlCore"/>；
-    /// 基类默认实现按方言 <see cref="ISqlDialect.SupportsOffsetFetch"/> 探测选择 OFFSET/FETCH 标准形态
-    /// 或 ROW_NUMBER 兼容形态（未重写方言的回退路径）。
+    /// 窗口查询语句组装基类（组装子协议，经 <see cref="ISqlBuilder.Window"/> 挂载，独立无状态单例）。
+    /// <para>入口负责参数校验与 SQL 修剪，方言特定窗口形态由派生类重写 <see cref="BuildWindowSqlCore"/>。</para>
+    /// <para>基类默认实现按方言 <see cref="ISqlDialect.SupportsOffsetFetch"/> 探测选择 OFFSET/FETCH 标准形态
+    /// 或 ROW_NUMBER 兼容形态（未重写方言的回退路径）。</para>
     /// <para>与 INSERT/Upsert 组装不同，本协议的默认回退路径需要方言探测（serverInfo 版本判定），
     /// 基类以构造注入持有方言引用；重写 Core 的方言单例同样注入同包方言（依赖指向叶子，无环）。</para>
     /// </summary>
@@ -33,7 +33,7 @@ namespace Xbc.DbAccess
         /// <param name="skip">窗口起点行号（OFFSET），非负；0 表示从第一行开始（分页第一页的常规值，SQL 语义合法）。</param>
         /// <param name="take">取回的行数（fetch），正数；0 的空窗口无实用语义，单独 OFFSET 在方言间不可移植（API 层已保证 Skip 必配 Take）。</param>
         /// <param name="orderBy">ORDER BY 子句，直接拼接进 SQL，禁止包含用户输入（防注入）。</param>
-        /// <param name="appendRowOrder">是否保证输出行序：true 为终结查询，false 供聚合与投影等包裹场景（契约见 <see cref="IWindowSqlBuilder.BuildWindowSql"/>）。</param>
+        /// <param name="appendRowOrder">是否保证输出行序：true 为终结查询，false 供聚合与投影等包裹场景。</param>
         /// <param name="serverInfo">服务器信息。</param>
         /// <returns></returns>
         public string BuildWindowSql(string querySql,
@@ -59,9 +59,9 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 构建方言特定的窗口查询语句（分页与 Skip/Take 共享的核心）。
-        /// 默认按 <see cref="ISqlDialect.SupportsOffsetFetch"/> 选择 OFFSET/FETCH 或 ROW_NUMBER 兼容语法；
-        /// 使用 LIMIT/OFFSET 的方言（MySQL/PostgreSQL/SQLite）应重写本方法（其形态与行序模式无关，见 <paramref name="appendRowOrder"/>）。
-        /// <paramref name="querySql"/> 不得自带顶层 ORDER BY，否则与本方法的排序冲突。
+        /// <para>默认按 <see cref="ISqlDialect.SupportsOffsetFetch"/> 选择 OFFSET/FETCH 或 ROW_NUMBER 兼容语法；
+        /// 使用 LIMIT/OFFSET 的方言（MySQL/PostgreSQL/SQLite）应重写本方法（其形态与行序模式无关，见 <paramref name="appendRowOrder"/>）。</para>
+        /// <para><paramref name="querySql"/> 不得自带顶层 ORDER BY，否则与本方法的排序冲突。</para>
         /// </summary>
         /// <param name="querySql">原始查询 SQL 语句（已修剪），不得自带顶层 ORDER BY。</param>
         /// <param name="offset">跳过的行数（分页换算或 Skip 直传）。</param>

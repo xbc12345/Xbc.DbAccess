@@ -7,7 +7,7 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// JSON 列与枚举名称列的真库回归：读写往返、条件更新、bulk 原生路径（Pg COPY text / SqlServer nvarchar(max)）的类型归一。
+    /// JSON 列与枚举名称列的真库回归：读写往返、条件更新、bulk 原生路径（Pg COPY text / SqlServer nvarchar(max)）的类型对齐。
     /// </summary>
     public abstract class JsonEnumTestsBase : RealDbTestBase
     {

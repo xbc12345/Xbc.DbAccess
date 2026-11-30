@@ -4,7 +4,7 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess.Entity
 {
     /// <content>
-    /// 乐观并发令牌的生成与校验辅助（令牌列经 <c>[Column(IsConcurrencyToken = true)]</c> 声明，见 <see cref="EntityMetadata.ConcurrencyTokenColumn"/>）。
+    /// 乐观并发令牌的生成与校验辅助（令牌列经 <c>[Column(IsConcurrencyToken = true)]</c> 声明）。
     /// <para>契约：插入仅生成初始令牌；实体版更新/删除做令牌校验，0 行命中抛 <see cref="DbConcurrencyException"/>（更新成功后换发并回填，删除无换发）；条件更新/删除与 Upsert 不做令牌校验。</para>
     /// </content>
     internal sealed partial class EntitySet<T>
@@ -77,7 +77,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>SET 子句项，如 <c>[RowVersion] = @RowVersion</c>。</returns>
         private string BuildConcurrencyTokenSetClause(ColumnMetadata tokenColumn, byte[] newToken, ParameterNameAllocator allocator, List<DbParameter> parametersList)
         {
-            var parameter = tokenColumn.CreateParameter(parameterBuilder, allocator, newToken);
+            var parameter = tokenColumn.CreateParameterForDbValue(parameterBuilder, allocator, newToken);
             parametersList.Add(parameter);
             return $"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {parameter.ParameterName}";
         }
@@ -93,7 +93,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>WHERE 条件项，如 <c>[RowVersion] = @RowVersion_Old</c>。</returns>
         private string BuildConcurrencyTokenCondition(ColumnMetadata tokenColumn, byte[] oldToken, ParameterNameAllocator allocator, List<DbParameter> parametersList)
         {
-            var parameter = tokenColumn.CreateParameter(
+            var parameter = tokenColumn.CreateParameterForDbValue(
                 parameterBuilder,
                 allocator.Allocate(tokenColumn.ColumnName + "_Old"),
                 oldToken);

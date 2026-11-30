@@ -8,8 +8,9 @@ namespace Xbc.DbAccess.IntegrationTests
     /// <summary>
     /// 原生 SQL 分页扩展（ExecuteReaderWithPaginationAsync / ExecuteDataSetWithPaginationAsync）的真库回归：
     /// 该扩展直接消费方言窗口构建器并携带服务器版本信息（SQL Server OFFSET/FETCH vs ROW_NUMBER 兼容包裹、
-    /// Oracle ROWNUM 三层嵌套），是方言差异最大却从未上过真库的公开分页入口。覆盖：指定页返回正确行集、
-    /// 尾部不满页、参数化过滤后分页、DataSet 形态、低版本兼容路径在新版真库上可执行。
+    /// Oracle ROWNUM 三层嵌套），是方言差异最大却从未上过真库的公开分页入口。
+    /// <para>覆盖：指定页返回正确行集、
+    /// 尾部不满页、参数化过滤后分页、DataSet 形态、低版本兼容路径在新版真库上可执行。</para>
     /// </summary>
     public abstract class NativeSqlPaginationScenarioTestsBase : RealDbTestBase
     {
@@ -89,7 +90,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             // 参数化过滤 + 分页组合：过滤后 4 行（Amount >= 50），第 2 页（每页 3 行）= 80 单行
             var dataSet = await DbAccess.ExecuteDataSetWithPaginationAsync(
-                $"SELECT {Qi("Name")}, {Qi("Amount")} FROM {ProbeTable} WHERE {Qi("Amount")} >= @min",
+                $"SELECT {Qi("Name")}, {Qi("Amount")} FROM {ProbeTable} WHERE {Qi("Amount")} >= {P("min")}",
                 2, 3, OrderByAmount,
                 new { min = 50 });
 

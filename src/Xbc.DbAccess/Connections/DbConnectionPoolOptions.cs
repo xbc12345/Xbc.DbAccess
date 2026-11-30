@@ -2,8 +2,8 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库连接池选项。
-    /// <para>会话状态重置：连接回池时按方言执行复位命令，可经 <see cref="EnableSessionStateReset"/> 关闭；需要完整会话隔离时
-    /// 请经 <c>IDbAccess.ProviderFactory.DbProviderFactory.CreateConnection()</c> 创建独立的非池化连接。</para>
+    /// <para>会话状态重置：连接回池时按方言执行复位命令，可经 <see cref="EnableSessionStateReset"/> 关闭。</para>
+    /// <para>需要完整会话隔离时请经 <see cref="DbAccessFactoryExtensions.CreateNativeConnection(IDbAccessFactory)"/> 创建独立的非池化连接。</para>
     /// </summary>
     public sealed class DbConnectionPoolOptions
     {
@@ -35,7 +35,7 @@ namespace Xbc.DbAccess
         public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
         /// <summary>
-        /// 是否在连接归还连接池时执行会话状态重置（按方言提供命令，见 <c>ISqlDialect.SessionStateResetCommand</c>），默认开启。
+        /// 是否在连接归还连接池时执行会话状态重置（重置命令由方言 <c>ISqlDialect.SessionStateResetCommand</c> 提供），默认开启。
         /// <para>对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>：临时表、SET 选项等会话残留不再透传给下一个借用者。</para>
         /// <para>重置在归还线程同步执行（每条命令一个往返），对归还延迟敏感且确认无会话残留风险的应用可关闭。</para>
         /// </summary>

@@ -8,10 +8,11 @@ namespace Xbc.DbAccess.Entity
     /// <summary>
     /// 分组聚合表达式翻译器，分组查询（GroupBy/Having/Select/排序）的表达式解析与 SQL 片段产出单点。
     /// <para>lambda 参数用 BCL 的 <see cref="IGrouping{TKey, TElement}"/>：聚合方法编译为 <see cref="Enumerable"/> 静态调用
-    /// （按 DeclaringType 形态匹配白名单），g.Key 为普通属性访问。键选择器复用 <see cref="MemberMappingParser"/> 三形态分派，
-    /// 成员解析落点是实体列元数据（含扁平视图实体声明的连接列），列资格守卫（JSON/并发令牌/转换器变换拒绝）与排序路径对齐。</para>
-    /// <para>聚合 SQL 片段在 Select/排序收集期即产出（方言相关，构造查询时方言已确定）；HAVING 常量/闭包值经参数化，
-    /// 与 WhereClauseTranslator 同款机制（<see cref="ParameterNameAllocator"/> 与源参数共享名域，闭包值一律参数化、永不内联）。</para>
+    /// （按 DeclaringType 形态匹配白名单），g.Key 为普通属性访问。</para>
+    /// <para>键选择器复用 <see cref="MemberMappingParser"/> 三形态分派，成员解析落点是实体列元数据（含扁平视图实体声明的连接列），
+    /// 列资格守卫（JSON/并发令牌/转换器变换拒绝）与排序路径对齐。</para>
+    /// <para>聚合 SQL 片段在 Select/排序收集期即产出（方言相关，构造查询时方言已确定）。</para>
+    /// <para>HAVING 常量/闭包值经参数化，与 WhereClauseTranslator 同款机制（<see cref="ParameterNameAllocator"/> 与源参数共享名域，闭包值一律参数化、永不内联）。</para>
     /// </summary>
     internal static class AggregateSqlTranslator
     {
@@ -291,7 +292,7 @@ namespace Xbc.DbAccess.Entity
                 return (columns, null);
 
             // 命名键：成员名解析为绑定目标（可写属性优先、可写字段兜底），g.Key 整体出列与多列初始化器同一规矩，
-            // 解析产物固化进计划（原先此路径不做可写校验、延迟到 mapper 编译期按名重推才失败，现提前到构建期显式拒绝）
+            // 解析产物固化进计划；可写校验在构建期显式失败，不推迟到 mapper 编译期
             var members = new MemberInfo[keyColumns.Count];
             for (var i = 0; i < keyColumns.Count; i++)
             {
@@ -469,8 +470,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 解析实体成员表达式为经过资格验证的映射列：单级成员访问校验与未映射拒绝由 <see cref="EntityMetadata.ResolveColumn"/> 执行，
-        /// 多级路径的根为导航属性时给出导航专属引导，
-        /// 列资格守卫（JSON 存储属性/并发令牌/存储变换属性拒绝，枚举映射语义确定放行）与排序/聚合路径对齐。
+        /// 多级路径的根为导航属性时给出导航专属引导，列资格守卫（JSON 存储属性/并发令牌/存储变换属性拒绝，枚举映射语义确定放行）与排序/聚合路径对齐。
         /// </summary>
         /// <param name="metadata">实体元数据。</param>
         /// <param name="selector">单成员访问 lambda（由调用方包装修复）。</param>
@@ -501,7 +501,7 @@ namespace Xbc.DbAccess.Entity
 
             // 转换器守卫（JSON 已在上方拦下）：存储值与属性值不同，分组/聚合语义不可信
             if (column.HasConverterTransform)
-                throw new NotSupportedException($"属性 '{column.PropertyName}' 的存储值经自定义转换器变换，存储值与属性值不同构，不支持{usage}，请改用存储类型一致的属性。");
+                throw new NotSupportedException($"属性 '{column.PropertyName}' 的存储值经转换器变换（列级或全局注册），存储值与属性值不同，不支持{usage}，请改用存储类型一致的属性。");
 
             return column;
         }

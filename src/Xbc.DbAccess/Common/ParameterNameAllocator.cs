@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.Common
         private readonly HashSet<string> usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// 初始化分配器，可选地登记一批已占用参数名，使后续 <see cref="Allocate"/> 分配的名称与其防撞。
+        /// 初始化分配器，可选地登记一批已占用参数名，使后续 <see cref="Allocate(string)"/> 分配的名称与其防撞。
         /// </summary>
         /// <param name="reservedNames">已占用的参数名集合（原始名称即可），null 或空集合时等价于无初始占用。</param>
         public ParameterNameAllocator(IEnumerable<string> reservedNames = null)
@@ -30,8 +30,8 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 初始化分配器，登记一批已有数据库参数占用的名称空间，使后续 <see cref="Allocate"/> 分配的名称与其防撞。
-        /// <para>参数名剥去方言参数前缀后按裸名登记（<see cref="Allocate"/> 的分配名同样清洗后比较，
+        /// 初始化分配器，登记一批已有数据库参数占用的名称空间，使后续 <see cref="Allocate(string)"/> 分配的名称与其防撞。
+        /// <para>参数名剥去方言参数前缀后按裸名登记（<see cref="Allocate(string)"/> 的分配名同样清洗后比较，
         /// SQL 撞名条件为两者相等）。若直接以全名登记（<c>@Age</c>），分配域中的裸名 <c>Age</c> 与其永不相等，防撞会静默失效。</para>
         /// </summary>
         /// <param name="reservedParameters">已有参数集合（原始参数即可），null 时等价于无初始占用，无名参数跳过。</param>
@@ -82,7 +82,20 @@ namespace Xbc.DbAccess.Common
         }
 
         /// <summary>
-        /// 登记一个占用名称空间的参数名，使之后 <see cref="Allocate"/> 分配的名称与其防撞。
+        /// 分配带序号后缀的唯一参数名（<c>基名_序号</c>，如 <c>CustomerId_0</c>）。
+        /// <para>批次写入与 IN 集合展开按元素序号命名，满批次间 SQL 文本完全相同，利于提供程序侧的计划缓存；
+        /// 组合名与真实列名冲突时同样经 <see cref="Allocate(string)"/> 防撞让位。</para>
+        /// </summary>
+        /// <param name="baseName">基名（原始列名或参数名），内部经 <see cref="ParameterNameSanitizer.CreateSafeName"/> 清理。</param>
+        /// <param name="index">序号（批次内行号或集合元素下标）。</param>
+        /// <returns>组合名未被占用时返回清理后的组合名，否则返回追加了数字后缀的名称。</returns>
+        public string Allocate(string baseName, int index)
+        {
+            return Allocate($"{baseName}_{index}");
+        }
+
+        /// <summary>
+        /// 登记一个占用名称空间的参数名，使之后 <see cref="Allocate(string)"/> 分配的名称与其防撞。
         /// </summary>
         /// <param name="name">已占用的参数名（原始名称即可），内部同样经 <see cref="ParameterNameSanitizer.CreateSafeName"/> 清理。</param>
         public void Reserve(string name)

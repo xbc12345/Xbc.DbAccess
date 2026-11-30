@@ -7,8 +7,9 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
     /// <summary>
     /// Upsert 自增列为非主键（需回填）分支（EntitySet.Upsert.cs）的 SQLite 真库补测：
     /// 非主键自增列按方言能力选择 RETURNING 结果集取回或事务内按主键回读回填，
-    /// 以及除主键与自增列外没有可更新列的守卫。SQLite 非主键列无自生成能力，
-    /// 以 AFTER INSERT 触发器模拟自增序列（触发器只在真实 INSERT 时填充，更新路径保留原值）。
+    /// 以及除主键与自增列外没有可更新列的守卫。
+    /// <para>SQLite 非主键列无自生成能力，
+    /// 以 AFTER INSERT 触发器模拟自增序列（触发器只在真实 INSERT 时填充，更新路径保留原值）。</para>
     /// </summary>
     public class EntitySetUpsertIdentityTests : EntityTestBase
     {

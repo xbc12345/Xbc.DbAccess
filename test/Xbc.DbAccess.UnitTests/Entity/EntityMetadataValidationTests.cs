@@ -6,7 +6,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <summary>
     /// 实体元数据构建器「非法配置拒绝」单元测试（Stryker NoCoverage 补齐）：
     /// 锁定 EntityMetadataCache 构建期各验证拒绝分支：非法实体配置应抛 InvalidOperationException 且消息含关键定位片段。
-    /// 全部为纯单元测试，不需要数据库；每个替身实体用私有嵌套类，通过 EntityMetadataCache&lt;T&gt;.Metadata 触发构建。
+    /// <para>全部为纯单元测试，不需要数据库；每个替身实体用私有嵌套类，通过 EntityMetadataCache&lt;T&gt;.Metadata 触发构建。</para>
     /// <para>刻意不覆盖的两处等价变异：源码 L748（GetTypeDisplayName 的三目字符串拼接，String 变异仅改变展示格式）、
     /// L779（IsNumericPrimaryKeyType 的 Block removal，等价变异），对异常行为无可观察影响。</para>
     /// </summary>
@@ -841,13 +841,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Metadata_导航键列配置转换器_应抛出InvalidOperationException()
+        public void Metadata_导航键列配置列级转换器_应抛出NotSupportedException()
         {
             // 键值在实体赋值与数据库参数两个场景间流转，应用转换器会破坏外键同步与装配正确性
-            var ex = Assert.Throws<InvalidOperationException>(
+            var ex = Assert.Throws<NotSupportedException>(
                 () => XbcDbEntity.EntityMetadataCache<NavKeyConverterOwnerEntity>.Metadata);
 
-            Assert.Contains("不支持自定义转换器", ex.Message);
+            Assert.Contains("的存储值经转换器变换", ex.Message);
             Assert.Contains("OtherKey 'OwnerId'", ex.Message);
         }
 

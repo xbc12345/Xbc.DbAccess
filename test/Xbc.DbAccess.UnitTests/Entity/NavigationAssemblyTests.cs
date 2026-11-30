@@ -434,7 +434,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             await entitySet.InsertAsync(parent);
 
             Assert.True(parent.ParentId > 0);
-            // 修复前：int? 的 0 被判为非默认值（按 Nullable<int> 取默认值得到 null），外键不回填
+            // 可空值类型（int?）的默认值判定按基础类型比较，0 判为默认值，外键据此回填
             Assert.True(parent.Children[0].ParentId == parent.ParentId);
         }
 

@@ -189,7 +189,7 @@ namespace Xbc.DbAccess.Entity
                 if (!column.IsPrimaryKey && !column.IsIdentity)
                     hasUpdateColumn = true;
 
-                var dbParameter = column.CreateParameter(parameterBuilder, allocator, column.GetValue(entity));
+                var dbParameter = column.CreateParameterForEntity(parameterBuilder, allocator, entity);
                 columns.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
                 values.Add(dbParameter.ParameterName);
                 parametersList.Add(dbParameter);

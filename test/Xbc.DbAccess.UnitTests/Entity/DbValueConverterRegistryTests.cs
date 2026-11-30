@@ -80,8 +80,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Register(converter);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(Guid));
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(Guid));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
 
             Assert.NotNull(fromConverter);
             Assert.NotNull(toConverter);
@@ -106,7 +106,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Register(convertFrom, convertTo);
 
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(Guid));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
             var result = toConverter(Guid.NewGuid());
 
             // 新转换器应该返回 "overridden" 而不是 GUID 字符串
@@ -125,8 +125,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Register(convertFrom, convertTo);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(int));
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(int));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(int));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(int));
 
             Assert.NotNull(fromConverter);
             Assert.NotNull(toConverter);
@@ -156,8 +156,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Register(convertFrom, convertTo);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(Guid));
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(Guid));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
 
             var guid = Guid.NewGuid();
             var dbValue = toConverter(guid);
@@ -196,8 +196,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Register(convertFrom, convertTo);
 
-            Assert.NotNull(DbValueConverterRegistry.GetToConverter(typeof(string)));
-            Assert.Equal("abc", DbValueConverterRegistry.GetFromConverter(typeof(string))("abc"));
+            Assert.NotNull(DbValueConverterRegistry.GetToDbValueConverter(typeof(string)));
+            Assert.Equal("abc", DbValueConverterRegistry.GetFromDbValueConverter(typeof(string))("abc"));
         }
 
         [Fact]
@@ -206,8 +206,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // 基类不强制：未继承 StringValueConverter 的 string 转换器同样允许注册
             DbValueConverterRegistry.Register<string>(new FreeTextConverter());
 
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(string));
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(string));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(string));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(string));
 
             Assert.NotNull(toConverter);
             Assert.NotNull(fromConverter);
@@ -220,13 +220,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             DbValueConverterRegistry.Register<string>(new GuardedTextConverter());
 
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(string));
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(string));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(string));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(string));
 
             Assert.NotNull(toConverter);
             Assert.NotNull(fromConverter);
 
-            // 守卫生效：null 走 DBNull、空串恒空串、非空值经转换核心
+            // to 侧注册表守卫：null/DBNull 统一走 DBNull；from 侧守卫在 StringValueConverter 基类内（null/DBNull 映射 null），
+            // 空串恒空串、非空值经转换核心
             Assert.Equal(DBNull.Value, toConverter(null));
             Assert.Equal("", toConverter(""));
             Assert.Equal("enc:abc", toConverter("abc"));
@@ -246,8 +247,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Unregister<Guid>();
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(Guid));
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(Guid));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
 
             Assert.Null(fromConverter);
             Assert.Null(toConverter);
@@ -271,7 +272,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var converter = new GuidStringConverter();
             DbValueConverterRegistry.Register(converter);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(Guid));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
 
             Assert.NotNull(fromConverter);
         }
@@ -279,7 +280,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetFromConverter_未注册类型_应返回null()
         {
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(long));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(long));
 
             Assert.Null(fromConverter);
         }
@@ -287,7 +288,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetFromConverter_null类型_应抛出ArgumentNullException()
         {
-            Assert.Throws<ArgumentNullException>(() => DbValueConverterRegistry.GetFromConverter(null));
+            Assert.Throws<ArgumentNullException>(() => DbValueConverterRegistry.GetFromDbValueConverter(null));
         }
 
         [Fact]
@@ -296,7 +297,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var converter = new GuidStringConverter();
             DbValueConverterRegistry.Register(converter);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(Guid));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
             var guidString = "12345678-1234-1234-1234-123456789012";
             var result = fromConverter(guidString);
 
@@ -314,7 +315,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var converter = new GuidStringConverter();
             DbValueConverterRegistry.Register(converter);
 
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(Guid));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
 
             Assert.NotNull(toConverter);
         }
@@ -322,7 +323,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetToConverter_未注册类型_应返回null()
         {
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(long));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(long));
 
             Assert.Null(toConverter);
         }
@@ -330,7 +331,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetToConverter_null类型_应抛出ArgumentNullException()
         {
-            Assert.Throws<ArgumentNullException>(() => DbValueConverterRegistry.GetToConverter(null));
+            Assert.Throws<ArgumentNullException>(() => DbValueConverterRegistry.GetToDbValueConverter(null));
         }
 
         [Fact]
@@ -339,7 +340,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var converter = new GuidStringConverter();
             DbValueConverterRegistry.Register(converter);
 
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(Guid));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
             var guid = Guid.NewGuid();
             var result = toConverter(guid);
 
@@ -357,8 +358,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var converter = new DateTimeOffsetConverter();
             DbValueConverterRegistry.Register(converter);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(DateTimeOffset));
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(DateTimeOffset));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(DateTimeOffset));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(DateTimeOffset));
 
             var now = DateTimeOffset.Now;
             var dbValue = toConverter(now);
@@ -376,8 +377,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             DbValueConverterRegistry.Register(convertFrom, convertTo);
 
-            var fromConverter = DbValueConverterRegistry.GetFromConverter(typeof(int?));
-            var toConverter = DbValueConverterRegistry.GetToConverter(typeof(int?));
+            var fromConverter = DbValueConverterRegistry.GetFromDbValueConverter(typeof(int?));
+            var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(int?));
 
             Assert.NotNull(fromConverter);
             Assert.NotNull(toConverter);

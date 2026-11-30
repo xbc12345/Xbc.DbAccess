@@ -6,7 +6,6 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 可复用命令租约：在同一连接作用域/事务内反复执行时复用连接与命令，执行流程由 <see cref="DbAccess"/> 的执行核心承担，
     /// 本类仅持有复用状态与命令配置规则。
-    /// <para>复用规则见 <see cref="Configure"/>；使用契约见 <see cref="DbAccess.CreateReusableCommand"/>。</para>
     /// </summary>
     internal sealed class ReusableCommand : IDisposable
     {
@@ -36,9 +35,11 @@ namespace Xbc.DbAccess
         internal DbConnection Connection => connection;
 
         /// <summary>
-        /// 按执行需要配置租约并返回可执行的命令：首次执行时创建（含提供程序级配置）；此后 SQL 文本变化或含非输入方向参数
-        /// （如 Oracle RETURNING INTO 输出参数，须全量重建以保证输出值写回调用方持有的参数对象）时全量重建参数，
-        /// 事务变化时同步命令绑定的事务；SQL 文本不变且参数全为输入方向时仅重绑参数值。
+        /// 按执行需要配置租约并返回可执行的命令。
+        /// <para>首次执行时创建（含提供程序级配置）。</para>
+        /// <para>此后 SQL 文本变化或含非输入方向参数（如 Oracle RETURNING INTO 输出参数，须全量重建以保证输出值写回调用方持有的参数对象）
+        /// 时全量重建参数，事务变化时同步命令绑定的事务。</para>
+        /// <para>SQL 文本不变且参数全为输入方向时仅重绑参数值。</para>
         /// </summary>
         /// <param name="connection">数据库连接（由执行核心解析）。</param>
         /// <param name="sql">SQL 语句。</param>

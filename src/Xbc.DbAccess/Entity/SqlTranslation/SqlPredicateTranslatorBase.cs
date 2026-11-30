@@ -8,10 +8,10 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// SQL 谓词翻译器的统一骨架（<see cref="WhereClauseTranslator"/> 与 <see cref="AggregateSqlTranslator.HavingTranslator"/> 的共享基础设施）：
-    /// 单次翻译守卫、谓词参数与引用检测器初始化、各节点类型的谓词访问骨架（逻辑运算括号包裹、比较运算共享流程、HasValue/布尔裸谓词/
-    /// Equals 改写识别）与比较操作数解析模板（节点类型互斥分派，分支按常用度排序）单点实现，语境差异（列解析）经抽象成员下沉子类、
-    /// 操作数解析的语境兜底落点经虚钩子注入，拒绝消息由本类统一承载。
+    /// SQL 谓词翻译器的统一骨架（<see cref="WhereClauseTranslator"/> 与 <see cref="AggregateSqlTranslator.HavingTranslator"/> 的共享基础设施）。
+    /// <para>单次翻译守卫、谓词参数与引用检测器初始化、各节点类型的谓词访问骨架（逻辑运算括号包裹、比较运算共享流程、HasValue/布尔裸谓词/
+    /// Equals 改写识别）与比较操作数解析模板（节点类型互斥分派，分支按常用度排序）单点实现。</para>
+    /// <para>语境差异（列解析）经抽象成员下沉子类、操作数解析的语境兜底落点经虚钩子注入，拒绝消息由本类统一承载。</para>
     /// <para>实例仅支持单次 TranslateCore 调用（文本与参数在实例字段上累积），调用方每次翻译新建实例。</para>
     /// </summary>
     internal abstract class SqlPredicateTranslatorBase : ExpressionVisitor
@@ -253,14 +253,18 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException("谓词表达式不支持与 null 做大小比较（SQL 中结果恒为 UNKNOWN，条件永不成立），仅支持 ==/!= 与 null 比较。");
             }
 
-            // ⑧ 空串字面量内联：'' 为零信息固定常量（无值变化、注入不可能，参数化无收益），等值比较直接内联
-            // '' 字面量；转换器列除外，空串须经列转换链与存储值同域（""→"enc:" 时内联 '' 永不命中，必须参数化）。
-            // WHERE 例：string.IsNullOrEmpty(x.Name) → (Name IS NULL OR Name = '')、x.Name != "" → [Name] <> ''
-            // 转换器列统一参数化：空串须与存储值同域（""→"enc:" 时内联 '' 永不命中），经转换链转换后绑定参数
+            // ⑧ 空串字面量内联（零信息固定常量，参数化无收益）；转换器列除外：空串须经列转换链与存储值同域，统一参数化。
+            // 空串即 NULL 方言（Oracle）的不等比较退化：'' 即 NULL，<> '' 恒 UNKNOWN（永不命中），改写为 IS NOT NULL；
+            // 等值 = '' 在该方言下冗余但无害，保持内联（空串行以 NULL 存储，由正向判空的 IS NULL 分支命中）。
+            // 例：string.IsNullOrEmpty(x.Name) → (Name IS NULL OR Name = '')、x.Name != "" → [Name] <> ''（该方言下 → IS NOT NULL）
             var isConverterColumn = operand.Column?.HasConverterTransform == true;
             if (!isConverterColumn && value is string emptyString && emptyString.Length == 0)
             {
-                sql.Append($"{operand.Sql} {comparisonOperator} ''");
+                if (comparisonOperator == "<>" && sqlDialect.TreatsEmptyStringAsNull)
+                    sql.Append(operand.Sql).Append(" IS NOT NULL");
+                else
+                    sql.Append($"{operand.Sql} {comparisonOperator} ''");
+
                 return;
             }
 
@@ -282,8 +286,7 @@ namespace Xbc.DbAccess.Entity
         ///（可空值语义的恒等式）。
         /// <para>改写是纯表达式替换，本方法不产出 SQL：重入的 null 比较走通用比较流程，由 null 特判（⑥）
         /// 产出 IS [NOT] NULL，与用户手写的 x.Score == null 同点收口；重入形态不再触发 HasValue 识别
-        ///（本方法是该形态的唯一识别点，无重复探测）。由 <see cref="TranslateComparisonCore"/>
-        /// 在流程入口先行调用，非比较二元在 VisitBinary 直落能力边界拒绝，不进入比较流程。</para>
+        ///（本方法是该形态的唯一识别点，无重复探测）。</para>
         /// </summary>
         /// <param name="node">比较二元表达式。</param>
         /// <returns>命中 HasValue 比较模式并完成改写递归时返回 true；两侧均非 HasValue 形态返回 false 交常规操作数解析。</returns>
@@ -583,7 +586,10 @@ namespace Xbc.DbAccess.Entity
                     continue;
                 }
 
-                var parameter = column.CreateParameter(parameterBuilder, parameterNameAllocator.Allocate($"{column.ColumnName}_{index}"), element);
+                var parameter = column.CreateParameterForProperty(
+                    parameterBuilder,
+                    parameterNameAllocator.Allocate(column.ColumnName, index),
+                    element);
                 parameters.Add(parameter);
                 parameterReferences.Add(parameter.ParameterName);
                 index++;
@@ -674,7 +680,8 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 翻译字符串匹配方法为 LIKE 子句：模式参数化并追加 ESCAPE 子句，通配符（%、_，字符类方言附加 [）与转义符本身被转义，防止用户输入改变匹配范围。
         /// <para>转换器列的转换时序：匹配值先经列转换链（<see cref="ColumnMetadata.ConvertToDb"/>）变换为存储域文本，
-        /// 转义与通配符追加在转换产物上执行（转换器引入的通配符字符同样被字面量化），参数直绑转换后的完整模式（不再二次转换，DbType 交提供程序推断）。</para>
+        /// 转义与通配符追加在转换产物上执行（转换器引入的通配符字符同样被字面量化），完整模式以数据库域值直绑参数（不再二次转换，
+        /// DbType 按绑定值与列声明类型判定，产物形态偏离列类型时交提供程序推断）。</para>
         /// </summary>
         /// <param name="column">字符串列。</param>
         /// <param name="argumentExpression">匹配值表达式（常量或闭包变量）。</param>
@@ -688,7 +695,7 @@ namespace Xbc.DbAccess.Entity
             if (value == null || value == DBNull.Value)
                 throw new InvalidOperationException($"属性 '{column.PropertyName}' 的 LIKE 匹配值不能为 null。");
 
-            // char 值（net8 的 Contains('A') 重载）归一为单字符字符串，与其余字符串白名单方法行为一致
+            // char 值（net8 的 Contains('A') 重载）转为单字符字符串，与其余字符串白名单方法行为一致
             var text = value as string ?? (value is char c ? c.ToString() : null);
             if (text == null)
                 throw new InvalidOperationException($"属性 '{column.PropertyName}' 的 LIKE 匹配值必须是字符串，实际为 '{value.GetType()}'。");
@@ -727,11 +734,9 @@ namespace Xbc.DbAccess.Entity
                     break;
             }
 
-            // 转换器列的值已是存储域文本，直绑完整模式（不再经列转换链二次转换，DbType 交提供程序按值推断）；
-            // 非转换器列经列参数化（按标准类型归一与列 DbType 绑定）
-            var parameter = column.HasConverterTransform
-                ? parameterBuilder.CreateParameter(parameterNameAllocator.Allocate(column.ColumnName), escaped)
-                : column.CreateParameter(parameterBuilder, parameterNameAllocator.Allocate(column.ColumnName), escaped);
+            // 完整模式已是存储域文本（转换器列经上方转换、转义与通配符已追加），直绑不再经列转换链二次转换；
+            // DbType 按绑定值与列声明类型判定（转换产物形态偏离列类型时交提供程序按值推断）
+            var parameter = column.CreateParameterForDbValue(parameterBuilder, parameterNameAllocator, escaped);
             parameters.Add(parameter);
 
             sql.Append(sqlDialect.QuoteIdentifier(column.ColumnName))
@@ -772,7 +777,7 @@ namespace Xbc.DbAccess.Entity
                 // 参数化 true 值（经列转换链，bit 列存 1）后拼接比较；无需括号包裹（= 的优先级高于
                 // NOT/AND/OR，任何谓词位置都安全）。WHERE 例：x.IsActive → IsActive = @IsActive；
                 // HAVING 例：g.Key.IsActive → IsActive = @IsActive
-                var parameter = column.CreateParameter(parameterBuilder, parameterNameAllocator.Allocate(column.ColumnName), true);
+                var parameter = column.CreateParameterForProperty(parameterBuilder, parameterNameAllocator, true);
                 parameters.Add(parameter);
 
                 sql.Append(sqlDialect.QuoteIdentifier(column.ColumnName))
@@ -872,8 +877,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 构造判空调用的改写表达式（形态识别经 <see cref="IsEmptinessCheck"/>，判定基准与合成见各步骤注释）：
-        /// 裸形态 OR 恒等式组合、取反形态 De Morgan AND 组合。
+        /// 构造判空调用的改写表达式（形态识别经 <see cref="IsEmptinessCheck"/>）：裸形态 OR 恒等式组合、取反形态 De Morgan AND 组合。
         /// </summary>
         /// <param name="call">判空调用（已剥转换）。</param>
         /// <param name="negated">true 为取反语境（De Morgan 合取展开），false 为裸形态。</param>
@@ -893,13 +897,22 @@ namespace Xbc.DbAccess.Entity
 
             var isWhiteSpace = call.Method.Name == "IsNullOrWhiteSpace";
 
-            // ② 判定基准 emptinessValue（空值/空串比较的值侧常量）：
-            //   空串即 NULL 方言的非转换器列 → null 常量（TRIM(' ') 归一化为 NULL，"= ''" 永不命中空白串，
-            //   如 IsNullOrWhiteSpace → col == null || col.Trim() == null）；
-            //   其余 → "" 常量（非转换器列内联 '' 字面量，转换器列经列转换链参数化与存储值同域：""→"enc:"
-            //   时参数 'enc:' 恰命中属性空串行，""→null 时比较分支恒 UNKNOWN 冗余无害，空串行由 IS NULL 命中，
-            //   如 IsNullOrEmpty → col == null || col == ''）
-            var emptinessValue = isWhiteSpace && !column.HasConverterTransform && sqlDialect.TreatsEmptyStringAsNull
+            // 空串即 NULL 方言（Oracle）的非转换器列：空串/空白判定整体退化为 null 比较
+            //（'' 即 NULL，判定基准落在 null 比较语义；转换器列存储域经转换链同域比较，不退化）
+            var degradeToNull = !column.HasConverterTransform && sqlDialect.TreatsEmptyStringAsNull;
+
+            // 取反 IsNullOrEmpty 整体退化为仅 null 比较：第二合取 col <> '' 经比较流程的空串内联分支同样
+            // 退化为 IS NOT NULL，语义已由比较流程兜住，此处裁剪该合取（「非 NULL 且非空串」等价于「非 NULL」），
+            // 避免产出加倍谓词（IS NOT NULL AND IS NOT NULL）
+            if (negated && !isWhiteSpace && degradeToNull)
+                return Expression.NotEqual(argument, Expression.Constant(null, typeof(string)));
+
+            // ② 判定基准 emptinessValue：空白判定（IsNullOrWhiteSpace）退化时基准为 null 常量
+            //（TRIM(' ') 统一为 NULL，正向形态的空白行只能由 IS NULL 命中，比较流程的空串内联分支仅覆盖
+            // <> 方向）；其余为 "" 常量（非转换器列内联 '' 字面量；转换器列经列转换链参数化与存储值同域：
+            // ""→"enc:" 时参数 'enc:' 恰命中属性空串行，""→null 时该分支恒 UNKNOWN 冗余无害，空串行由
+            // IS NULL 命中，如 IsNullOrEmpty → col == null || col == ''）
+            var emptinessValue = isWhiteSpace && degradeToNull
                 ? Expression.Constant(null, typeof(string))
                 : Expression.Constant("");
 
@@ -926,10 +939,10 @@ namespace Xbc.DbAccess.Entity
 
         #region 比较操作数解析模板
         /// <summary>
-        /// 解析单侧比较操作数为语境操作数（比较流程对两侧各调一次，<see cref="TryGetCoalesce"/> 的列槽落点）：
-        /// 形态分派按节点类型互斥（成员访问/方法调用/空合并），分支序即常用度序：直连列比较最高频居首、函数包裹次之、空合并殿后；
-        /// 真实序约束在成员分支内部：日期部分/字符串长度/HasValue 为二级成员链，须先于直连列兜底识别；
-        /// 引用谓词参数的受支持形态返回操作数，与参数无关的表达式（常量/闭包）返回 null 交由求值路径。
+        /// 解析单侧比较操作数为语境操作数（比较流程对两侧各调一次，<see cref="TryGetCoalesce"/> 的列槽落点）。
+        /// <para>形态分派按节点类型互斥（成员访问/方法调用/空合并），分支序即常用度序：直连列比较最高频居首、函数包裹次之、空合并殿后；
+        /// 真实序约束在成员分支内部：日期部分/字符串长度/HasValue 为二级成员链，须先于直连列兜底识别。</para>
+        /// <para>引用谓词参数的受支持形态返回操作数，与参数无关的表达式（常量/闭包）返回 null 交由求值路径。</para>
         /// <para>语境差异经语境兜底钩子 <see cref="TryResolveContextOperand"/> 注入（成员/调用两分支的
         /// 最终落点：WHERE 按形态不支持拒绝 / HAVING 聚合白名单匹配与分组键引用守卫）；直连列兜底经
         /// <see cref="TryResolveColumn"/> 语境解析（WHERE 实体列 / HAVING 分组键引用）。</para>
@@ -1105,7 +1118,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="member">成员访问节点（调用方已剥离转换）。</param>
         /// <param name="operand">解析产物。</param>
         /// <returns>命中 Length 形态并完成产物构造时返回 true；非 Length 访问或内层与列无关时返回 false。</returns>
-        /// <exception cref="NotSupportedException">内层列非字符串类型。</exception>
         protected bool TryGetStringLength(MemberExpression member, out PredicateOperand operand)
         {
             operand = null;
@@ -1219,11 +1231,10 @@ namespace Xbc.DbAccess.Entity
         #region Math 函数包裹
         /// <summary>
         /// 尝试把方法调用解析为数值列的 Math 函数包裹（Math.Abs/Floor/Ceiling/Sqrt/Sign 单参调用与 Math.Pow 双参调用）。
-        /// <para>列实参（剥去类型转换与可空值类型的 .Value 访问后）经 <see cref="TryResolveColumn"/> 语境解析
-        /// （WHERE 直连实体列 / HAVING 分组键列），非数值列显式拒绝；Math.Pow 的指数须为可求值数值
-        ///（常量或闭包值，整型族/浮点/char，可赋给 double，统一转为 double 参数化、永不内联，不支持列）；
-        /// 白名单之外的 Math 方法（如 Math.Round）在引用谓词参数时显式拒绝，纯闭包形态交由值侧求值；与列无关的调用返回 false。
-        /// 计数域操作数：比较值原样绑定不经列转换链。</para>
+        /// <para>列实参（剥去类型转换与可空值类型的 .Value 访问后）经 <see cref="TryResolveColumn"/> 语境解析（WHERE 直连实体列 / HAVING 分组键列），非数值列显式拒绝。</para>
+        /// <para>Math.Pow 的指数须为可求值数值（常量或闭包值，整型族/浮点/char，可赋给 double，统一转为 double 参数化、永不内联，不支持列）。</para>
+        /// <para>白名单之外的 Math 方法（如 Math.Round）在引用谓词参数时显式拒绝，纯闭包形态交由值侧求值；与列无关的调用返回 false。</para>
+        /// <para>计数域操作数：比较值原样绑定不经列转换链。</para>
         /// </summary>
         /// <param name="node">待解析的方法调用表达式。</param>
         /// <param name="operand">解析产物（方言函数名包裹的列 SQL，Pow 含指数参数占位）。</param>

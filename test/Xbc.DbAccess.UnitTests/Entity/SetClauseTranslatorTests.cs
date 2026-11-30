@@ -237,7 +237,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_IntColumnAssignedLong_KeepsRawValue()
         {
-            // int 列赋 long：翻译期不做类型归一（原样 long），参数化时经 ConvertToDb 按列类型归一为 Int32
+            // int 列赋 long：翻译期不做类型对齐（原样 long），参数化时经 ConvertToDb 按列类型对齐为 Int32
             var assignments = Translate(r => new { Age = 18L });
 
             Assert.Equal(18L, Assert.IsType<long>(Assert.Single(assignments).Value));

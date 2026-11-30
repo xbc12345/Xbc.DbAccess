@@ -86,7 +86,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 更新单个实体（无事务职责，由调用方保证）。全列 SET，要求完整实体（见 <see cref="UpdateAsync(T, CancellationToken)"/>）。
+        /// 更新单个实体（无事务职责，由调用方保证）。
         /// <para>配置并发令牌列时：SET 换发新令牌并在成功后回填，WHERE 附带旧令牌等值条件；影响行数为 0 抛 <see cref="DbConcurrencyException"/>。</para>
         /// </summary>
         /// <param name="entity">实体。</param>
@@ -123,7 +123,8 @@ namespace Xbc.DbAccess.Entity
         /// <para>赋值表达式支持对象初始化器与匿名类型（<c>x => new { Age = 18 }</c>）；赋值到主键列、标识列、并发令牌列、
         /// 导航属性或重复赋值同一列时抛出异常；匿名类型成员值的类型正确性由调用方保证。</para>
         /// <para>条件表达式支持比较/逻辑运算、布尔列作谓词、与 null 比较（IS [NOT] NULL）、集合 Contains（IN）、
-        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）；导航属性、嵌套成员路径与算术运算抛出异常。</para>
+        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）。</para>
+        /// <para>导航属性、嵌套成员路径与算术运算抛出异常。</para>
         /// <para>配置并发令牌列时：SET 中换发新随机令牌（无实体引用不回填）；令牌校验不参与条件更新（WHERE 由调用方谓词定义）。</para>
         /// </summary>
         /// <typeparam name="TValues">赋值载体类型（匿名类型或实体类型）。</typeparam>
@@ -148,7 +149,7 @@ namespace Xbc.DbAccess.Entity
 
             foreach (var set in sets)
             {
-                var parameter = set.Column.CreateParameter(parameterBuilder, allocator, set.Value);
+                var parameter = set.Column.CreateParameterForProperty(parameterBuilder, allocator, set.Value);
                 assignments.Add($"{sqlDialect.QuoteIdentifier(set.Column.ColumnName)} = {parameter.ParameterName}");
                 parameters.Add(parameter);
             }
@@ -158,7 +159,7 @@ namespace Xbc.DbAccess.Entity
             var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
             if (tokenColumn != null)
             {
-                var tokenParameter = tokenColumn.CreateParameter(parameterBuilder, allocator, GenerateConcurrencyToken());
+                var tokenParameter = tokenColumn.CreateParameterForDbValue(parameterBuilder, allocator, GenerateConcurrencyToken());
                 assignments.Add($"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {tokenParameter.ParameterName}");
                 parameters.Add(tokenParameter);
             }
@@ -199,7 +200,7 @@ namespace Xbc.DbAccess.Entity
                     continue;
 
                 // 例如：[ColumnName] = @ColumnName
-                var dbParameter = column.CreateParameter(parameterBuilder, allocator, column.GetValue(entity));
+                var dbParameter = column.CreateParameterForEntity(parameterBuilder, allocator, entity);
                 sets.Add($"{sqlDialect.QuoteIdentifier(column.ColumnName)} = {dbParameter.ParameterName}");
                 parametersList.Add(dbParameter);
             }

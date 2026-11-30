@@ -686,7 +686,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task Include_DuplicateRoot_ThenIncludeAttachesToRestartedChain()
         {
             // Include 去重（第三次 Include(Details)）后，ThenInclude 应挂载到重新指定的根链 Details.Product，
-            // 而非导航链列表的尾节点 Customer（修复前会抛 'NavCustomer.Product 不是导航属性'）
+            // 而非导航链列表的尾节点 Customer
             var orders = await DbAccess.FromSql<NavOrder>("SELECT * FROM NavOrders")
                 .Include(o => o.Details)
                 .Include(o => o.Customer)
@@ -739,7 +739,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task Include_OneToMany_KeyCountExceedsParameterLimit_PopulatesAllBatches()
         {
             // 父实体去重后键值数（33000）超过 SQLite 参数上限（32766），1:N 导航的 IN 查询分 2 批执行
-            // 修复前：后批装配会以空列表覆盖前批已装配的集合导航，仅最后一批（234 个）父实体的 Children 非空
+            // 分批装配先收集全部批次再统一回填：若后批装配以空列表覆盖前批已装配的集合导航，
+            // 将仅剩最后一批（234 个）父实体的 Children 非空
             var parents = await DbAccess.FromSql<NavBatchParent>("SELECT * FROM NavBatchParents")
                 .Include(p => p.Children)
                 .ToListAsync();

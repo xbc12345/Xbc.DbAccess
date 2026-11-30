@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 查询去重（Distinct）的真库回归：五方言上三路径的 DISTINCT 出口形态：
     /// 实体全列包裹（无状态 / 纯排序 / 窗口内层先去重后取页 / Keyset 先去重再键集定位 / 聚合子查询包裹）、
     /// Select 前对源全列去重与 Select 后对投影列去重的分叉（Select 前 = 源行集、Select 后 = 裁剪外层前缀）、分组裁剪外层前缀（窗口态豁免守卫）。
-    /// SQL Server / Oracle 子类额外覆盖低版本兼容路径（ROW_NUMBER 包裹 / ROWNUM 三层嵌套）与 DISTINCT 层的组合。
+    /// <para>SQL Server / Oracle 子类额外覆盖低版本兼容路径（ROW_NUMBER 包裹 / ROWNUM 三层嵌套）与 DISTINCT 层的组合。</para>
     /// </summary>
     public abstract class DistinctTestsBase : RealDbTestBase
     {

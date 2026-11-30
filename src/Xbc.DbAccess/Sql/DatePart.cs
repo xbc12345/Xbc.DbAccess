@@ -21,7 +21,7 @@ namespace Xbc.DbAccess
         Day = 2,
 
         /// <summary>
-        /// 日期归一（截断到零时刻），与 .NET 的 <c>DateTime.Date</c> 语义一致。
+        /// 日期截断（截断到零时刻），与 .NET 的 <c>DateTime.Date</c> 语义一致。
         /// </summary>
         Date = 3,
 

@@ -9,8 +9,8 @@ namespace Xbc.DbAccess.IntegrationTests
     /// EntitySet.Where 谓词的真库回归（查询层唯一在集成未覆盖的算子面）：
     /// LIKE 模糊匹配的字面通配符转义（值中的 % 与 _ 不当通配符解释）、集合 Contains（IN）、
     /// 空集合边界（恒假）、NULL 比较（IS NULL / IS NOT NULL）、bool 列直接作谓词、枚举列比较。
-    /// 大小写敏感性方言差异大（SQLite LIKE 恒不区分、Pg LIKE 区分、MySQL/SqlServer 取决于 collation），
-    /// 故匹配模式选取不同字母开头，不做大小写断言。
+    /// <para>大小写敏感性方言差异大（SQLite LIKE 恒不区分、Pg LIKE 区分、MySQL/SqlServer 取决于 collation），
+    /// 故匹配模式选取不同字母开头，不做大小写断言。</para>
     /// </summary>
     public abstract class WherePredicateScenarioTestsBase : RealDbTestBase
     {

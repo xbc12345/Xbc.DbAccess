@@ -11,7 +11,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 并发借用的排队复用（Max 池容量约束下连接数不超限、归还后回收）、
     /// 池耗尽等待超时抛 <see cref="DbConnectionExhaustedException"/>、
     /// 事务借出/提交归还后连接回空闲队列且数据可见。
-    /// 池实例由 <see cref="RealDbTestBase.CreatePooledDbAccessFactory"/> 自建（基类主实例固定禁池）。
+    /// <para>池实例由 <see cref="RealDbTestBase.CreatePooledDbAccessFactory"/> 自建（基类主实例固定禁池）。</para>
     /// </summary>
     public abstract class ConnectionPoolingScenarioTestsBase : RealDbTestBase
     {

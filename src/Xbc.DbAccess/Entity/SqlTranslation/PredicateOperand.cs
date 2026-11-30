@@ -5,9 +5,9 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 谓词操作数（比较两侧列侧表达式的翻译产物）：SQL 文本为列的方言引用、SQL 函数包裹的列
-    ///（字符串变换/长度/日期部分/Math/COALESCE）或聚合片段（SUM([Amount])、COUNT(*)）；
-    /// 承载操作数 SQL 文本与源列元数据，列对列直拼与值侧参数化的共享载体
-    ///（WHERE 为实体列及函数包裹形态、HAVING 为分组键列与分组聚合）。
+    ///（字符串变换/长度/日期部分/Math/COALESCE）或聚合片段（SUM([Amount])、COUNT(*)）。
+    /// <para>承载操作数 SQL 文本与源列元数据，列对列直拼与值侧参数化的共享载体
+    ///（WHERE 为实体列及函数包裹形态、HAVING 为分组键列与分组聚合）。</para>
     /// <para>参数名基名不作为独立载荷：有源列形态由 <see cref="CreateParameter"/> 从列名推导，
     /// 无源列形态（COUNT 类聚合）的基名随聚合片段诞生并经 <see cref="ForAggregate"/> 显式携带，操作数层不推断。</para>
     /// <para>计数域形态（长度/日期部分数值/Math 包裹）经 <see cref="ForRawColumn"/> 构造：比较值是属性域派生的计数
@@ -74,8 +74,8 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 将值按本操作数参数化：有源列时委托 ColumnMetadata 的分配器重载（参数名取列名，值经列转换链转换并按列 DbType 绑定），
-        /// 计数域形态值原样绑定（参数名取列名，DbType 交提供程序推断），
-        /// 无源列（COUNT 类聚合）时值原样交提供程序推断、参数名取随片段携带的基名。
+        /// 计数域形态值经 <see cref="ColumnMetadata.CreateParameterForDbValue(IDbParameterBuilder, ParameterNameAllocator, object)"/> 
+        /// 原样绑定（不经转换链，DbType 按值与列声明类型判定），无源列（COUNT 类聚合）时值原样交提供程序推断、参数名取随片段携带的基名。
         /// </summary>
         /// <param name="parameterBuilder">参数构建器。</param>
         /// <param name="parameterNameAllocator">参数名分配器。</param>
@@ -89,12 +89,12 @@ namespace Xbc.DbAccess.Entity
             if (Column != null)
             {
                 if (bindRaw)
-                    return parameterBuilder.CreateParameter(parameterNameAllocator.Allocate(Column.ColumnName), value);
+                    return Column.CreateParameterForDbValue(parameterBuilder, parameterNameAllocator, value);
 
-                return Column.CreateParameter(parameterBuilder, parameterNameAllocator, value);
+                return Column.CreateParameterForProperty(parameterBuilder, parameterNameAllocator, value);
             }
-            else
-                return parameterBuilder.CreateParameter(parameterNameAllocator.Allocate(aggregateBaseName), value);
+
+            return parameterBuilder.CreateParameter(parameterNameAllocator.Allocate(aggregateBaseName), value);
         }
     }
 }

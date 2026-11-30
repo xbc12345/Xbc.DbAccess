@@ -7,8 +7,8 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 存储过程真库测试（SQL Server 专属：执行非查询/查询存储过程、输出参数、输入输出参数、返回值、
-    /// 事务结合、TryGetValue、多结果集与错误传播）。迁自 RegressionTests，去掉了原先吞异常的跳过逻辑，
-    /// 环境不可用由 <see cref="SqlServerOnlyFactAttribute"/> 统一跳过。
+    /// 事务结合、TryGetValue、多结果集与错误传播）。
+    /// <para>用例失败显式报错、不吞异常；环境不可用由 <see cref="SqlServerOnlyFactAttribute"/> 统一跳过。</para>
     /// <para>测试表与存储过程均使用本类专属名称（同类内串行执行），每方法前重建过程保证幂等。</para>
     /// </summary>
     public class StoredProcedureTests : IAsyncLifetime

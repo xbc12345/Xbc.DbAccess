@@ -49,19 +49,6 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 判断成员访问是否为可空值类型的 HasValue（Nullable&lt;&gt; 声明类型过滤自定义同名成员，避免误匹配）。
-        /// </summary>
-        /// <param name="member">成员访问表达式。</param>
-        /// <returns>为 Nullable&lt;&gt; 的 HasValue 访问时返回 true。</returns>
-        public static bool IsNullableHasValue(this MemberExpression member)
-        {
-            Guard.ThrowIfNull(member, nameof(member));
-
-            return member.Member.Name == "HasValue"
-                && Nullable.GetUnderlyingType(member.Member.DeclaringType) != null;
-        }
-
-        /// <summary>
         /// 编译求值表达式（调用方须先行确认子树不引用 lambda 参数，否则 Compile 抛"变量未定义"的模糊异常）。
         /// </summary>
         /// <param name="expression">待求值表达式。</param>

@@ -7,10 +7,10 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 外键引用完整性的真库回归（契约「删除不级联，被引用记录交由数据库外键约束处理」此前未经真库锁定；
-    /// DdlGenerator 不生成外键，约束经测试自建 ALTER TABLE 附加）：
-    /// NO ACTION 外键下删除被引用主行的驱动异常与数据保全、先删明细再删主的合法路径、
-    /// ON DELETE CASCADE 的级联删除语义。SQLite 经连接串 Foreign Keys=True 显式启用外键执行
-    /// （SQLite 默认关闭外键约束）。
+    /// DdlGenerator 不生成外键，约束经测试自建 ALTER TABLE 附加）。
+    /// <para>NO ACTION 外键下删除被引用主行的驱动异常与数据保全、先删明细再删主的合法路径、
+    /// ON DELETE CASCADE 的级联删除语义。</para>
+    /// <para>SQLite 经连接串 Foreign Keys=True 显式启用外键执行（SQLite 默认关闭外键约束）。</para>
     /// </summary>
     public abstract class ForeignKeyConstraintScenarioTestsBase : RealDbTestBase
     {

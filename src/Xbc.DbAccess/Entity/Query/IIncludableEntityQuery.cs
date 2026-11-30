@@ -5,7 +5,7 @@ namespace Xbc.DbAccess.Entity
     /// <summary>
     /// 可包含导航属性的实体查询接口，作为 Include/ThenInclude 的载体类型，携带上一级导航属性类型 <typeparamref name="TPrevious"/>
     /// 供 ThenInclude 推断下一级表达式；继承 <see cref="IExecutableEntityQuery{T}"/> 可直接执行。
-    /// <para><typeparamref name="TPrevious"/> 为协变参数，集合导航后经协变赋值转换解包出元素类型（见 <see cref="IncludableEntityQueryExtensions"/>）。</para>
+    /// <para><typeparamref name="TPrevious"/> 为协变参数，集合导航后经协变赋值转换解包出元素类型。</para>
     /// <para>排序与窗口方法与 <see cref="IEntityQuery{T}"/> 同签，可与 Include/ThenInclude 任意顺序混用。</para>
     /// </summary>
     /// <typeparam name="T">根实体类型。</typeparam>

@@ -10,7 +10,8 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
     /// <summary>
     /// 真库集成测试基类：按方言参数创建数据库访问实例，每个测试方法前后对子类声明的实体表执行
     /// DROP IF EXISTS + CREATE（同一测试类内串行执行，方法间互不残留数据；不同测试类并行，各自使用专属实体类型与表名）。
-    /// <para>连接串由 <see cref="RealDbProbe"/> 提供（环境变量可覆盖）。xunit 2.x 不支持 Theory 数据注入构造函数，
+    /// <para>连接串由 <see cref="RealDbProbe"/> 提供（环境变量可覆盖）。</para>
+    /// <para>xunit 2.x 不支持 Theory 数据注入构造函数，
     /// 故按"抽象用例基类 + 每方言一个具体子类"组织：用例写在抽象基类（[Fact] 无参数），子类构造函数传入方言。</para>
     /// </summary>
     public abstract class RealDbTestBase : IAsyncLifetime, IDisposable
@@ -100,8 +101,8 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
         /// <summary>
         /// 创建"服务器版本未知"的数据库访问实例：版本探测固定返回 MajorVersion == 0 的 <see cref="DbServerInfo"/>，
         /// 强制方言构建器走低版本兼容 SQL 路径（SQL Server → ROW_NUMBER 包裹、Oracle → ROWNUM 三层嵌套）。
-        /// <para>仅版本分支部方言（SQL Server、Oracle）支持；其余方言的窗口 SQL 与服务器版本无关（恒为 LIMIT/OFFSET）。
-        /// 连接串与主 <see cref="Factory"/> 相同，返回实例由调用方负责 Dispose。</para>
+        /// <para>仅版本分支部方言（SQL Server、Oracle）支持；其余方言的窗口 SQL 与服务器版本无关（恒为 LIMIT/OFFSET）。</para>
+        /// <para>连接串与主 <see cref="Factory"/> 相同，返回实例由调用方负责 Dispose。</para>
         /// </summary>
         protected IDbAccess CreateLegacyVersionDbAccess()
         {
@@ -137,6 +138,17 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
                 RealDbDialect.SqlServer => "[" + identifier + "]",
                 _ => "\"" + identifier + "\""
             };
+        }
+
+        /// <summary>
+        /// 引用裸 SQL 中的参数占位符：PostgreSQL/SQL Server/MySQL/SQLite 接受 @名，
+        /// ODP.NET 仅支持冒号绑定变量（:名），Oracle 用例按方言改写。
+        /// </summary>
+        /// <param name="name">参数名（不含前缀）。</param>
+        /// <returns>带方言前缀的占位符。</returns>
+        protected string P(string name)
+        {
+            return Dialect == RealDbDialect.Oracle ? ":" + name : "@" + name;
         }
 
         /// <summary>

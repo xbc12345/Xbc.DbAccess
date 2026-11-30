@@ -12,8 +12,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <summary>
     /// AggregateSqlTranslator 的边界拒绝与手搭表达式树用例（变异测试 NoCoverage 补齐）：
     /// 覆盖多参数 lambda、非法聚合调用形态、命名类型字段绑定、未知键成员、HAVING 路由拒绝、
-    /// 操作数交换的各方向运算符翻转与闭包求值异常还原。无法由编译器产生的形态（如 Enumerable 无
-    /// string 的 Sum 重载、IGrouping 无 Key 之外的实例属性）属于不可达防御，不在此覆盖。
+    /// 操作数交换的各方向运算符翻转与闭包求值异常还原。
+    /// <para>无法由编译器产生的形态（如 Enumerable 无
+    /// string 的 Sum 重载、IGrouping 无 Key 之外的实例属性）属于不可达防御，不在此覆盖。</para>
     /// </summary>
     public class AggregateSqlTranslatorEdgeTests
     {

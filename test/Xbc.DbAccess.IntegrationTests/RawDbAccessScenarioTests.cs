@@ -11,7 +11,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 纯 <see cref="IDbAccess"/> 层的真库用户场景回归：参数化读写往返（ExecuteReader/Scalar/NonQuery）、
     /// 插值参数化防注入、DataSet 结果集、连接作用域内「原生 ADO.NET 连接 + 临时表」混合工作流
     /// （原生命令建表插数 ↔ 框架命令互操作 ↔ FromSql 实体映射链式查询）。
-    /// 临时表会话可见性依赖「作用域共享同一连接」，是真实业务批处理的标准形态。
+    /// <para>临时表会话可见性依赖「作用域共享同一连接」，是真实业务批处理的标准形态。</para>
     /// </summary>
     public abstract class RawDbAccessScenarioTestsBase : RealDbTestBase
     {
@@ -36,14 +36,15 @@ namespace Xbc.DbAccess.IntegrationTests
             };
         }
 
-        /// <summary>Oracle 的全局临时表定义持久存在（跨会话），建表前与用例尾均需容错清理（SQLCODE -942 = 对象不存在）。</summary>
+        /// <summary>Oracle 的全局临时表定义持久存在（跨会话），建表前与用例尾均需容错清理（SQLCODE -942 = 对象不存在）。
+        /// 表名以带引号小写形式创建，DROP 必须同样引用（未引用名按大写解析，删除落空会遗留对象）。</summary>
         private async Task DropOracleGttTolerantAsync()
         {
             if (Dialect != RealDbDialect.Oracle)
                 return;
 
             await DbAccess.ExecuteNonQueryAsync(
-                $"BEGIN EXECUTE IMMEDIATE 'DROP TABLE {TempTableName}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;");
+                $"BEGIN EXECUTE IMMEDIATE 'DROP TABLE {Qi(TempTableName)}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;");
         }
 
         [SkippableFact]
@@ -60,7 +61,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             // 参数化 NonQuery：含引号/分号/注释符/中文特殊字符的值经参数绑定原样落库（结构性防注入语义）
             var affected = await DbAccess.ExecuteNonQueryAsync(
-                $"UPDATE {Qi("it_raw_product")} SET {Qi("Price")} = @price WHERE {Qi("Name")} = @name",
+                $"UPDATE {Qi("it_raw_product")} SET {Qi("Price")} = {P("price")} WHERE {Qi("Name")} = {P("name")}",
                 new[]
                 {
                     DbAccess.CreateParameter("price", 99.9m),
@@ -75,7 +76,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             // 参数化 Reader：手动流式遍历（用户直接消费 ADO.NET 读取器的场景）
             await using var reader = await DbAccess.ExecuteReaderAsync(
-                $"SELECT {Qi("Name")}, {Qi("Price")} FROM {Qi("it_raw_product")} WHERE {Qi("Stock")} >= @min ORDER BY {Qi("Price")}",
+                $"SELECT {Qi("Name")}, {Qi("Price")} FROM {Qi("it_raw_product")} WHERE {Qi("Stock")} >= {P("min")} ORDER BY {Qi("Price")}",
                 new[] { DbAccess.CreateParameter("min", 4) });
             var names = new List<string>();
             while (await reader.ReadAsync())
@@ -145,7 +146,10 @@ namespace Xbc.DbAccess.IntegrationTests
 
                 using (var insertCmd = rawConnection.CreateCommand())
                 {
-                    insertCmd.CommandText = $"INSERT INTO {tempRef} ({Qi("Name")}, {Qi("Amount")}) VALUES ('batch_a', 100), ('batch_b', 200)";
+                    // 多值 VALUES 子句仅 PostgreSQL/MySQL/SQLite/SQL Server 支持，Oracle 用 INSERT ALL ... SELECT 1 FROM DUAL 等价写入两行
+                    insertCmd.CommandText = Dialect == RealDbDialect.Oracle
+                        ? $"INSERT ALL INTO {tempRef} ({Qi("Name")}, {Qi("Amount")}) VALUES ('batch_a', 100) INTO {tempRef} ({Qi("Name")}, {Qi("Amount")}) VALUES ('batch_b', 200) SELECT 1 FROM DUAL"
+                        : $"INSERT INTO {tempRef} ({Qi("Name")}, {Qi("Amount")}) VALUES ('batch_a', 100), ('batch_b', 200)";
                     Assert.Equal(2, await insertCmd.ExecuteNonQueryAsync());
                 }
 
@@ -155,7 +159,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
                 // 场景 C：框架参数化写入临时表，原生命令回读（双向互操作）
                 Assert.Equal(1, await DbAccess.ExecuteNonQueryAsync(
-                    $"INSERT INTO {tempRef} ({Qi("Name")}, {Qi("Amount")}) VALUES (@n, @a)",
+                    $"INSERT INTO {tempRef} ({Qi("Name")}, {Qi("Amount")}) VALUES ({P("n")}, {P("a")})",
                     new[] { DbAccess.CreateParameter("n", "framework_row"), DbAccess.CreateParameter("a", 300) }));
 
                 using (var readCmd = rawConnection.CreateCommand())

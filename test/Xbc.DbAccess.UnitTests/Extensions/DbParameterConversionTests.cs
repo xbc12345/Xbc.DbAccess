@@ -163,7 +163,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         {
             var dict = new Dictionary<string, object> { { "Ids", new[] { 1, 2 } } };
 
-            // 占位符仅存在于字面量内（引用感知不命中）→ 视为参数名未找到（此前会误改写字面量内容）
+            // 占位符仅存在于字面量内（引用感知不命中）→ 视为参数名未找到，不会误改写字面量内容
             string sql = "SELECT * FROM T WHERE Memo = '参考 @Ids 写法'";
             Assert.Throws<ArgumentException>(() =>
             {
@@ -240,7 +240,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             Assert.Single(parameters);
             Assert.Equal("@Name", parameters[0].ParameterName);
-            // null 值经参数构建器归一为 DBNull
+            // null 值经参数构建器转为 DBNull
             Assert.Equal(DBNull.Value, parameters[0].Value);
         }
 

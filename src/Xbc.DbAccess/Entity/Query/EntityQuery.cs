@@ -27,7 +27,7 @@ namespace Xbc.DbAccess.Entity
         #region 导航链与装配
         /// <summary>
         /// 包含导航属性，返回可继续 Include/ThenInclude 的查询对象（排序/窗口状态随新实例传递）。
-        /// <para>本类型是无导航链的起点，重复 Include 的幂等去重由返回类型承担（见 <see cref="IIncludableEntityQuery{T,TPrevious}.Include"/>）。</para>
+        /// <para>本类型是无导航链的起点，重复 Include 的幂等去重由返回类型承担。</para>
         /// </summary>
         public IIncludableEntityQuery<T, TResult> Include<TResult>(Expression<Func<T, TResult>> selector)
         {

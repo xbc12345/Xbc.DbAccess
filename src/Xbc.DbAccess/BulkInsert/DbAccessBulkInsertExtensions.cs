@@ -11,8 +11,9 @@ namespace Xbc.DbAccess
     {
         /// <summary>
         /// 异步 bulk 插入行数据。方言有原生批量写入 API 时走原生路径，否则回退批量 INSERT（多值 INSERT 自动分批，或事务内逐条 + 命令复用）。
-        /// <para>自增列不回填生成的 ID；行值须已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与列集一一对应。
-        /// 整批在事务中执行（已有活动事务时嵌套为保存点子事务）；<paramref name="options"/> 仅原生路径生效。</para>
+        /// <para>自增列不回填生成的 ID。</para>
+        /// <para>行值须已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与列集一一对应。</para>
+        /// <para>整批在事务中执行（已有活动事务时嵌套为保存点子事务）；<paramref name="options"/> 仅原生路径生效。</para>
         /// <para>原生路径行为边界随方言不同：如 SQL Server 的 SqlBulkCopy 默认不校验 CHECK/FK 约束、不触发触发器，
         /// PostgreSQL 的 COPY 强制校验约束，跨方言迁移须留意。</para>
         /// </summary>
@@ -274,7 +275,7 @@ namespace Xbc.DbAccess
                 for (int c = 0; c < context.Columns.Count; c++)
                 {
                     // 带批内行索引的参数名经分配器防撞（如恰好存在名为 Name_0 的列时自动让位）
-                    var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate(context.Columns[c].ColumnName + "_" + i), row[c]);
+                    var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate(context.Columns[c].ColumnName, i), row[c]);
                     values.Add(dbParameter.ParameterName);
                     parametersList.Add(dbParameter);
                 }

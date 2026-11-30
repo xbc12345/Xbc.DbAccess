@@ -11,7 +11,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// EntitySet 的 RETURNING INTO 插入路径单元测试（Oracle 自增 ID 回填）。
     /// <para>无 Oracle 服务器环境：以真实 Oracle 方言/SQL 构建器/参数构建器 + 模拟 ADO 管道驱动完整执行路径，
     /// 模拟命令在 ExecuteNonQuery 时向输出参数写回自增 ID（Oracle NUMBER 经 ODP.NET 回传为 decimal），
-    /// 验证 SQL 生成、输出参数注册与实体回填；真实数据库行为由使用方在 Oracle 环境验证。</para>
+    /// 验证 SQL 生成、输出参数注册与实体回填。</para>
+    /// <para>真实数据库行为由使用方在 Oracle 环境验证。</para>
     /// </summary>
     public class EntitySetReturningIntoTests
     {

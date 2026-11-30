@@ -751,7 +751,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_StringIsNullOrWhiteSpace_OnOracleUsesTrimIsNull()
         {
-            // 空串即 NULL 方言：TRIM(' ') 归一化为 NULL，"= ''" 永不命中空白串，判定基准改写为 TRIM 产物 IS NULL
+            // 空串即 NULL 方言：TRIM(' ') 统一为 NULL，"= ''" 永不命中空白串，判定基准改写为 TRIM 产物 IS NULL
             //（Trim判定 == null 经 null 特判自然产出；变换落 LTRIM(RTRIM(col)) 嵌套形式，全方言兼容）
             var result = Translate(r => string.IsNullOrWhiteSpace(r.Name), dialect: new NeutralDialect(treatsEmptyStringAsNull: true));
 
@@ -1033,7 +1033,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_CharValueOnCharColumn_NormalizesToChar()
         {
-            // char 列 == 'A'：编译器把 char 提升为 int，值须按列类型归一回 char（Int32 在 MySQL/SQLite 字符列上静默不命中）
+            // char 列 == 'A'：编译器把 char 提升为 int，值须按列类型对齐回 char（Int32 在 MySQL/SQLite 字符列上静默不命中）
             var result = Translate(r => r.Grade == 'A');
 
             Assert.Equal("Grade = @Grade", result.WhereClause);
@@ -1043,7 +1043,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_ContainsCharValue_TranslatesAsLike()
         {
-            // net8 的 Contains('A') char 重载：归一为单字符字符串走 LIKE（与其余字符串白名单方法一致）
+            // net8 的 Contains('A') char 重载：转为单字符字符串走 LIKE（与其余字符串白名单方法一致）
             var result = Translate(r => r.Name.Contains('A'));
 
             Assert.Equal("Name LIKE @Name ESCAPE '!'", result.WhereClause);
@@ -1522,12 +1522,12 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 形态矩阵回归（第四轮审查沉淀）
+        #region 形态矩阵回归
 
         [Fact]
         public void Translate_LongValueOnIntColumn_ParameterizesAsLongValue()
         {
-            // int 列 vs long 字面值：编译器把列提升为 long 后比较，值按列类型归一为 Int32（与列同型，避免严格方言的类型不匹配）
+            // int 列 vs long 字面值：编译器把列提升为 long 后比较，值按列类型对齐为 Int32（与列同型，避免严格方言的类型不匹配）
             var result = Translate(r => r.Age == 18L);
 
             Assert.Equal("Age = @Age", result.WhereClause);
@@ -1707,7 +1707,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_FractionalDoubleOnIntColumn_KeepsOriginalValue()
         {
-            // r.Age == 3.7：Age 提升为 double 与常量比较，值带非零小数部分，若归一为 int 会静默舍入成 4，
+            // r.Age == 3.7：Age 提升为 double 与常量比较，值带非零小数部分，若转为 int 会静默舍入成 4，
             // WHERE Age = 4 改写匹配行集（错数据）。防护保持原值 3.7 交数据库隐式比较（自然不命中，与手写 SQL 一致）
             var result = Translate(r => r.Age == 3.7);
 
@@ -1751,7 +1751,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_IntegralDoubleOnIntColumn_NormalizesLosslessly()
         {
-            // 42.0 无小数部分：无损归一为 int 42（与列同型，保留索引比较；拦截它反而误伤合法写法）
+            // 42.0 无小数部分：无损对齐为 int 42（与列同型，保留索引比较；拦截它反而误伤合法写法）
             var result = Translate(r => r.Age == 42.0);
 
             Assert.Equal("Age = @Age", result.WhereClause);
@@ -1771,7 +1771,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_FractionalDoubleWithComparisonOperator_KeepsOriginalValue()
         {
-            // 守卫在 ConvertToDb 值归一层，与比较运算符无关（>、<、>= 同理）
+            // 守卫在 ConvertToDb 值转换层，与比较运算符无关（>、<、>= 同理）
             var result = Translate(r => r.Age > 3.7);
 
             Assert.Equal("Age > @Age", result.WhereClause);
@@ -1797,7 +1797,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_WidenedLongEqualsCall_ParameterizesAsColumnValue()
         {
-            // x.Age.Equals(5L)：long 实参经装箱绑定 Equals，求值后按接收者类型还原转换节点（long→int），参数值归一为列同型 int 5
+            // x.Age.Equals(5L)：long 实参经装箱绑定 Equals，求值后按接收者类型还原转换节点（long→int），参数值转为列同型 int 5
             var result = Translate(r => r.Age.Equals(5L));
 
             Assert.Equal("Age = @Age", result.WhereClause);

@@ -39,7 +39,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="dbAccess">数据库访问对象。</param>
         /// <param name="sql">原始 SQL 语句。</param>
         /// <param name="parameters">查询参数。</param>
-        /// <param name="orderings">查询级排序链；null 归一为空列表（无排序）。</param>
+        /// <param name="orderings">查询级排序链；null 按空列表处理（无排序）。</param>
         /// <param name="skip">窗口跳过行数；null 表示未设置。</param>
         /// <param name="take">窗口取行数；null 表示未设置。</param>
         /// <param name="distinct">去重状态；false 表示未设置。</param>
@@ -392,7 +392,7 @@ namespace Xbc.DbAccess.Entity
 
             // 转换器守卫（JSON 已在上方拦下）：存储值序与属性值序可能不一致
             if (column.HasConverterTransform)
-                throw new NotSupportedException($"属性 '{column.PropertyName}' 的存储值经自定义转换器变换，存储值的序与属性值的序可能不一致，不支持排序/聚合，请改用存储类型一致的属性。");
+                throw new NotSupportedException($"属性 '{column.PropertyName}' 的存储值经转换器变换（列级或全局注册），存储值与属性值不同，不支持排序/聚合，请改用存储类型一致的属性。");
 
             return column;
         }
@@ -412,9 +412,9 @@ namespace Xbc.DbAccess.Entity
             sqlBuilder.AppendLine(SqlFormatter.IndentLines(innerSql));
             sqlBuilder.AppendLine($") {SqlIdentifierHelper.Generate("q")}");
 
-            // COUNT 的结果经实体列值转换链归一（不同驱动返回 int/long/decimal 不一），框架内部不走扩展方法（param 转换层多余）
+            // COUNT 的结果经实体列值转换链转换（不同驱动返回 int/long/decimal 不一），框架内部不走扩展方法（param 转换层多余）
             var result = await dbAccess.ExecuteScalarAsync(sqlBuilder.ToString(), originalParameters, cancellationToken).ConfigureAwait(false);
-            return EntityValueConverter.ConvertFrom<long>(result);
+            return EntityValueConverter.FromDbValue<long>(result);
         }
 
         /// <summary>
@@ -430,9 +430,9 @@ namespace Xbc.DbAccess.Entity
             sqlBuilder.AppendLine(SqlFormatter.IndentLines(innerSql));
             sqlBuilder.AppendLine(") THEN 1 ELSE 0 END" + sqlDialect.ScalarSelectFromClause);
 
-            // CASE WHEN 的 1/0 经实体列值转换链归一（不同驱动对 CASE 表达式的返回类型不一：int/long/decimal），== 1 判真
+            // CASE WHEN 的 1/0 经实体列值转换链转换（不同驱动对 CASE 表达式的返回类型不一：int/long/decimal），== 1 判真
             var result = await dbAccess.ExecuteScalarAsync(sqlBuilder.ToString(), originalParameters, cancellationToken).ConfigureAwait(false);
-            return EntityValueConverter.ConvertFrom<int>(result) == 1;
+            return EntityValueConverter.FromDbValue<int>(result) == 1;
         }
 
         /// <summary>
@@ -461,9 +461,9 @@ namespace Xbc.DbAccess.Entity
             sqlBuilder.AppendLine($"    WHERE NOT ({translation.WhereClause})");
             sqlBuilder.AppendLine(") THEN 1 ELSE 0 END" + sqlDialect.ScalarSelectFromClause);
 
-            // CASE WHEN 的 1/0 经实体列值转换链归一为 bool（非零为 true），与 AnyAsync 同链路
+            // CASE WHEN 的 1/0 经实体列值转换链转换为 bool（非零为 true），与 AnyAsync 同链路
             var result = await dbAccess.ExecuteScalarAsync(sqlBuilder.ToString(), allParameters, cancellationToken).ConfigureAwait(false);
-            return EntityValueConverter.ConvertFrom<bool>(result);
+            return EntityValueConverter.FromDbValue<bool>(result);
         }
 
         /// <summary>
@@ -479,7 +479,7 @@ namespace Xbc.DbAccess.Entity
             var column = ResolveMappedColumn(selector);
             var result = await ExecuteAggregateScalarAsync(column, "SUM", cancellationToken).ConfigureAwait(false);
 
-            // DBNull → null（无匹配行/全 NULL 值行），其余经 Convert.ToDecimal 归一（驱动返回类型不一：int/long/double/decimal）
+            // DBNull → null（无匹配行/全 NULL 值行），其余经 Convert.ToDecimal 统一（驱动返回类型不一：int/long/double/decimal）
             return result == null || result == DBNull.Value
                 ? null :
                 Convert.ToDecimal(result);
@@ -499,7 +499,7 @@ namespace Xbc.DbAccess.Entity
             var column = ResolveMappedColumn(selector);
             var result = await ExecuteAggregateScalarAsync(column, "AVG", cancellationToken).ConfigureAwait(false);
 
-            // DBNull → null（无匹配行/全 NULL 值行），其余经 Convert.ToDecimal 归一（驱动返回类型不一：int/long/double/decimal）
+            // DBNull → null（无匹配行/全 NULL 值行），其余经 Convert.ToDecimal 统一（驱动返回类型不一：int/long/double/decimal）
             return result == null || result == DBNull.Value
                 ? null :
                 Convert.ToDecimal(result);
@@ -507,7 +507,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 异步求查询结果中指定列的最大值（MAX 包裹查询）。选择器仅支持单级映射列访问。
-        /// <para>无匹配行时返回 null；NULL 值行不参与比较。结果经实体列值转换链归一，兼容不同引擎的返回类型差异。</para>
+        /// <para>无匹配行时返回 null；NULL 值行不参与比较。结果经实体列值转换链转换，兼容不同引擎的返回类型差异。</para>
         /// </summary>
         /// <typeparam name="TResult">选择器返回类型（非可空列的属性类型）。</typeparam>
         /// <param name="selector">列选择器，如 <c>x => x.Amount</c>。</param>
@@ -523,7 +523,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 异步求查询结果中指定可空列的最大值。可空列重载：选择器返回类型为 <typeparamref name="TResult"/> 的可空形式。
         /// </summary>
-        /// <typeparam name="TResult">选择器返回类型的基础类型（可空列属性类型归一后的基础值类型）。</typeparam>
+        /// <typeparam name="TResult">选择器返回类型的基础类型（可空列属性类型对齐后的基础值类型）。</typeparam>
         /// <param name="selector">可空列选择器，如 <c>x => x.Score</c>。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>列最大值；无匹配行时返回 null。</returns>
@@ -536,7 +536,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 异步求查询结果中指定列的最小值（MIN 包裹查询）。选择器仅支持单级映射列访问。
-        /// <para>无匹配行时返回 null；NULL 值行不参与比较。结果经实体列值转换链归一，兼容不同引擎的返回类型差异。</para>
+        /// <para>无匹配行时返回 null；NULL 值行不参与比较。结果经实体列值转换链转换，兼容不同引擎的返回类型差异。</para>
         /// </summary>
         /// <typeparam name="TResult">选择器返回类型（非可空列的属性类型）。</typeparam>
         /// <param name="selector">列选择器，如 <c>x => x.Amount</c>。</param>
@@ -552,7 +552,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 异步求查询结果中指定可空列的最小值。可空列重载：选择器返回类型为 <typeparamref name="TResult"/> 的可空形式。
         /// </summary>
-        /// <typeparam name="TResult">选择器返回类型的基础类型（可空列属性类型归一后的基础值类型）。</typeparam>
+        /// <typeparam name="TResult">选择器返回类型的基础类型（可空列属性类型对齐后的基础值类型）。</typeparam>
         /// <param name="selector">可空列选择器，如 <c>x => x.Score</c>。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>列最小值；无匹配行时返回 null。</returns>
@@ -626,7 +626,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 将聚合结果转换为可空值类型 TResult：DBNull/null 返回 null，其余经实体列值转换链归一（与读取路径的列值转换一致），
+        /// 将聚合结果转换为可空值类型 TResult：DBNull/null 返回 null，其余经实体列值转换链转换（与读取路径的列值转换一致），
         /// 兼容不同驱动对 MAX/MIN 的返回类型差异。
         /// </summary>
         /// <typeparam name="TResult">目标基础值类型（选择器签名中的可空形式的基础类型）。</typeparam>
@@ -637,13 +637,13 @@ namespace Xbc.DbAccess.Entity
             if (result == null || result == DBNull.Value)
                 return null;
 
-            return (TResult?)EntityValueConverter.ConvertFrom(result, typeof(TResult));
+            return (TResult?)EntityValueConverter.FromDbValue(result, typeof(TResult));
         }
         #endregion
 
         #region Select 投影
         /// <summary>
-        /// 投影：将查询结果投影为映射列的值（单列成员访问、匿名类型多列、元组多列、命名类型带参构造或命名类型初始化器，接口说明见 <see cref="IEntityQuery{T}.Select{TResult}"/>）。
+        /// 投影：将查询结果投影为映射列的值（单列成员访问、匿名类型多列、元组多列、命名类型带参构造或命名类型初始化器）。
         /// </summary>
         /// <typeparam name="TResult">投影结果类型：单列为属性类型，多列为匿名类型、元组（ValueTuple）、带参构造的命名类型（编译器按实参绑定的构造函数）或命名类型（无参构造 + 对象初始化器）。</typeparam>
         /// <param name="selector">映射列选择器表达式。</param>
@@ -668,8 +668,8 @@ namespace Xbc.DbAccess.Entity
         /// 元组字面量在表达式树中不可编译（CS8143），仅支持 Create 调用形态且无元素名）；
         /// 命名类型带参构造（<c>x => new Dto(x.A, x.B)</c>）→ 实参序多列（编译器按实参类型绑定的构造函数位置映射，多构造重载时由编译器按实参类型选定其一）；
         /// 命名类型初始化器（<c>x => new Dto {{ M1 = x.A, M2 = x.B }}</c>）→ 绑定序多列（无参构造 + 按成员名赋值，要求目标成员可写）。
-        /// <para>映射形态识别与共同守卫（带参构造 + 初始化器混合形态、非简单赋值绑定）由 <see cref="MemberMappingParser"/> 单点执行；
-        /// 剩余校验（抛 <see cref="NotSupportedException"/>）：空形态（零配对）、带参构造的构造函数归属/参数数不符（手搭树）、重复绑定同一成员、绑定到只读成员、绑定右侧非映射列（由 <see cref="EntityMetadata.ResolveColumn"/> 拒绝）。</para>
+        /// <para>映射形态识别与共同守卫（带参构造 + 初始化器混合形态、非简单赋值绑定）由 <see cref="MemberMappingParser"/> 单点执行。</para>
+        /// <para>剩余校验（抛 <see cref="NotSupportedException"/>）：空形态（零配对）、带参构造的构造函数归属/参数数不符（手搭树）、重复绑定同一成员、绑定到只读成员、绑定右侧非映射列（由 <see cref="EntityMetadata.ResolveColumn"/> 拒绝）。</para>
         /// </summary>
         /// <param name="selector">投影选择器表达式。</param>
         /// <returns>投影映射计划（结果形态 + 投影列组 + 成员绑定，列序 = 结果集列序）。</returns>
@@ -773,8 +773,8 @@ namespace Xbc.DbAccess.Entity
         #region keyset 分页
         /// <summary>
         /// 异步 keyset 分页：按键集排序返回游标之后的下一页（排序方向上的后续行）。
-        /// <para>键集与方向即查询级排序链（OrderBy/ThenBy），须先设置排序；最后一个键应为唯一列（如主键），否则同键行可能跨页丢失或重复。
-        /// 键集条件以展开的 OR 链生成，全方言可移植；与 Skip/Take 窗口互斥（游标定位与 offset 是两种行定位方式）。</para>
+        /// <para>键集与方向即查询级排序链（OrderBy/ThenBy），须先设置排序；最后一个键应为唯一列（如主键），否则同键行可能跨页丢失或重复。</para>
+        /// <para>键集条件以展开的 OR 链生成，全方言可移植；与 Skip/Take 窗口互斥（游标定位与 offset 是两种行定位方式）。</para>
         /// </summary>
         /// <param name="cursor">游标实体（上一页最后一条），null 表示从第一页开始。</param>
         /// <param name="pageSize">页大小，必须为正数。</param>
@@ -842,7 +842,7 @@ namespace Xbc.DbAccess.Entity
                     if (rawValue == null)
                         throw new ArgumentException($"游标实体的键列 '{column.PropertyName}' 值为 null，keyset 分页要求键列为非空列。", nameof(cursor));
 
-                    keysetParameters[i] = column.CreateParameter(parameterBuilder, allocator, rawValue);
+                    keysetParameters[i] = column.CreateParameterForProperty(parameterBuilder, allocator, rawValue);
 
                     if (i > 0)
                         clause.Append(" OR ");

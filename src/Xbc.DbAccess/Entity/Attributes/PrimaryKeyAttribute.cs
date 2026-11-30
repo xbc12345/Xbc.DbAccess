@@ -21,7 +21,8 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 主键列的数据库类型。
         /// <para>string/Guid 主键可借此指定列类型（如 <see cref="DbType.AnsiString"/>，匹配 varchar 列避免隐式转换），
-        /// 用于写路径（插入/更新/删除/查找）生成数据库参数时指定参数的数据库类型；查询映射按 .NET 类型推断，不受此配置影响。</para>
+        /// 用于写路径（插入/更新/删除/查找）生成数据库参数时指定参数的数据库类型。</para>
+        /// <para>查询映射按 .NET 类型推断，不受此配置影响。</para>
         /// <para><b>取值约束：仅接受 <see cref="System.Data.DbType"/> 枚举值。</b>
         /// null（默认）表示未指定，按 .NET 类型推断；赋值必须为枚举成员，赋其他类型（如字符串字面量 <c>"AnsiString"</c>、
         /// 整数常量）会在构建元数据时抛 <see cref="InvalidOperationException"/>。</para>

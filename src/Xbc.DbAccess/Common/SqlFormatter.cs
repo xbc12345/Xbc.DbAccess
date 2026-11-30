@@ -8,14 +8,15 @@ namespace Xbc.DbAccess.Common
     internal static class SqlFormatter
     {
         /// <summary>
-        /// 引用状态机单步：计算 SQL 在位置 <paramref name="i"/> 处的引用状态转移。覆盖字符串字面量与引用标识符
-        /// （单引号/双引号/反引号，''/""/`` 双写转义），供「仅对引用外文本操作」的扫描场景共用：
-        /// 整体缩进（<see cref="IndentLines"/>）、参数占位符替换、ORDER BY 子句检测等，引用词法规则单点维护于此。
+        /// 引用状态机单步：计算 SQL 在位置 <paramref name="i"/> 处的引用状态转移。
+        /// <para>覆盖字符串字面量与引用标识符（单引号/双引号/反引号，''/""/`` 双写转义），
+        /// 供「仅对引用外文本操作」的扫描场景共用：整体缩进（<see cref="IndentLines"/>）、参数占位符替换、
+        /// ORDER BY 子句检测等，引用词法规则单点维护于此。</para>
         /// <para>使用约定：调用方在扫描循环内以 <c>var consumed = ConsumeQuoteChar(sql, i, sql[i], ref quote);</c> 调用，
         /// consumed 大于 0 表示该字符属于引用上下文（按 consumed 推进并跳过引用外动作）；返回 0 表示引用外普通字符，
-        /// 调用方执行自身动作后推进 1。已知局限：方言特有转义（如 MySQL 的 <c>\'</c>）可能误判引用边界；
-        /// SQL Server 方括号标识符未纳入引用识别，标识符内含引号字符（如 <c>[O'Brien]</c>）会误开引用状态。
-        /// 框架 SQL 的值均参数化传递，上述形态属罕见场景。</para>
+        /// 调用方执行自身动作后推进 1。</para>
+        /// <para>已知局限：方言特有转义（如 MySQL 的 <c>\'</c>）可能误判引用边界；SQL Server 方括号标识符未纳入引用识别，
+        /// 标识符内含引号字符（如 <c>[O'Brien]</c>）会误开引用状态。框架 SQL 的值均参数化传递，上述形态属罕见场景。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="i">当前扫描位置。</param>
@@ -52,7 +53,7 @@ namespace Xbc.DbAccess.Common
         /// 将多行 SQL 整体缩进：每一行（含首行）前置指定层数的缩进（每层 4 个空格），
         /// 供派生表包裹等嵌入场景使内嵌 SQL 与包裹层对齐嵌套层级。
         /// <para>词法感知（<see cref="ConsumeQuoteChar"/>）：引用内的换行不缩进、不转换（避免值漂移），
-        /// 结构换行原样保留换行风格（不篡改 CRLF/LF）。已知局限见 <see cref="ConsumeQuoteChar"/>。</para>
+        /// 结构换行原样保留换行风格（不篡改 CRLF/LF）。</para>
         /// </summary>
         /// <param name="sql">SQL 语句（可多行）。</param>
         /// <param name="levels">缩进层数；小于 1 时不缩进，原引用返回。</param>

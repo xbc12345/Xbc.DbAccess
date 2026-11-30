@@ -7,7 +7,8 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
     /// <summary>
     /// SQLite 方言变体（测试替身）：SQL 生成、参数构建与 SQLite 完全一致，仅调整批量写入执行策略与批次上限。
     /// <para>标准 SQLite 方言恒为逐条策略（<see cref="ISqlDialect.PreferRowByRowBatchInsert"/> 为 true）且参数上限固定，
-    /// 多值 INSERT 策略分支与参数超限分批分支在 SQLite 真库下不可达；本变体以真实 SQLite 引擎执行真库测试的同时
+    /// 多值 INSERT 策略分支与参数超限分批分支在 SQLite 真库下不可达。</para>
+    /// <para>本变体以真实 SQLite 引擎执行真库测试的同时
     /// 使这些分支可达（批次上限缩小以小数据集即可覆盖满批/尾批/跨批划分）。</para>
     /// </summary>
     internal sealed class VariantSqliteDialect : ISqlDialect

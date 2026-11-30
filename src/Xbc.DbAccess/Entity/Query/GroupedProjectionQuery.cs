@@ -8,8 +8,8 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 分组投影执行器（键列、聚合列与键/聚合多列组合）：以分组层 SQL（SELECT 键列与聚合别名 + GROUP BY/HAVING）为源，
-    /// 外层按 Select 项配对序裁剪（SELECT 项引用 FROM (分组层) p），复用分组排序与窗口路径；
-    /// 列值读取经 <see cref="EntityMapper{T}"/> 的统一投影 mapper（COUNT 类聚合列无源列元数据，走 mapper 裸读取分支）。
+    /// 外层按 Select 项配对序裁剪（SELECT 项引用 FROM (分组层) p），复用分组排序与窗口路径。
+    /// <para>列值读取经 <see cref="EntityMapper{T}"/> 的统一投影 mapper（COUNT 类聚合列无源列元数据，走 mapper 裸读取分支）。</para>
     /// <para>执行骨架与 <see cref="ProjectedEntityQuery{T, TResult}"/> 一致（单条截断/全量投影两段构建、派生表包裹追加外层排序），
     /// 差异仅 SQL 组装层与参数清单（HAVING 参数并入执行参数）。</para>
     /// </summary>
@@ -281,8 +281,8 @@ namespace Xbc.DbAccess.Entity
         /// （结构性防注入），分组层暴露的超集在此外层裁剪为恰好 Select 项数列，位置映射契约由此保持。
         /// <para>outputDistinct 时 SELECT 前缀加 DISTINCT：分组路径唯一的去重接线点，窗口态时 DISTINCT 在窗口外层
         /// （先取组页后去重）；纯聚合投影的行可重复时去重有实际作用，投影含键列时为无害冗余。</para>
-        /// <para>有排序时在外层追加 ORDER BY 兑现行序（窗口层不追加的行序在此补齐）；
-        /// DISTINCT 下排序列必须在 select 列表内，排序引用未投影的聚合时交数据库报错（不守卫）。</para>
+        /// <para>有排序时在外层追加 ORDER BY 兑现行序（窗口层不追加的行序在此补齐）。</para>
+        /// <para>DISTINCT 下排序列必须在 select 列表内，排序引用未投影的聚合时交数据库报错（不守卫）。</para>
         /// </summary>
         private string WrapTrimSelect(string innerSql, GroupedLayerBuilder.GroupedLayer layer)
         {

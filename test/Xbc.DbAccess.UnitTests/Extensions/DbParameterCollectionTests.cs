@@ -5,7 +5,7 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Extensions
 {
     /// <summary>
-    /// DbParameterCollection 的单元测试：添加/访问/移除、名称大小写不敏感与前缀归一化、
+    /// DbParameterCollection 的单元测试：添加/访问/移除、名称大小写不敏感与前缀统一、
     /// 重复名守卫、输出/返回值参数与 ICollection 实现（mock 构建器消除方言差异）。
     /// </summary>
     public class DbParameterCollectionTests
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             collection.Add(parameter);
 
-            // 手工参数名经归一化存储键，与字符串添加路径一致
+            // 手工参数名经统一存储键，与字符串添加路径一致
             Assert.True(collection.Contains("Age"));
             Assert.Equal(20, collection.GetValue<int>("age"));
         }
@@ -235,7 +235,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             collection.Add(first);
             collection.Add(second);
 
-            // Contains/Remove 按 DbParameter 实例（含手工无前缀参数名归一化）
+            // Contains/Remove 按 DbParameter 实例（含手工无前缀参数名统一）
             Assert.Contains(first, collection);
             var array = new DbParameter[4];
             collection.CopyTo(array, 1);

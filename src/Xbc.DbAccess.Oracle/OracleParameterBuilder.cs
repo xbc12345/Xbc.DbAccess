@@ -27,17 +27,24 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// Oracle 布尔值域归一：bool 转换为 decimal 的 1/0（Oracle 无原生布尔类型），单条与 bulk 两条写入路径共用。
+        /// Oracle 参数值域转换：bool 转换为 decimal 的 1/0（Oracle 无原生布尔类型）；Guid 转换为 16 字节数组
+        /// （ODP.NET 拒绝 Guid 直接绑定，RAW(16) 列语义按字节绑定），单条与 bulk 两条写入路径共用。
         /// </summary>
         /// <param name="value">参数值。</param>
-        /// <returns>归一后的值，非 bool 原样返回。</returns>
-        internal static object NormalizeBoolean(object value)
+        /// <returns>转换后的值，非 bool/Guid 原样返回。</returns>
+        internal static object NormalizeValue(object value)
         {
-            return value is bool b ? (b ? 1m : 0m) : value;
+            if (value is bool b)
+                return b ? 1m : 0m;
+
+            if (value is Guid guid)
+                return guid.ToByteArray();
+
+            return value;
         }
 
         /// <summary>
-        /// 创建数据库参数，bool 参数值归一为 decimal 的 1/0（Oracle 无原生布尔类型）。
+        /// 创建数据库参数，bool 参数值转为 decimal 的 1/0（Oracle 无原生布尔类型）。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
@@ -47,9 +54,9 @@ namespace Xbc.DbAccess.Oracle
         /// <returns></returns>
         public override DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
-            // bool → 1/0 归一为 decimal（与 NUMBER 列域一致）；显式配置的 DbType.Boolean 同步剥离，
+            // bool → 1/0 转为 decimal（与 NUMBER 列域一致）；显式配置的 DbType.Boolean 同步剥离，
             // ODP.NET 对 Boolean DbType 映射 PL/SQL BOOLEAN，与 NUMBER 列比较时抛 ORA-00932（读路径按非零转 true 已兼容）
-            value = NormalizeBoolean(value);
+            value = NormalizeValue(value);
             if (dbType == DbType.Boolean)
                 dbType = null;
 

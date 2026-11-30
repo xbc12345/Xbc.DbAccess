@@ -57,7 +57,7 @@ namespace Xbc.DbAccess.Oracle
                 long endRow = offset + fetch;// 计算结束行号
 
                 // 使用 ROWNUM 实现，兼容 Oracle 11g 及以下版本
-                // querySql 由调用方保证不带顶层 ORDER BY（见方法说明），排序在此处唯一追加
+                // querySql 由调用方保证不带顶层 ORDER BY，排序在此处唯一追加
                 // 内层别名与行号别名带随机段防撞：实体列名恰为 t/rn（Oracle 未引用别名折叠为大写 T/RN，
                 // 声明为精确 "T"/"RN" 时相撞）时固定别名会产生内联视图列名重复（ORA-00918）
                 var innerAlias = SqlIdentifierHelper.Generate("t");

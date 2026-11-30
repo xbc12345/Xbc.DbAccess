@@ -476,8 +476,8 @@ namespace Xbc.DbAccess
 #if !NETFRAMEWORK
         /// <summary>
         /// 返回列架构信息（<see cref="DbColumn"/> 模型），实现 <see cref="IDbColumnSchemaGenerator"/> 接口。
-        /// <para><c>DbDataReaderExtensions.GetColumnSchema()</c> 扩展方法按本接口识别；内部读取器实现了接口
-        /// （如 SqlDataReader）时直接透传其结果。.NET Framework 4.6.2 未提供此接口，故不在此目标框架实现。</para>
+        /// <para><c>DbDataReaderExtensions.GetColumnSchema()</c> 扩展方法按本接口识别；内部读取器实现了接口（如 SqlDataReader）时直接透传其结果。</para>
+        /// <para>.NET Framework 4.6.2 未提供此接口，故不在此目标框架实现。</para>
         /// </summary>
         /// <returns>列架构描述集合。</returns>
         public ReadOnlyCollection<DbColumn> GetColumnSchema()

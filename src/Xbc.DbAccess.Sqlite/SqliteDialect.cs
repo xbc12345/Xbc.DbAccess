@@ -27,9 +27,10 @@ namespace Xbc.DbAccess.Sqlite
         public override IInsertIdentityDialect InsertIdentity => SqliteInsertIdentityDialect.Instance;
 
         /// <summary>
-        /// 单条 SQL 语句允许的最大参数数量。SQLite 3.32.0 起 SQLITE_MAX_VARIABLE_NUMBER 默认值已提升至 32766，
-        /// 本库捆绑的 System.Data.SQLite（>= 1.0.116）自带 SQLite 3.39+，引擎版本随包依赖锁定而非运行环境决定，
-        /// 故直接取 32766。仅当自行替换为 3.32 之前的原生引擎时需注意该上限会降回 999。
+        /// 单条 SQL 语句允许的最大参数数量。
+        /// <para>SQLite 3.32.0 起 SQLITE_MAX_VARIABLE_NUMBER 默认值已提升至 32766，本库捆绑的 System.Data.SQLite（>= 1.0.116）自带 SQLite 3.39+，
+        /// 引擎版本随包依赖锁定而非运行环境决定，故直接取 32766。</para>
+        /// <para>仅当自行替换为 3.32 之前的原生引擎时需注意该上限会降回 999。</para>
         /// </summary>
         public override int MaxParameterCount => 32766;
 
@@ -39,8 +40,9 @@ namespace Xbc.DbAccess.Sqlite
         public override bool SupportsSchema => false;
 
         /// <summary>
-        /// 单条多值 INSERT 语句允许的最大行数。SQLite 的多值 VALUES 在引擎内部按复合 SELECT 处理，
-        /// 受 SQLITE_MAX_COMPOUND_SELECT 限制（编译默认 500），超出报 "too many terms in compound SELECT"。
+        /// 单条多值 INSERT 语句允许的最大行数。
+        /// <para>SQLite 的多值 VALUES 在引擎内部按复合 SELECT 处理，受 SQLITE_MAX_COMPOUND_SELECT 限制（编译默认 500），
+        /// 超出报 "too many terms in compound SELECT"。</para>
         /// </summary>
         public override int MaxRowsPerInsertValues => 500;
 
@@ -58,8 +60,8 @@ namespace Xbc.DbAccess.Sqlite
         }
 
         /// <summary>
-        /// 生成日期部分提取表达式：年/月/日使用 strftime 取对应分量后 CAST 为 INTEGER，日期归一使用 datetime(date(col))。
-        /// <para>日期归一须归到零时刻文本而非 date(col) 的纯日期文本（理由见 Date 分支内联注释）。</para>
+        /// 生成日期部分提取表达式：年/月/日使用 strftime 取对应分量后 CAST 为 INTEGER，日期截断使用 datetime(date(col))。
+        /// <para>日期须截断到零时刻文本而非 date(col) 的纯日期文本（理由见 Date 分支内联注释）。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
@@ -82,7 +84,7 @@ namespace Xbc.DbAccess.Sqlite
                     return $"CAST(strftime('%S', {quotedColumn}) AS INTEGER)";
                 case DatePart.Date:
                     // 归到零时刻文本而非 date(col) 的纯日期文本：DateTime 参数绑定为 'YYYY-MM-DD HH:MM:SS' 的 ISO 文本，
-                    // datetime(date(col)) 恰好把列侧归一为同形态零时刻文本，使 =/</> 与零时刻参数的比较全部正确
+                    // datetime(date(col)) 恰好把列侧截断为同形态零时刻文本，使 =/</> 与零时刻参数的比较全部正确
                     return $"datetime(date({quotedColumn}))";
                 default:
                     throw new ArgumentOutOfRangeException(nameof(part));

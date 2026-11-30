@@ -119,7 +119,8 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 异步条件删除：删除满足条件的所有行，返回受影响的行数。不级联删除对方实体（被外键引用时抛数据库原生外键约束异常）。
         /// <para>条件表达式支持比较/逻辑运算、布尔列作谓词、与 null 比较（IS [NOT] NULL）、集合 Contains（IN）、
-        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）；闭包变量一律参数化；导航属性、嵌套成员路径与算术运算抛出异常。</para>
+        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）。</para>
+        /// <para>闭包变量一律参数化；导航属性、嵌套成员路径与算术运算抛出异常。</para>
         /// </summary>
         /// <param name="predicate">条件表达式。</param>
         /// <param name="cancellationToken">取消令牌。</param>
@@ -194,10 +195,10 @@ namespace Xbc.DbAccess.Entity
             {
                 // 参数名以批次内行号组合（如 @Id_0）：满批次 SQL 文本完全相同，利于提供程序侧的计划缓存；
                 // 列名经分配器清洗（用户列名可能含特殊字符）
-                var pkParam = pk.CreateParameter(
+                var pkParam = pk.CreateParameterForEntity(
                     parameterBuilder,
-                    allocator.Allocate($"{pk.ColumnName}_{i}"),
-                    pk.GetValue(entities[startIndex + i]));
+                    allocator.Allocate(pk.ColumnName, i),
+                    entities[startIndex + i]);
                 pkParamNames.Add(pkParam.ParameterName);
                 parametersList.Add(pkParam);
             }

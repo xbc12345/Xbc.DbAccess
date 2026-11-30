@@ -5,9 +5,9 @@ using XbcDbEntity = Xbc.DbAccess.Entity;
 namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
-    /// DateTimeOffset 列的 SQLite 真库集成测试：参数绑定须归一为 ISO 文本（yyyy-MM-dd HH:mm:ss.fffffffzzz），
-    /// 覆盖日期部分谓词命中（strftime 依赖 ISO 文本，非 ISO 文本时恒空）、范围比较的字典序与时间序一致
-    ///（跨月份数据验证斜杠区域格式的字典序错乱已修复）与读写往返精度（7 位小数秒 + 时区偏移）。
+    /// DateTimeOffset 列的 SQLite 真库集成测试：参数绑定须统一为 UTC ISO 文本（yyyy-MM-dd HH:mm:ss.fffffffZ）。
+    /// <para>覆盖日期部分谓词命中（strftime 依赖 ISO 文本，非 ISO 文本时恒空）、范围比较的字典序与时间序一致
+    ///（跨月份数据验证字典序与时间序一致）与读写往返精度（7 位小数秒，UTC 时刻不变）。</para>
     /// </summary>
     public class EntitySetDateTimeOffsetTests : EntityTestBase
     {
@@ -40,10 +40,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         /// <summary>
         /// 日期部分谓词（Year）应命中正确的行：strftime('%Y', col) 要求列值为 ISO 文本，
-        /// 参数归一缺失时提供程序写入区域格式文本（'2026/3/1 ...'），strftime 返回 NULL、谓词恒空。
-        /// <para>已知边界（SQLite 方言固有语义，非归一问题）：日期函数对带时区偏移的文本先转 UTC 再提取部分，
-        /// 跨年/跨日边界的偏移可能使部分值与 .NET 本地墙上时间偏移一天/一年；本用例的数据（+08:00 偏移）
-        /// 转 UTC 后年份不变，断言不受影响。</para>
+        /// 参数转换缺失时提供程序写入区域格式文本（'2026/3/1 ...'），strftime 返回 NULL、谓词恒空。
+        /// <para>已知边界（SQLite 方言固有语义，非转换问题）：日期函数对带时区偏移的文本先转 UTC 再提取部分，
+        /// 跨年/跨日边界的偏移可能使部分值与 .NET 本地墙上时间偏移一天/一年。</para>
+        /// <para>本用例的数据（+08:00 偏移）转 UTC 后年份不变，断言不受影响。</para>
         /// </summary>
         [Fact]
         public async Task Where_YearPredicate_ShouldMatchByYear()
@@ -83,8 +83,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 读写往返应保留完整精度（7 位小数秒）与时区偏移：ISO 文本 yyyy-MM-dd HH:mm:ss.fffffffzzz 与
-        /// 读路径的不变文化解析互为可逆变换。
+        /// 读写往返应保留完整精度（7 位小数秒）与 UTC 时刻：UTC 统一文本 yyyy-MM-dd HH:mm:ss.fffffffZ 与
+        /// 读路径的不变文化解析互为可逆变换（DateTimeOffset 按时刻相等比较，原偏移信息不保留）。
         /// </summary>
         [Fact]
         public async Task InsertAndReadBack_ShouldRoundTripWithFullPrecision()

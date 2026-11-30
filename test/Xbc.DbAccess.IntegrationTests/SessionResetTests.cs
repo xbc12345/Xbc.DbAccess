@@ -10,11 +10,11 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// 会话状态重置（backlog §10）的真库回归：连接回池时按方言执行复位命令
+    /// 会话状态重置的真库回归：连接回池时按方言执行复位命令
     /// （PostgreSQL DISCARD ALL / MySQL ROLLBACK + 会话变量复位），上一借用者留下的会话残留不透传给下一个借用者。
     /// <para>SQL Server 无用户级会话重置命令（sp_reset_connection 为驱动内部对象，显式 EXEC 恒报 Msg 208，
-    /// 旧实现的「重置失败→销毁换新」使池复用完全失效，已禁用），按方言契约锁定「会话残留透传」行为。
-    /// Oracle 与 SQLite 无对应重置机制（基类默认空序列），不设用例。</para>
+    /// 不提供复位命令），按方言契约锁定「会话残留透传」行为。</para>
+    /// <para>Oracle 与 SQLite 无对应重置机制（基类默认空序列），不设用例。</para>
     /// <para>池容量固定为 1（借-还-借必命中同一条连接），保证残留与复位发生在同一连接上可观测。</para>
     /// </summary>
     public abstract class SessionResetTestsBase : IDisposable

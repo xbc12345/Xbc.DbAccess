@@ -3,17 +3,17 @@ using Xbc.DbAccess.Common;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 数值有损转换防护的共用判定，谓词参数化（<see cref="ColumnMetadata.ConvertToDb"/>）、读取直收行内守卫
-    ///（映射委托构建期分流后编进委托）与兜底转换（<see cref="EntityValueConverter.ConvertFrom"/>）三处共用。
+    /// 数值无损转换器：有损判定共用原语与行内校验转换，谓词参数化（<see cref="ColumnMetadata.ConvertToDb"/>）、读取直收行内守卫
+    ///（映射委托构建期分流后编进委托）与兜底转换（<see cref="EntityValueConverter.FromDbValue"/>）三处共用。
     /// <para>防护对象：小数源（double/float/decimal）带非零小数部分映射到整数族/char 目标（3.7 → 4 的静默舍入）、
     /// 整数窄化超范围；在范围内的窄化与整数值的小数源（3.0 → 3）为无损，正常映射。</para>
     /// <para>谓词侧判定有损时保持原值交数据库隐式比较（与手写 SQL 语义一致）；读取侧显式失败，抛带值与双类型的异常。</para>
     /// </summary>
-    internal static class NumericValueGuard
+    internal static class NumericLosslessConvert
     {
         /// <summary>
         /// 判断数值映射是否为"带非零小数部分的浮点/decimal 值 → 整数族（或 char）目标"的有损舍入，仅此时返回 true。
-        /// <para>谓词侧（<see cref="ColumnMetadata.ConvertToDb"/>）此时保持原值交数据库隐式比较；读取侧（<see cref="EntityValueConverter.ConvertFrom"/>）显式抛异常。</para>
+        /// <para>谓词侧（<see cref="ColumnMetadata.ConvertToDb"/>）此时保持原值交数据库隐式比较；读取侧（<see cref="EntityValueConverter.FromDbValue"/>）显式抛异常。</para>
         /// </summary>
         internal static bool IsLossyFractionalConversion(object value, Type runtimeType, Type targetType)
         {

@@ -265,7 +265,7 @@ public class User
 
 | 类型 | 默认策略 | 说明 |
 |------|----------|------|
-| 非可空类型 | `UseDefaultValue` | 使用类型的默认值（0、false、DateTime.MinValue 等） |
+| 非可空值类型（例如：`int`、`DateTime`） | `ProviderException` | 不检查 NULL 直接读取，NULL 的失败形态由读取通道决定（见下文 `ProviderException`） |
 | 可空类型（包括可空值类型和引用类型，例如：`int?`、`string`） | `SkipAssignment` | 跳过赋值，保持属性为初始值（null 或其他初始值） |
 
 ```csharp
@@ -273,7 +273,8 @@ public class User
 {
     public int Id { get; set; }
     
-    // 非可空类型默认行为：数据库列值为 NULL 时，使用默认值 0
+    // 非可空值类型默认行为：不检查 NULL 直接读取，适用于 NOT NULL 约束列；
+    // 列实际存在 NULL 时的行为见 ProviderException 一节
     public int Age { get; set; }
 
     // 可空类型默认行为：数据库列值为 NULL 时，保持属性值为 null
@@ -345,14 +346,39 @@ public class User
 }
 ```
 
+**`ProviderException`（不检查 NULL，失败形态由读取通道决定）：**
+
+不检查 NULL（不调用 `IsDBNull`，省去逐行预检开销，对齐 Dapper/EF Core 的行为）。NULL 的失败形态由读取通道自然决定，**并非数据库值为 NULL 就一定由 ADO.NET 提供程序抛出原生异常**：
+
+| 读取通道 | NULL 时的行为 |
+|----------|---------------|
+| 类型化 getter 读取（强类型直读、EnumAsString 枚举列、JSON 列） | 提供程序抛原生异常 |
+| 经 `GetValue` 读取：带转换器的列（属性级 `[Column(ConverterType)]` 或全局注册） | 数据库 NULL 以 `DBNull.Value` 原样递给转换器的 `ConvertFrom`，由转换器实现决定处置（映射哨兵值或抛业务异常） |
+| 经 `GetValue` 读取：枚举、`DateTimeOffset`、`TimeSpan` 等无专用读取方法的类型 | 经框架转换层读取，抛框架的 `InvalidCastException` |
+
+```csharp
+public class User
+{
+    public int Id { get; set; }
+    
+    // 不检查 NULL 直接读取，适用于带有 NOT NULL 约束的列；
+    // 非可空值类型列的默认行为与此相同，无需显式声明
+    [Column(DbNullHandling = DbNullHandling.ProviderException)]
+    public int Age { get; set; }
+}
+```
+
+非可空值类型列的默认策略就是 `ProviderException`，显式声明的意义仅在文档化「该列应有 NOT NULL 约束」的意图。可空类型与引用类型列无法跳过检查（NULL 是合法值），声明后退化为 `SkipAssignment` 行为。
+
 **`DbNullHandling` 处理策略对比：**
 
 | 策略              | 说明                           | 默认适用场景       | 适用场景                     |
 | ----------------- | ------------------------------ | ------------------ | ---------------------------- |
 | Default           | 根据类型自动选择处理方式         | 所有未指定的属性   | 推荐，行为安全且合理         |
 | ThrowException    | 抛出异常 | -                  | 必填字段，数据完整性要求高   |
-| UseDefaultValue   | 使用类型默认值（0、false、null） | 非可空类型（Default） | 可选字段，允许使用类型默认值 |
+| UseDefaultValue   | 使用类型默认值（0、false、null） | -                  | 可选字段，允许使用类型默认值 |
 | SkipAssignment    | 跳过赋值，保持属性值为初始值     | 可空类型（Default）   | 需要自定义默认值或保持初始值 |
+| ProviderException | 不检查 NULL 直接读取（不调用 IsDBNull），NULL 失败形态由读取通道决定 | 非可空值类型（Default） | 带有 NOT NULL 约束的列，追求读取性能 |
 
 ### 4.4 指定 DbType
 
@@ -432,17 +458,43 @@ public class User
 - 自定义枚举与数据库值的映射
 - 其他需要自定义转换逻辑的场景
 
+**转换器列的 NULL 语义（重要设计）：**
+
+转换器列经 `GetValue` 读取（存储域类型对转换器实现不可知，这是使用转换器的固有代价）。框架对转换器列的 NULL 处理采取读写不对称设计：
+
+- **写侧（框架统一转换）**：属性值 `null` 由框架统一映射为 `DBNull.Value`，`ConvertTo` 的输入域是业务值，实现无需处理 `null`。
+- **读侧（处置权在转换器）**：非可空值类型列的默认策略 `ProviderException` 不预检 NULL（不调用 `IsDBNull`），数据库 NULL 以 `DBNull.Value` 原样到达 `ConvertFrom`，由转换器实现决定处置：
+  - 映射哨兵值（例如 `DBNull` → 0）：NULL 被转换器静默接受
+  - 抛出带上下文的业务异常：由转换器自行定位
+  - 未守卫的实现直接拆箱：抛出无定位信息的 `InvalidCastException`（拆箱失败），这是使用转换器的固有代价
+- **可空值类型与引用类型列（`SkipAssignment`）**：NULL 在赋值分派处被守卫，不进入转换器，属性保持初始值。
+
+```csharp
+// 非可空值类型列 + 转换器：实现必须自行处置 DBNull（ProviderException 不预检 NULL）
+public class CountConverter : IDbValueConverter<int>
+{
+    public int ConvertFrom(object dbValue)
+    {
+        return dbValue == DBNull.Value ? 0 : (int)dbValue;
+    }
+
+    public object ConvertTo(int value) => value;
+}
+```
+
+`T` 为 `string` 时建议继承 `StringValueConverter`，由基类统一 `null`/`DBNull`/空串的双向守卫，转换核心只处理业务值。全局注册的转换器与属性级转换器的 NULL 语义完全一致（注册表不做读侧转换）。
+
 **全局注册转换器：**
 
 如果某个类型需要在多个实体中复用，可以使用 `DbValueConverterRegistry` 全局注册转换器，无需在每个属性上指定 `ConverterType`：
 
 ```csharp
-// 在应用程序启动时注册
-DbValueConverterRegistry.Register(typeof(Address), value =>
+// 在应用程序启动时注册（泛型重载：T 为属性类型）
+DbValueConverterRegistry.Register<Address>(dbValue =>
 {
-    if (value == null || value == DBNull.Value)
+    if (dbValue == null || dbValue == DBNull.Value)
         return null;
-    return JsonSerializer.Deserialize<Address>(value.ToString());
+    return JsonSerializer.Deserialize<Address>(dbValue.ToString());
 }, value =>
 {
     if (value == null)

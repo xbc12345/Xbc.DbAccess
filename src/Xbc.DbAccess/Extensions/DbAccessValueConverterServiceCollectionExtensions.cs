@@ -23,7 +23,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(services, nameof(services));
             Guard.ThrowIfNull(converter, nameof(converter));
 
-            DbValueConverterRegistry.Register<T>(converter);
+            DbValueConverterRegistry.Register(converter);
             return services;
         }
 
@@ -44,7 +44,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(convertFrom, nameof(convertFrom));
             Guard.ThrowIfNull(convertTo, nameof(convertTo));
 
-            DbValueConverterRegistry.Register<T>(convertFrom, convertTo);
+            DbValueConverterRegistry.Register(convertFrom, convertTo);
             return services;
         }
     }

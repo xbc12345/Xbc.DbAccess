@@ -13,7 +13,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>转换后的属性值。</returns>
         public virtual T ConvertFrom(object dbValue)
         {
-            return (T)EntityValueConverter.ConvertFrom(dbValue, typeof(T));
+            return (T)EntityValueConverter.FromDbValue(dbValue, typeof(T));
         }
 
         /// <summary>
@@ -23,7 +23,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>数据库值。</returns>
         public virtual object ConvertTo(T value)
         {
-            return EntityValueConverter.ConvertTo(value);
+            return EntityValueConverter.ToDbValue(value);
         }
     }
 }

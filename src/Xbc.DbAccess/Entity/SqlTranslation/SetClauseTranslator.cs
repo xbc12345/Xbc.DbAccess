@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 赋值表达式（<c>Expression&lt;Func&lt;T,TValues&gt;&gt;</c>）到 SET 子句赋值清单的翻译器，条件更新的前置设施。支持的表达式形态与异常类型见 <see cref="Translate"/>。
+    /// 赋值表达式（<c>Expression&lt;Func&lt;T,TValues&gt;&gt;</c>）到 SET 子句赋值清单的翻译器，条件更新的前置设施。
     /// </summary>
     internal static class SetClauseTranslator
     {
@@ -11,12 +11,16 @@ namespace Xbc.DbAccess.Entity
         /// 翻译赋值表达式为 SET 子句赋值清单。
         /// <para>支持对象初始化器（<c>x => new User { Age = 18 }</c>）与匿名类型（<c>x => new { Age = 18 }</c>）两种形式；
         /// 赋值右侧支持一切不引用实体参数的可求值表达式（常量、闭包变量及含嵌套 lambda 的表达式）。</para>
-        /// <para>不支持（抛 <see cref="NotSupportedException"/>）：元组形态与带参构造形态（SET 按成员名寻址落列，两者均无成员名可承载寻址语义）、赋值右侧引用实体属性、赋值到主键列/标识列/并发令牌列/导航属性、
-        /// 重复赋值同一列、带参构造 + 初始化器混合形态。赋值值的类型正确性由调用方保证，框架仅校验成员名与列映射正确性。</para>
+        /// <para>不支持（抛 <see cref="NotSupportedException"/>）：元组形态与带参构造形态（SET 按成员名寻址落列，
+        /// 两者均无成员名可承载寻址语义）、赋值右侧引用实体属性、赋值到主键列/标识列/并发令牌列/导航属性、
+        /// 重复赋值同一列、带参构造 + 初始化器混合形态。</para>
+        /// <para>赋值值的类型正确性由调用方保证，框架仅校验成员名与列映射正确性。</para>
         /// </summary>
         /// <param name="assignment">赋值表达式，如 <c>x => new { Age = 18 }</c>。</param>
         /// <param name="metadata">实体元数据。</param>
-        /// <returns>按表达式出现顺序排列的赋值清单，元素为 (目标列, 属性域值) 元组；值为求值结果未应用列转换链，参数化时经 ColumnMetadata.CreateParameter 统一转换与绑定，参数命名由调用方经共享的参数名分配器完成。</returns>
+        /// <returns>按表达式出现顺序排列的赋值清单，元素为 (目标列, 属性域值) 元组。
+        /// <para>值为求值结果未应用列转换链，参数化时经 ColumnMetadata.CreateParameter 统一转换与绑定，参数命名由调用方经共享的参数名分配器完成。</para>
+        /// </returns>
         public static List<(ColumnMetadata Column, object Value)> Translate(LambdaExpression assignment, EntityMetadata metadata)
         {
             Guard.ThrowIfNull(assignment, nameof(assignment));

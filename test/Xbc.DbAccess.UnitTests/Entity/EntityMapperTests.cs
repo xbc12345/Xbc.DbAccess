@@ -461,7 +461,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var intMapper = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<SimpleEntity, int>(reader, XbcDbEntity.ProjectionPlan.Scalar(new[] { columnMetadata }));
             Assert.Equal(21, intMapper(reader));
 
-            // long 投影：同一实体同一列，缓存键包含结果类型，不应误用 int 委托（修复前此处抛 InvalidCastException）
+            // long 投影：同一实体同一列，缓存键包含结果类型，不应误用 int 委托
             var longMapper = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<SimpleEntity, long>(reader, XbcDbEntity.ProjectionPlan.Scalar(new[] { columnMetadata }));
             Assert.Equal(21L, longMapper(reader));
         }
@@ -673,7 +673,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         /// <summary>
         /// 无符号 uint 字段（30 亿）窄化到有符号 int 属性：ADO.NET 无 GetUInt32 强类型 getter，走
-        /// EntityValueConverter.ConvertFrom 兜底路径；值超出 int 上限（约 21.4 亿），应经 ChangeType 的
+        /// EntityValueConverter.FromDbValue 兜底路径；值超出 int 上限（约 21.4 亿），应经 ChangeType 的
         /// checked 语义抛 OverflowException，而非静默回绕产生垃圾负数。
         /// </summary>
         [Fact]

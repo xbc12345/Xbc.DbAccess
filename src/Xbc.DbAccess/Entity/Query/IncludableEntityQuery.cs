@@ -6,8 +6,8 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 可包含导航属性的实体查询实现，持有导航链列表，支持多级导航的分裂查询加载。
-    /// <para>装配不做身份解析：同一数据库行在根列表与导航属性中是不同对象实例，修改互不反映；
-    /// 1:N 集合的关联查询不带 ORDER BY，元素顺序不保证稳定，需稳定顺序时对装配结果自行排序。</para>
+    /// <para>装配不做身份解析：同一数据库行在根列表与导航属性中是不同对象实例，修改互不反映。</para>
+    /// <para>1:N 集合的关联查询不带 ORDER BY，元素顺序不保证稳定，需稳定顺序时对装配结果自行排序。</para>
     /// </summary>
     /// <typeparam name="T">根实体类型。</typeparam>
     /// <typeparam name="TPrevious">上一级导航属性的类型。</typeparam>
@@ -211,9 +211,9 @@ namespace Xbc.DbAccess.Entity
 
                 for (int j = 0; j < batchCount; j++)
                 {
-                    var name = parameterBuilder.GetParameterName(allocator.Allocate($"{nav.OtherKeyColumn.ColumnName}_{j}"));
+                    var name = parameterBuilder.GetParameterName(allocator.Allocate(nav.OtherKeyColumn.ColumnName, j));
                     parameterNames[j] = name;
-                    parameters[j] = parameterBuilder.CreateParameter(name, keyValues[i + j]);
+                    parameters[j] = nav.OtherKeyColumn.CreateParameterForDbValue(parameterBuilder, name, keyValues[i + j]);
                 }
 
                 var relatedSql = sqlBuilder.BuildSelectSql(targetTable, targetColumns, $"{otherKeyCol} IN ({string.Join(", ", parameterNames)})");
@@ -236,7 +236,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 从本方实体列表提取 ThisKey 键值（去重，经 <see cref="ColumnMetadata.GetValueForDb"/> 转换为数据库值域）。
-        /// <para>1:1 的本方键是可能带存储变换的外键列（自定义转换器/枚举/JSON），原始 .NET 值直接参数化会静默不命中。</para>
+        /// <para>1:1 的本方键是可能带存储变换的外键列（全局注册转换器/枚举底层整数转换），原始 .NET 值直接参数化会静默不命中。</para>
         /// </summary>
         /// <param name="entities">本方实体列表。</param>
         /// <param name="navigation">导航属性元数据。</param>

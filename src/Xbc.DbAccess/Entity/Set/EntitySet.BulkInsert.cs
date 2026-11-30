@@ -32,7 +32,7 @@ namespace Xbc.DbAccess.Entity
                 SyncOneToOneForeignKeys(entity);
             }
 
-            // 构建上下文（行值延迟枚举，利于大集合流式写入），事务与执行由扩展方法负责
+            // 构建上下文（实体集合已在入口物化，行值延迟枚举），事务与执行由扩展方法负责
             var context = BuildBulkInsertContext(entityList);
 
             // 有原生批量写入 API 的方言（SQL Server SqlBulkCopy、MySQL MySqlBulkCopy、PostgreSQL COPY、Oracle ArrayBind）走原生路径，
@@ -50,7 +50,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 构建 bulk 插入上下文（列集为全部非自增列，CLR 类型已归一：可空值类型取基础类型、枚举取底层整数类型）。
+        /// 构建 bulk 插入上下文（列集为全部非自增列，CLR 类型经 <see cref="ResolveBulkInsertClrType"/> 对齐为行值的实际绑定类型）。
         /// </summary>
         /// <param name="entityList">实体列表。</param>
         /// <returns>bulk 插入上下文。</returns>
@@ -66,13 +66,7 @@ namespace Xbc.DbAccess.Entity
             var columns = new List<BulkInsertColumn>(columnMetadataList.Count);
             foreach (var column in columnMetadataList)
             {
-                // 行值转换为数据库值（枚举转整数/名称字符串、JSON 转文本、null 转 DBNull），CLR 类型做相同归一对齐
-                var clrType = column.UnderlyingType ?? column.PropertyType;
-                if (column.IsJson || column.EnumAsString)
-                    clrType = typeof(string);
-                else if (clrType.IsEnum)
-                    clrType = Enum.GetUnderlyingType(clrType);
-
+                var clrType = ResolveBulkInsertClrType(column, entityList);
                 columns.Add(new BulkInsertColumn(column.ColumnName, clrType));
             }
 
@@ -84,8 +78,8 @@ namespace Xbc.DbAccess.Entity
                     var row = new object[columnMetadataList.Count];
                     for (int i = 0; i < columnMetadataList.Count; i++)
                     {
-                        // null 统一为 DBNull（直连路径下游无 CreateParameter 的归一保护）
-                        row[i] = columnMetadataList[i].GetValueForDb(entity) ?? DBNull.Value;
+                        // null 统一为 DBNull（直连路径下游无 CreateParameter 的统一转换保护）
+                        row[i] = columnMetadataList[i].GetValueForDb(entity);
                     }
 
                     yield return row;
@@ -93,6 +87,54 @@ namespace Xbc.DbAccess.Entity
             }
 
             return new BulkInsertContext(entityMetadata.Schema, entityMetadata.TableName, columns, EnumerateRows());
+        }
+
+        /// <summary>
+        /// 解析列的 bulk 绑定 CLR 类型为「实际绑定类型」：DataTable 建列类型（ClrType）必须与行值
+        ///（<see cref="ColumnMetadata.GetValueForDb"/> 产物的运行时类型）一致，否则 SQL Server/MySQL 原生 bulk
+        /// 路径物化 <see cref="System.Data.DataTable"/> 时 Rows.Add 抛 ArgumentException（PostgreSQL COPY 按行值运行时类型写入不受影响）。
+        /// </summary>
+        /// <param name="column">列元数据。</param>
+        /// <param name="entityList">实体列表，供全局转换器列的产物类型探测。</param>
+        /// <returns>与行值运行时类型对齐的 CLR 类型。</returns>
+        private static Type ResolveBulkInsertClrType(ColumnMetadata column, IReadOnlyList<T> entityList)
+        {
+            // 1. 列级存储格式开关：行值为序列化文本（枚举转名称字符串、JSON 转文本）
+            if (column.IsJson || column.EnumAsString)
+                return typeof(string);
+
+            // 2. 列级转换器：行值为转换产物，产物类型经 ConvertTo 方法签名的返回类型静态可得
+            if (column.ConvertToMethod != null)
+                return column.ConvertToMethod.ReturnType;
+
+            // 3. 全局转换器：行值为转换产物，产物类型无法静态确定，经实体集合探测
+            if (DbValueConverterRegistry.GetToDbValueConverter(column.UnderlyingType ?? column.PropertyType) != null)
+                return ProbeBulkInsertClrType(column, entityList);
+
+            // 4. 无转换器列：可空值类型取基础类型、枚举取底层整数类型
+            var clrType = column.UnderlyingType ?? column.PropertyType;
+            return clrType.IsEnum ? Enum.GetUnderlyingType(clrType) : clrType;
+        }
+
+        /// <summary>
+        /// 探测全局转换器列的行值运行时类型：取首个属性值非 null 且非默认值的实体，经列转换链（<see cref="ColumnMetadata.GetValueForDb"/>）
+        /// 取转换产物的运行时类型；实体集合无有效值（空集合或全部为默认值）时兜底 <see cref="object"/>，交提供程序按值处理。
+        /// </summary>
+        /// <param name="column">列元数据。</param>
+        /// <param name="entityList">实体列表。</param>
+        /// <returns>探测到的转换产物运行时类型。</returns>
+        private static Type ProbeBulkInsertClrType(ColumnMetadata column, IReadOnlyList<T> entityList)
+        {
+            foreach (var entity in entityList)
+            {
+                if (column.IsDefaultValue(entity))
+                    continue;
+
+                var dbValue = column.GetValueForDb(entity);
+                return dbValue?.GetType() ?? typeof(object);
+            }
+
+            return typeof(object);
         }
     }
 }

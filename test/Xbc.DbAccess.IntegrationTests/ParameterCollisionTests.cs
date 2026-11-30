@@ -36,7 +36,7 @@ namespace Xbc.DbAccess.IntegrationTests
             }).ToList();
             await entitySet.InsertRangeAsync(rows);
 
-            // 逐行查回验证：撞名列的值必须原样落库（修复前重名参数会错位写入其他行的值）
+            // 逐行查回验证：撞名列的值必须原样落库
             foreach (var expected in rows)
             {
                 var found = await entitySet.FindAsync(expected.Id);

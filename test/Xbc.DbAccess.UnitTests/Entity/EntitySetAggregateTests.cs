@@ -359,7 +359,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Average_NumericColumn_ReturnsMean()
         {
-            // SQLite 对整数列的 AVG 返回浮点，验证经 decimal 归一后数值正确
+            // SQLite 对整数列的 AVG 返回浮点，验证经 decimal 统一后数值正确
             var average = await DbAccess.Set<UserEntity>().AsQuery().AverageAsync(u => u.Amount);
 
             Assert.Equal(200m, average);
@@ -397,7 +397,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Max_NumericColumn_ReturnsMaxValue()
         {
-            // SQLite 的 MAX 对 int 列返回 long，验证经 ChangeType 归一为 TResult=int
+            // SQLite 的 MAX 对 int 列返回 long，验证经 ChangeType 转换为 TResult=int
             var max = await DbAccess.Set<UserEntity>().AsQuery().MaxAsync(u => u.Amount);
 
             Assert.Equal(300, max);

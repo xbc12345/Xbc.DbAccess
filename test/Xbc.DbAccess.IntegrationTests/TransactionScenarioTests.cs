@@ -10,7 +10,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 嵌套事务（保存点）的真库回归：框架在活动事务内再次 BeginTransactionAsync 时创建保存点子事务，
     /// 子提交 = 释放保存点（SqlServer/Oracle 无 RELEASE 语法，提交时自动释放）、子回滚 = ROLLBACK TO 保存点、
     /// 未完成即释放 = 自动回滚到保存点。外层回滚丢弃全部（含已释放保存点的变更）。
-    /// 并锁定 bulk 的事务语义：原生 bulk 路径解包当前框架事务的连接与事务复用，与普通语句同事务参与回滚。
+    /// <para>并锁定 bulk 的事务语义：原生 bulk 路径解包当前框架事务的连接与事务复用，与普通语句同事务参与回滚。</para>
     /// </summary>
     public abstract class TransactionScenarioTestsBase : RealDbTestBase
     {
@@ -32,7 +32,7 @@ namespace Xbc.DbAccess.IntegrationTests
         private Task<int> CountByTagAsync(string tag)
         {
             return DbAccess.ExecuteScalarAsync<int>(
-                $"SELECT COUNT(*) FROM {Qi("it_txn_journal")} WHERE {Qi("Tag")} = @tag",
+                $"SELECT COUNT(*) FROM {Qi("it_txn_journal")} WHERE {Qi("Tag")} = {P("tag")}",
                 new[] { DbAccess.CreateParameter("tag", tag) });
         }
 

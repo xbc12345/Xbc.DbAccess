@@ -10,7 +10,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// EntitySet 业务单据流的真库回归（用户实际写法的组合场景）：
     /// 事务内「原生 SQL 原子扣库存 + EntitySet 插单」的下单流程（提交与库存不足回滚两分支）、
     /// 条件更新的状态机流转与幂等结算、主从数据的事务级联删除与导航复核。
-    /// 条件更新仅支持常量赋值，库存扣减按真实业务写法走原生 SQL 的原子比较更新（WHERE Stock >= @qty）。
+    /// <para>条件更新仅支持常量赋值，库存扣减按真实业务写法走原生 SQL 的原子比较更新（WHERE Stock >= @qty）。</para>
     /// </summary>
     public abstract class EntitySetCrudScenarioTestsBase : RealDbTestBase
     {
@@ -23,7 +23,7 @@ namespace Xbc.DbAccess.IntegrationTests
         /// <summary>原子扣库存 SQL：扣减成功返回 1，库存不足返回 0（比较与扣减在同一语句内原子完成）。</summary>
         private string BuildStockDeductSql()
         {
-            return $"UPDATE {Qi("it_biz_product")} SET {Qi("Stock")} = {Qi("Stock")} - @qty WHERE {Qi("Id")} = @id AND {Qi("Stock")} >= @qty";
+            return $"UPDATE {Qi("it_biz_product")} SET {Qi("Stock")} = {Qi("Stock")} - {P("qty")} WHERE {Qi("Id")} = {P("id")} AND {Qi("Stock")} >= {P("qty")}";
         }
 
         [SkippableFact]

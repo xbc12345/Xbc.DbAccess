@@ -74,7 +74,7 @@ namespace Xbc.DbAccess.Entity
             // 主键参数与其他语句构建统一走分配器分配（内部收口清理与防撞）：
             // 单参数当前无撞名面，但统一调用形式后语句参数演化时防撞契约天然成立，不依赖「单参数」注释约定
             var allocator = new ParameterNameAllocator();
-            var pkParameter = pk.CreateParameter(parameterBuilder, allocator, pkValue);
+            var pkParameter = pk.CreateParameterForProperty(parameterBuilder, allocator, pkValue);
             var pkEqualsClause = $"{sqlDialect.QuoteIdentifier(pk.ColumnName)} = {pkParameter.ParameterName}";
             parameters = new[] { pkParameter };
 

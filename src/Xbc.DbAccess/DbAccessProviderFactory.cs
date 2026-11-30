@@ -28,8 +28,9 @@ namespace Xbc.DbAccess
         public abstract ISqlDialect SqlDialect { get; }
 
         /// <summary>
-        /// 原生 bulk 插入器；基类默认返回 null（方言无原生批量写入 API），null 时实体层的 bulk 插入回退多值 INSERT。
-        /// 支持原生批量写入的方言覆写返回各自实现（如 SQL Server 的 SqlBulkCopy、PostgreSQL 的 COPY、Oracle 的 ArrayBind）。
+        /// 原生 bulk 插入器。
+        /// <para>基类默认返回 null（方言无原生批量写入 API），null 时实体层的 bulk 插入回退多值 INSERT。</para>
+        /// <para>支持原生批量写入的方言覆写返回各自实现（如 SQL Server 的 SqlBulkCopy、PostgreSQL 的 COPY、Oracle 的 ArrayBind）。</para>
         /// </summary>
         public virtual IDbBulkInserter BulkInserter => null;
 

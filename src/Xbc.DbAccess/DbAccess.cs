@@ -259,8 +259,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建并完成配置的数据库命令：先按通用扩展方法装配 SQL、命令类型、参数与事务，
-        /// 再应用提供程序级配置（如 Oracle 的 BindByName，见 <see cref="DbAccessProviderFactory.ConfigureCommand"/>）。
+        /// 创建并完成配置的数据库命令：先按通用扩展方法装配 SQL、命令类型、参数与事务，再应用提供程序级配置（如 Oracle 的 BindByName）。
         /// </summary>
         /// <param name="connection">数据库连接。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
@@ -291,8 +290,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 创建可复用命令租约（内部 API，供实体层批量写入使用）。
-        /// <para>租约在同一连接作用域/事务内复用同一命令，SQL 与参数的复用规则见 <see cref="ReusableCommand"/>；
-        /// 执行经 <see cref="ExecuteNonQueryAsync(ReusableCommand, string, DbParameter[], CancellationToken)"/> 等内部重载。</para>
+        /// <para>租约在同一连接作用域/事务内复用同一命令，执行经 <see cref="ExecuteNonQueryAsync(ReusableCommand, string, DbParameter[], CancellationToken)"/> 等内部重载。</para>
         /// <para>租约须在其首次执行所处的连接作用域/事务内使用并释放，作用域结束后持有的命令与连接引用失效。</para>
         /// </summary>
         /// <returns>可复用命令租约。</returns>
@@ -339,7 +337,6 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 异步经可复用命令租约执行非查询 SQL 语句，返回受影响的行数（内部 API，供批量写入的逐条路径使用）。
-        /// <para>与公共执行入口共用同一核心，SQL 与参数的复用规则见 <see cref="ReusableCommand"/>。</para>
         /// </summary>
         /// <param name="reusableCommand">可复用命令租约（经 <see cref="CreateReusableCommand"/> 创建）。</param>
         /// <param name="sql">SQL 语句。</param>
@@ -419,7 +416,7 @@ namespace Xbc.DbAccess
         #region ExecuteScalar
         /// <summary>
         /// 异步执行查询 SQL 语句，返回结果集中第一行第一列的值。
-        /// <para>返回值遵循 ADO.NET 契约：结果集为空（零行）时返回 null，有行但第一列为 NULL 时返回 <see cref="DBNull.Value"/>（原样透传，不做归一）。</para>
+        /// <para>返回值遵循 ADO.NET 契约：结果集为空（零行）时返回 null，有行但第一列为 NULL 时返回 <see cref="DBNull.Value"/>（原样透传，不做转换）。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
@@ -453,7 +450,6 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 异步经可复用命令租约执行查询 SQL 语句，返回结果集中第一行第一列的值（内部 API，供批量写入的逐条路径使用）。
-        /// <para>与公共执行入口共用同一核心，SQL 与参数的复用规则见 <see cref="ReusableCommand"/>。</para>
         /// </summary>
         /// <param name="reusableCommand">可复用命令租约（经 <see cref="CreateReusableCommand"/> 创建）。</param>
         /// <param name="sql">SQL 语句。</param>

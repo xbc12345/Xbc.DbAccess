@@ -20,8 +20,8 @@ namespace Xbc.DbAccess.UnitTests
                 var returned = services.AddDbAccessValueConverter(new TextValueConverter());
 
                 Assert.Same(services, returned);// 返回同一服务集合，支持链式配置
-                var from = DbValueConverterRegistry.GetFromConverter(typeof(TextValue));
-                var to = DbValueConverterRegistry.GetToConverter(typeof(TextValue));
+                var from = DbValueConverterRegistry.GetFromDbValueConverter(typeof(TextValue));
+                var to = DbValueConverterRegistry.GetToDbValueConverter(typeof(TextValue));
                 Assert.NotNull(from);
                 Assert.NotNull(to);
 
@@ -43,8 +43,8 @@ namespace Xbc.DbAccess.UnitTests
                 new ServiceCollection()
                     .AddDbAccessValueConverter<TextValue>(dbValue => new TextValue { Text = dbValue.ToString() }, value => value.Text);
 
-                var from = DbValueConverterRegistry.GetFromConverter(typeof(TextValue));
-                var to = DbValueConverterRegistry.GetToConverter(typeof(TextValue));
+                var from = DbValueConverterRegistry.GetFromDbValueConverter(typeof(TextValue));
+                var to = DbValueConverterRegistry.GetToDbValueConverter(typeof(TextValue));
                 Assert.NotNull(from);
                 Assert.NotNull(to);
 

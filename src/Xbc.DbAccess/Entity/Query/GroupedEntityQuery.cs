@@ -7,9 +7,8 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 分组层 SQL 构建共享器：GroupedEntityQuery（CountAsync 终结）与 GroupedProjectionQuery（投影终结）共用的分组层组装。
-    /// <para>组装规则：分组 SELECT 暴露「全部键列（自然名）+ 引用到的聚合（生成别名）」超集，
-    /// GROUP BY 键列组，HAVING 谓词 AND 合并；排序引用片段为分组 SELECT 列的方言引用
-    /// （键列名/聚合别名），五方言窗口构建器对 orderBy 的求值位置均在分组查询之外的派生表层，
+    /// <para>组装规则：分组 SELECT 暴露「全部键列（自然名）+ 引用到的聚合（生成别名）」超集，GROUP BY 键列组，HAVING 谓词 AND 合并。</para>
+    /// <para>排序引用片段为分组 SELECT 列的方言引用（键列名/聚合别名），五方言窗口构建器对 orderBy 的求值位置均在分组查询之外的派生表层，
     /// 裸聚合片段在外层不可引用，别名机制是排序合法性的前提。</para>
     /// </summary>
     internal static class GroupedLayerBuilder
@@ -211,8 +210,8 @@ namespace Xbc.DbAccess.Entity
         /// <param name="sql">原始 SQL 语句。</param>
         /// <param name="parameters">查询参数。</param>
         /// <param name="keyColumns">分组键列组（GroupBy 时已解析）。</param>
-        /// <param name="havingPredicates">HAVING 谓词组；null 归一为空列表。</param>
-        /// <param name="orderings">分组排序目标链；null 归一为空列表。</param>
+        /// <param name="havingPredicates">HAVING 谓词组；null 按空列表处理。</param>
+        /// <param name="orderings">分组排序目标链；null 按空列表处理。</param>
         /// <param name="skip">窗口跳过组数；null 表示未设置。</param>
         /// <param name="take">窗口取组数；null 表示未设置。</param>
         /// <param name="distinct">去重状态（GroupBy 之前的 Distinct 经 EntityQuery.GroupBy 传入）。</param>
@@ -392,14 +391,14 @@ namespace Xbc.DbAccess.Entity
             if (distinct)
                 innerSql = EntityQuerySqlHelpers.WrapDistinctAllColumns(innerSql);
 
-            // COUNT 的结果经实体列值转换链归一（不同驱动返回 int/long/decimal 不一）
+            // COUNT 的结果经实体列值转换链转换（不同驱动返回 int/long/decimal 不一）
             var builder = new StringBuilder();
             builder.AppendLine("SELECT COUNT(*) FROM (");
             builder.AppendLine(SqlFormatter.IndentLines(innerSql));
             builder.AppendLine($") {SqlIdentifierHelper.Generate("q")}");
 
             var result = await dbAccess.ExecuteScalarAsync(builder.ToString(), layer.Parameters, cancellationToken).ConfigureAwait(false);
-            return EntityValueConverter.ConvertFrom<long>(result);
+            return EntityValueConverter.FromDbValue<long>(result);
         }
 
         /// <summary>

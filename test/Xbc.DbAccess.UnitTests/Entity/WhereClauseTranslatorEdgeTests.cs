@@ -11,7 +11,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <summary>
     /// WhereClauseTranslator 的边界拒绝与手搭表达式树用例（变异测试 NoCoverage 补齐）：
     /// 单次翻译守卫、多参数 lambda、非常量谓词形态、二元/一元运算不支持、
-    /// 非列成员、Contains 非直连列元素、字符串变换/日期归一/LIKE 的值类型守卫、
+    /// 非列成员、Contains 非直连列元素、字符串变换/日期截断/LIKE 的值类型守卫、
     /// 列间比较的全运算符映射、闭包求值异常还原。
     /// </summary>
     public class WhereClauseTranslatorEdgeTests

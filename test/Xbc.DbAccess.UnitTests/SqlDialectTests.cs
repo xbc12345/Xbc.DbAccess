@@ -341,7 +341,7 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// Second 日期部分提取为整秒语义（DATEPART(SECOND) 无小数秒），作为 PG/Oracle 整秒化修复的对照基准。
+            /// Second 日期部分提取为整秒语义（DATEPART(SECOND) 无小数秒），作为 PG/Oracle 整秒化语义的对照基准。
             /// </summary>
             [Fact]
             public void GetDatePartFunction_Second_应为整秒语义()
@@ -465,7 +465,7 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// Second 日期部分提取为整秒语义（SECOND() 函数无小数秒），作为 PG/Oracle 整秒化修复的对照基准。
+            /// Second 日期部分提取为整秒语义（SECOND() 函数无小数秒），作为 PG/Oracle 整秒化语义的对照基准。
             /// </summary>
             [Fact]
             public void GetDatePartFunction_Second_应为整秒语义()
@@ -526,12 +526,12 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// Second 日期部分提取应包裹 FLOOR 归一整秒：PostgreSQL 的 EXTRACT(SECOND) 返回含小数秒的 numeric
+            /// Second 日期部分提取应包裹 FLOOR 截断为整秒：PostgreSQL 的 EXTRACT(SECOND) 返回含小数秒的 numeric
             ///（如 30.5），与 C# DateTime.Second 的整秒语义分裂（含小数秒的行会命中错误的整秒值），
             /// 包裹后与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。
             /// </summary>
             [Fact]
-            public void GetDatePartFunction_Second_应包裹Floor归一整秒()
+            public void GetDatePartFunction_Second_应包裹Floor截断为整秒()
             {
                 Assert.Equal("FLOOR(EXTRACT(SECOND FROM \"CreatedAt\"))", NpgsqlDialect.Instance.GetDatePartFunction("\"CreatedAt\"", DatePart.Second));
             }
@@ -619,13 +619,13 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// Second 日期部分提取应包裹 TRUNC 归一整秒：Oracle 的 EXTRACT(SECOND FROM TIMESTAMP) 返回含小数秒的值
+            /// Second 日期部分提取应包裹 TRUNC 截断为整秒：Oracle 的 EXTRACT(SECOND FROM TIMESTAMP) 返回含小数秒的值
             ///（如 30.5），与 C# DateTime.Second 的整秒语义分裂（含小数秒的行会命中错误的整秒值）；
             /// 秒域非负，向零截断与取整等价，包裹后与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S')
             /// 的整秒语义一致（CAST AS TIMESTAMP 维持既有形态：对 DATE 列的 SECOND 提取要求 TIMESTAMP 来源）。
             /// </summary>
             [Fact]
-            public void GetDatePartFunction_Second_应包裹Trunc归一整秒()
+            public void GetDatePartFunction_Second_应包裹Trunc截断为整秒()
             {
                 Assert.Equal("TRUNC(EXTRACT(SECOND FROM CAST(\"CreatedAt\" AS TIMESTAMP)))", OracleDialect.Instance.GetDatePartFunction("\"CreatedAt\"", DatePart.Second));
             }
@@ -764,18 +764,18 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         /// <summary>
-        /// OracleParameterBuilder 的单元测试：bool 参数值的 1/0 归一
+        /// OracleParameterBuilder 的单元测试：bool 参数值的 1/0 转换
         ///（ODP.NET 会把 bool 绑定为 PL/SQL BOOLEAN，与 NUMBER(1) 布尔列比较抛 ORA-00932）。
         /// </summary>
         public class OracleParameterBuilderTests
         {
             /// <summary>
-            /// bool 参数值应归一为 decimal 的 1/0：与 NUMBER 布尔列域一致，读路径对 NUMBER 布尔列按非零转 true 已兼容。
+            /// bool 参数值应转为 decimal 的 1/0：与 NUMBER 布尔列域一致，读路径对 NUMBER 布尔列按非零转 true 已兼容。
             /// </summary>
             [Theory]
             [InlineData(true, 1)]
             [InlineData(false, 0)]
-            public void CreateParameter_布尔值_应归一为decimal的1或0(bool value, decimal expected)
+            public void CreateParameter_布尔值_应转为decimal的1或0(bool value, decimal expected)
             {
                 var parameter = OracleParameterBuilder.Instance.CreateParameter("Active", value);
 
@@ -785,7 +785,7 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// 显式配置的 DbType.Boolean 应随归一剥离：ODP.NET 对 Boolean DbType 同样映射 PL/SQL BOOLEAN，
+            /// 显式配置的 DbType.Boolean 应随转换剥离：ODP.NET 对 Boolean DbType 同样映射 PL/SQL BOOLEAN，
             /// 不剥离会使参数类型回到 BOOLEAN 域。
             /// </summary>
             [Fact]
@@ -798,7 +798,7 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// 非 bool 值不经归一路径（原样到达底层参数，保持既有行为）。
+            /// 非 bool 值不经转换路径（原样到达底层参数，保持既有行为）。
             /// </summary>
             [Fact]
             public void CreateParameter_非布尔值_应保持原值()

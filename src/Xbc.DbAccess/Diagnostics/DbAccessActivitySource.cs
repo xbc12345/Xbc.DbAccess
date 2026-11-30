@@ -4,8 +4,8 @@ namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
     /// DbAccess ActivitySource，发布 SQL 执行 span（<see cref="ActivityName"/>，ActivityKind.Client），承载指标无法承载的 SQL 文本（慢 SQL 定位）。
-    /// <para>tag 遵循 OTel 数据库语义约定：db.system（提供程序名）、db.operation（操作名）、db.statement（SQL 文本）。
-    /// SQL 文本只进 span 不进指标（高基数限制），且不含参数值（框架全参数化执行）。</para>
+    /// <para>tag 遵循 OTel 数据库语义约定：db.system（提供程序名）、db.operation（操作名）、db.statement（SQL 文本）。</para>
+    /// <para>SQL 文本只进 span 不进指标（高基数限制），且不含参数值（框架全参数化执行）。</para>
     /// <para>未接入 ActivityListener 时 <see cref="ActivitySource.StartActivity(string, ActivityKind)"/> 返回 null，调用方判空，零开销。</para>
     /// </summary>
     public static class DbAccessActivitySource

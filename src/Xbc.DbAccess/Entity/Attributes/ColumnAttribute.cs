@@ -23,7 +23,7 @@ namespace Xbc.DbAccess.Entity
         /// <para>令牌列的 CLR 类型必须为 <see cref="byte"/>[]（映射 varbinary(16)/BLOB 等二进制列），
         /// 且不能与 <see cref="IsIdentity"/> 同时使用；每张表至多一个令牌列，重复声明在构建元数据时抛出异常。</para>
         /// <para>启用后：插入时由框架生成初始 Guid 字节；实体版更新/删除在 WHERE 中附带令牌等值条件做乐观并发校验，
-        /// 更新成功后自动生成并回填新令牌；令牌不匹配或目标行不存在时抛出并发冲突异常（见 <see cref="DbConcurrencyException"/>）；
+        /// 更新成功后自动生成并回填新令牌；令牌不匹配或目标行不存在时抛 <see cref="DbConcurrencyException"/>；
         /// 条件更新/删除（谓词版）与 Upsert 不做令牌校验。</para>
         /// </summary>
         public bool IsConcurrencyToken { get; set; }
@@ -35,9 +35,9 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 自定义数据库值转换器类型。
-        /// 转换器类型须定义无参构造函数、ConvertFrom(object) 和 ConvertTo(T) 方法用于双向转换，
+        /// <para>转换器类型须定义无参构造函数、ConvertFrom(object) 和 ConvertTo(T) 方法用于双向转换，
         /// 按方法签名匹配，不强制要求实现 <see cref="IDbValueConverter{T}"/> 接口，也不强制继承
-        /// <see cref="StringValueConverter"/> 基类（建议文本到文本转换器继承，由基类统一空串与 null 的双向守卫）。
+        /// <see cref="StringValueConverter"/> 基类（建议文本到文本转换器继承，由基类统一空串与 null 的双向守卫）。</para>
         /// <para><b>谓词语义</b>：属性值经转换后存储，存储值与属性值可能不同
         /// （如加密、编码），框架不做结构保持性校验，包裹列的 SQL 函数/文本匹配与按属性值的语义是否一致，
         /// 由转换器实现方保证。谓词翻译统一按以下规则执行：</para>
@@ -73,8 +73,8 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 列是否以 JSON 文本存储复杂类型属性（对象、集合等）。
-        /// <para>为 true 时写入 System.Text.Json 序列化的字符串，读取按属性类型反序列化；
-        /// 列的数据库类型应为文本类型（如 TEXT/NVARCHAR），不能与 <see cref="EnumAsString"/> 或 <see cref="ConverterType"/> 同时使用，
+        /// <para>为 true 时写入 System.Text.Json 序列化的字符串，读取按属性类型反序列化。</para>
+        /// <para>列的数据库类型应为文本类型（如 TEXT/NVARCHAR），不能与 <see cref="EnumAsString"/> 或 <see cref="ConverterType"/> 同时使用，
         /// 也不支持参与 WHERE 条件。</para>
         /// </summary>
         public bool IsJson { get; set; }

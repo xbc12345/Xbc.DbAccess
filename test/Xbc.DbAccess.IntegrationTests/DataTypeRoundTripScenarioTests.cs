@@ -56,8 +56,10 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             // 小载荷含边界字节（0x00 与 0xFF）
             var small = new byte[] { 0x00, 0x01, 0xFF, 0xFE, 0x00 };
-            // 千字节级载荷（2KB 递增填充）
-            var large = Enumerable.Range(0, 2048).Select(i => (byte)(i % 256)).ToArray();
+            // 千字节级载荷（约 2KB 递增填充）；Oracle 的 byte[] 列为 raw(2000)（RAW 引擎上限 2000 字节，
+            // 并发令牌等二进制列依赖 RAW 的等值比较能力，不能用 BLOB），大载荷按列上限取 2000 字节
+            var largeLength = Dialect == RealDbDialect.Oracle ? 2000 : 2048;
+            var large = Enumerable.Range(0, largeLength).Select(i => (byte)(i % 256)).ToArray();
 
             var probe = new DtypeProbe { Id = NewId(), Name = "blob", Payload = small };
             await Probes.InsertAsync(probe);
@@ -101,12 +103,9 @@ namespace Xbc.DbAccess.IntegrationTests
             var found = await Probes.FindAsync(probe.Id);
 
             // 方言列精度分支：MySQL datetime(3)/datetime(6) 与 Pg/SQL Server/SQLite 列含毫秒精度
-            // （SQL Server datetime 列按 1/300 秒网格取整，以 4ms 容差断言）；Oracle DATE 无小数秒（毫秒截断为秒）
-            if (Dialect == RealDbDialect.Oracle)
-            {
-                Assert.Equal(new DateTime(2026, 6, 15, 10, 30, 45), found.CreatedAt);
-            }
-            else if (Dialect == RealDbDialect.SqlServer)
+            //（SQL Server datetime 列按 1/300 秒网格取整，以 4ms 容差断言）；Oracle 的 DateTime 列为
+            // timestamp（DdlGenerator 映射，6 位小数秒精度），毫秒完整保留，与输入精确一致
+            if (Dialect == RealDbDialect.SqlServer)
             {
                 Assert.Equal(createdAt, found.CreatedAt, TimeSpan.FromMilliseconds(4));
             }
@@ -192,7 +191,8 @@ namespace Xbc.DbAccess.IntegrationTests
             public string Name { get; set; }
 
             /// <summary>DdlGenerator 将 byte[] 列判为非空（NOT NULL），默认给空数组保证未显式赋值的用例合法。</summary>
-            public byte[] Payload { get; set; } = Array.Empty<byte>();
+            // 默认值取非空数组：Oracle 将 0 长度 byte[] 按空值处理（空串即 NULL 语义的延伸），NOT NULL 列会拒绝插入
+            public byte[] Payload { get; set; } = new byte[] { 1, 2, 3 };
 
             public decimal Amount { get; set; }
 

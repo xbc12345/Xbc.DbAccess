@@ -1,12 +1,12 @@
 using System.Collections.Concurrent;
+
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 数据库值转换器注册表，管理全局自定义数据库值转换器，支持按类型注册和查找转换器。
     /// <para>全局转换器的优先级低于列级自定义转换器（[Column(ConverterType)]），高于默认类型转换。</para>
     /// <para>谓词语义（含 T 为 string 的全局转换器）：值域形态（等值/比较/IN/LIKE/判空/字符串变换）
-    /// 的比较值经转换链与存储值同域比较；计数域值（Length/日期部分数值/Math 的数值）原样绑定不经转换链；
-    /// 见 <see cref="ColumnAttribute.ConverterType"/> 文档。</para>
+    /// 的比较值经转换链与存储值同域比较；计数域值（Length/日期部分数值/Math 的数值）原样绑定不经转换链。</para>
     /// </summary>
     public static class DbValueConverterRegistry
     {
@@ -54,10 +54,13 @@ namespace Xbc.DbAccess.Entity
 
             var key = ResolveKey(typeof(T));
 
+            // from 侧不做 DBNull 转换：数据库 NULL 原样进入转换器委托，由转换器实现决定处置
+            //（转换器列经 GetValue 读取，ProviderException 策略下框架不预检 NULL，与列级转换器一致）
             fromDbValueConverters[key] = dbValue => converter.ConvertFrom(dbValue);
 
-            // null 提前映射为 DBNull：(T)null 对可空值类型是拆箱空引用，会抛 NullReferenceException
-            toDbValueConverters[key] = value => value == null ? DBNull.Value : converter.ConvertTo((T)value);
+            // null/DBNull 统一转为 DBNull.Value（单例）：null 进转换器会对可空值类型拆箱抛 NullReferenceException，
+            // DBNull 误传（手工调用方混淆输入域）同样不进转换器委托
+            toDbValueConverters[key] = value => value == null || value is DBNull ? DBNull.Value : converter.ConvertTo((T)value);
 
             // 先写字典再递增版本（Interlocked 为全屏障）：读到新版本的线程必然看到已完成的字典写入
             Interlocked.Increment(ref version);
@@ -78,10 +81,11 @@ namespace Xbc.DbAccess.Entity
 
             var key = ResolveKey(typeof(T));
 
+            // from 侧不做 DBNull 转换：数据库 NULL 原样进入委托，由委托实现决定处置（与转换器实例重载一致）
             fromDbValueConverters[key] = dbValue => convertFrom(dbValue);
 
-            // null 提前映射为 DBNull：(T)null 对可空值类型是拆箱空引用，会抛 NullReferenceException
-            toDbValueConverters[key] = value => value == null ? DBNull.Value : convertTo((T)value);
+            // null/DBNull 统一转为 DBNull.Value（单例），与转换器实例重载同款
+            toDbValueConverters[key] = value => value == null || value is DBNull ? DBNull.Value : convertTo((T)value);
 
             // 先写字典再递增版本（Interlocked 为全屏障）：读到新版本的线程必然看到已完成的字典写入
             Interlocked.Increment(ref version);
@@ -111,7 +115,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="type">目标属性类型（可空类型按基础类型查表，与注册规则一致）。</param>
         /// <returns>转换器委托，如果不存在则返回 null。</returns>
-        public static Func<object, object> GetFromConverter(Type type)
+        public static Func<object, object> GetFromDbValueConverter(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
 
@@ -125,7 +129,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="type">源属性类型（可空类型按基础类型查表，与注册规则一致）。</param>
         /// <returns>转换器委托，如果不存在则返回 null。</returns>
-        public static Func<object, object> GetToConverter(Type type)
+        public static Func<object, object> GetToDbValueConverter(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
 
@@ -135,7 +139,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 解析注册表键：可空值类型按基础类型归一。
+        /// 解析注册表键：可空值类型解包为基础类型。
         /// <para>注册/注销与查询共用此规则，框架内全部查询侧均以解包后的基础类型查表，
         /// 注册侧若以原样可空类型作键会永不命中，转换器静默失效。</para>
         /// </summary>

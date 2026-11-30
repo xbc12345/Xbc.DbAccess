@@ -6,6 +6,8 @@ namespace Xbc.DbAccess
     /// <para>
     /// 指标分两类：<b>累计器</b>（Total* 系列）单调递增、只计事件发生的次数；
     /// <b>仪表</b>（<see cref="ActiveConnections"/> 及其派生值）在快照瞬间从活动集合实时测量。
+    /// </para>
+    /// <para>
     /// 生命周期与仪表：创建成功 → 入活动集合（Active + 1）；连接释放/销毁 → 出活动集合（Active − 1）。
     /// </para>
     /// <para>

@@ -2,8 +2,8 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// INSERT/Upsert 语句组装契约：语句组装域的写入侧（区别于方言的片段生成域）。
-    /// <para>自增取回子句（OUTPUT/RETURNING/RETURNING INTO）与 IDENTITY_INSERT 类包裹语句随语句组装生成，
-    /// 取回方式探测见 <see cref="IInsertIdentityDialect"/>。</para>
+    /// <para>自增取回子句（OUTPUT/RETURNING/RETURNING INTO）与 IDENTITY_INSERT 类包裹语句随语句组装生成；
+    /// 取回方式的探测归方言域的 <see cref="IInsertIdentityDialect"/>。</para>
     /// </summary>
     public interface IInsertUpsertSqlBuilder
     {

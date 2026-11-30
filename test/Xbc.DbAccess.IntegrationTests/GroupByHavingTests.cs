@@ -8,7 +8,8 @@ namespace Xbc.DbAccess.IntegrationTests
     /// <summary>
     /// 分组查询（GroupBy + 聚合投影 + HAVING + 分组排序/窗口）的真库回归：
     /// 五方言上分组层 SQL（键列暴露 + 聚合别名 + GROUP BY/HAVING + 恒裁剪包裹 + 窗口包裹）
-    /// 形态合法且语义正确；HAVING 数值比较统一使用 int 列（SQLite decimal 参数按 TEXT 绑定属提供商既有行为）。
+    /// 形态合法且语义正确。
+    /// <para>HAVING 数值比较统一使用 int 列（SQLite decimal 参数按 TEXT 绑定属提供商既有行为）。</para>
     /// </summary>
     public abstract class GroupByHavingTestsBase : RealDbTestBase
     {
@@ -306,7 +307,7 @@ namespace Xbc.DbAccess.IntegrationTests
             Assert.Equal(5L, count);
         }
 
-        #region HAVING 组合形态与窗口边界（代码审查补充）
+        #region HAVING 组合形态与窗口边界
 
         [SkippableFact]
         public async Task GroupBy_WithWhere_Having_AggregatesFilteredRows()
@@ -458,7 +459,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
         #endregion
 
-        #region 业务场景（代码审查补充）
+        #region 业务场景
 
         [SkippableFact]
         public async Task GroupBy_HavingThenWindow_CombinedFlow()

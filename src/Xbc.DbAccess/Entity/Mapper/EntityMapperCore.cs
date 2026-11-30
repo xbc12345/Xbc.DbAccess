@@ -28,7 +28,8 @@ namespace Xbc.DbAccess.Entity
             = new ConcurrentDictionary<(Type EntityType, long SchemaHash, int ConverterVersion), CacheEntry>();
 
         /// <summary>
-        /// 投影映射委托缓存（单列标量与位置构造多列共用：匿名类型/元组）。键为组合键 <see cref="ProjectionMapperKey"/>，值为缓存条目（编译后的投影委托 + 最后访问时间戳；单列为标量委托，多列为位置构造装配委托）。
+        /// 投影映射委托缓存（单列标量与位置构造多列共用：匿名类型/元组）。
+        /// <para>键为组合键 <see cref="ProjectionMapperKey"/>，值为缓存条目（编译后的投影委托 + 最后访问时间戳；单列为标量委托，多列为位置构造装配委托）。</para>
         /// <para>实体类型不参与委托构建，仅用于 <see cref="ClearCache"/> 的按类型失效；同一实体同一列可存在不同结果类型的投影（如同一列分别按 int 与 long 投影），
         /// 结果类型必须纳入缓存键，否则跨类型强转委托会失败。</para>
         /// <para>列元数据必须纳入缓存键：同一列的不同转换器与 DBNull 处理配置会编译出不同委托，仅按列缓存会让首个配置固化，后续配置被静默忽略。
@@ -36,7 +37,8 @@ namespace Xbc.DbAccess.Entity
         /// <para>各位置的字段类型必须纳入缓存键：强类型 getter 按字段类型选择（COUNT(*) 等聚合列的字段类型与属性类型不一致），
         /// 同一列经 CAST 等变换产生不同字段类型时委托形态不同，不区分会命中错误版本。</para>
         /// <para>与实体映射键不同，投影键不含结果集架构哈希：委托固定按位置逐列读取（单列即位置 0），读取行为完全由列元数据与对应位置字段类型决定，
-        /// 与结果集包含多少列、顺序如何无关，同一列组跨查询形态共享同一份委托。入口处校验各位置列名与元数据一致，保证缓存命中时的读取目标正确。</para>
+        /// 与结果集包含多少列、顺序如何无关，同一列组跨查询形态共享同一份委托。</para>
+        /// <para>入口处校验各位置列名与元数据一致，保证缓存命中时的读取目标正确。</para>
         /// <para>全局转换器版本号纳入缓存键的理由与 <see cref="MapperCache"/> 一致。</para>
         /// </summary>
         private static readonly ConcurrentDictionary<ProjectionMapperKey, CacheEntry> ProjectionMapperCache
@@ -45,7 +47,8 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 缓存条目持有者：委托 + 最后访问时间戳（<see cref="StopwatchClock.ElapsedTicks"/>，库内共享单调时钟）。
         /// <para>时间戳仅作淘汰启发式（LRU/空闲过期）：命中路径 Volatile 写、清扫路径 Volatile 读
-        /// （32 位进程下 long 写非原子，Volatile 保证清扫判断不读到撕裂值而误判热条目）；命中即续期，被命中的条目在后续清扫中必然存活。</para>
+        /// （32 位进程下 long 写非原子，Volatile 保证清扫判断不读到撕裂值而误判热条目）。</para>
+        /// <para>命中即续期，被命中的条目在后续清扫中必然存活。</para>
         /// </summary>
         private sealed class CacheEntry
         {
@@ -61,7 +64,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 投影缓存键：列元数据、对应位置字段类型、成员绑定与绑定构造函数按序全等才视为同一键
-        /// （单列投影为 1 个元素的特例），供 <see cref="ProjectionMapperCache"/> 使用；数组所有权契约见构造函数。
+        /// （单列投影为 1 个元素的特例），供 <see cref="ProjectionMapperCache"/> 使用。
         /// <para>绑定构造函数纳入键的理由：命名类型带参构造的绑定结果由选择器 lambda 决定而非 TResult 静态结构
         /// （同一 TResult 的多构造类型可被不同 lambda 分别绑定，实参经转换剥离后列组可能完全相同），不区分会错命中其他构造编译的委托。</para>
         /// </summary>
@@ -174,7 +177,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// .NET 类型到 DbDataReader 强类型读取方法名称的映射，用于表达式树构建时选择最优读取方法。
         /// <para>字节数组（byte[]）使用 GetValue 方法（无专用读取方法）；字符（char）不进本表，统一走
-        /// <see cref="EntityValueConverter.ConvertFrom"/> 兜底（string → char 归一）。</para>
+        /// <see cref="EntityValueConverter.FromDbValue"/> 兜底（string → char 转换）。</para>
         /// </summary>
         private static readonly Dictionary<Type, string> TypeToReaderMethodNameCache = new Dictionary<Type, string>
         {
@@ -208,18 +211,21 @@ namespace Xbc.DbAccess.Entity
             [typeof(ulong)] = new KeyValuePair<int, bool>(8, false),
         };
 
-        // EntityValueConverter.ConvertFrom 静态方法缓存，用于兜底类型转换的表达式树构建
+        // EntityValueConverter.FromDbValue 静态方法缓存，用于兜底类型转换的表达式树构建
         private static readonly MethodInfo EntityValueConverter_ConvertFromMethod = typeof(EntityValueConverter)
-            .GetMethod(nameof(EntityValueConverter.ConvertFrom), new[] { typeof(object), typeof(Type) });
+            .GetMethod(nameof(EntityValueConverter.FromDbValue), new[] { typeof(object), typeof(Type) });
+
+        // Enum.Parse(Type, string, bool) 静态方法缓存，用于 EnumAsString 列名称字符串解析的专用读取表达式构建
+        private static readonly MethodInfo EnumParseMethod = typeof(Enum)
+            .GetMethod(nameof(Enum.Parse), new[] { typeof(Type), typeof(string), typeof(bool) });
 
         // JsonColumnSerializer.Deserialize 静态方法缓存，用于 JSON 列读取的表达式树构建
         private static readonly MethodInfo JsonColumnSerializer_DeserializeMethod = typeof(JsonColumnSerializer)
             .GetMethod(nameof(JsonColumnSerializer.Deserialize), new[] { typeof(string), typeof(Type) });
 
-        // NumericValueGuard.ConvertOrThrow 静态方法缓存，构建期按（字段类型，属性基础类型）实例化强类型
-        // 行内守卫调用编进委托，行内无装箱（见 CreateNumericConversionExpression）
-        private static readonly MethodInfo NumericValueGuard_ConvertOrThrowMethod = typeof(NumericValueGuard)
-            .GetMethod(nameof(NumericValueGuard.ConvertOrThrow), BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
+        // NumericLosslessConvert.ConvertOrThrow 静态方法缓存，构建期按（字段类型，属性基础类型）实例化强类型行内守卫调用编进委托，行内无装箱
+        private static readonly MethodInfo NumericLosslessConvert_ConvertOrThrowMethod = typeof(NumericLosslessConvert)
+            .GetMethod(nameof(NumericLosslessConvert.ConvertOrThrow), BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static);
 
         // Func<object, object>.Invoke 方法缓存，用于全局转换器委托调用的表达式树构建
         private static readonly MethodInfo FuncObjectObject_InvokeMethod = typeof(Func<object, object>)
@@ -411,8 +417,8 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 创建列索引到列元数据的映射。遍历数据读取器的所有列，将匹配到的实体属性列建立索引。
-        /// <para>未匹配的列会输出调试警告，但不抛出异常（允许查询返回实体未映射的额外列）；
-        /// 同一属性被多个结果集列匹配（结果集存在重复列名）时输出重复映射警告，按位置语义后列赋值覆盖前列，
+        /// <para>未匹配的列会输出调试警告，但不抛出异常（允许查询返回实体未映射的额外列）。</para>
+        /// <para>同一属性被多个结果集列匹配（结果集存在重复列名）时输出重复映射警告，按位置语义后列赋值覆盖前列，
         /// 同值重复无害，同名不同值（如 SELECT Name, Age AS Name）会静默错数据，依赖警告暴露。</para>
         /// </summary>
         /// <param name="entityType">实体类型。</param>
@@ -522,7 +528,7 @@ namespace Xbc.DbAccess.Entity
                 DbDataReaderMethodCache["IsDBNull"],
                 Expression.Constant(columnIndex));// 生成：reader.IsDBNull(columnIndex)
 
-            // 创建列值读取表达式（策略分派入口：列转换器/JSON/全局转换器/强类型直读/通用兜底，见 CreateColumnReadExpression）
+            // 创建列值读取表达式（策略分派入口：列转换器/JSON/全局转换器/强类型直读/通用兜底）
             var columnReadExpr = CreateColumnReadExpression(readerParam, columnIndex, columnMetadata, fieldType);
 
             // 根据 DbNullHandling 配置处理
@@ -536,10 +542,13 @@ namespace Xbc.DbAccess.Entity
                     }
                 case DbNullHandling.UseDefaultValue:// 使用默认值，生成：entity.Prop = reader.IsDBNull(i) ? default(TProperty) : read
                     {
-                        var conditionExpr = Expression.Condition(isDbNullCall, Expression.Default(propertyType), columnReadExpr);
+                        var conditionExpr = Expression.Condition(
+                            isDbNullCall,
+                            Expression.Default(propertyType),
+                            columnReadExpr);
                         return Expression.Assign(propertyAccess, conditionExpr);
                     }
-                case DbNullHandling.ProviderException:// 由提供程序抛出异常（仅非可空值类型），生成：entity.Prop = read
+                case DbNullHandling.ProviderException:// 不调用 IsDBNull（策略本意），NULL 由读取通道决定失败形态，生成：entity.Prop = read
                     {
                         // 不检查 IsDBNull，若数据库值为 NULL，由 ADO.NET 提供程序抛出原生异常
                         return Expression.Assign(propertyAccess, columnReadExpr);
@@ -561,7 +570,9 @@ namespace Xbc.DbAccess.Entity
         /// 解析列的实际 DBNull 处理策略，实体赋值与投影共用。
         /// <list type="bullet">
         /// <item>DbNullHandling.Default：根据属性类型自动选择（可空类型与引用类型使用 SkipAssignment，非可空值类型使用 ProviderException）。</item>
-        /// <item>DbNullHandling.ProviderException：可空类型与引用类型列的 NULL 是合法值，不能跳过检查（否则合法 NULL 会触发提供程序异常），退化为 SkipAssignment。</item>
+        /// <item>DbNullHandling.ProviderException：本意是不调用 IsDBNull（省去逐行预检开销，对齐 Dapper/EF Core），
+        /// NULL 行为由读取通道自然决定（类型化 getter 由提供程序抛原生异常，GetValue 系由转换器或 ChangeType 决定）。
+        /// 可空类型与引用类型列的 NULL 是合法值，不能跳过检查（否则合法 NULL 会触发提供程序异常），退化为 SkipAssignment。</item>
         /// </list>
         /// </summary>
         /// <param name="columnMetadata">列元数据。</param>
@@ -614,13 +625,17 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 创建列值读取表达式（读取策略分派入口），按优先级选择最优读取策略：
         /// <list type="number">
-        /// <item>EnumAsString 列，生成：(TProperty)EntityValueConverter.ConvertFrom(reader.GetValue(i), typeof(TProperty))（名称字符串解析为枚举）</item>
+        /// <item>EnumAsString 列，生成：(TProperty)Enum.Parse(enumType, reader.GetString(i), true)（名称字符串解析为枚举，忽略大小写）</item>
         /// <item>JSON 列，生成：(TProperty)JsonColumnSerializer.Deserialize(reader.GetString(i), typeof(TProperty))</item>
         /// <item>列配置类型转换器（[Column(ConverterType)]），生成：(TProperty)converter.ConvertFrom(reader.GetValue(i))</item>
         /// <item>全局类型转换器（DbValueConverterRegistry），生成：(TProperty)globalConverter.Invoke(reader.GetValue(i))</item>
-        /// <item>强类型直读（getter 按读取器实际字段类型选择，数值族不一致时归一、可空属性再包装），生成：reader.GetInt32(i) 等</item>
-        /// <item>通用转换兜底，生成：(TProperty)EntityValueConverter.ConvertFrom(reader.GetValue(i), typeof(TProperty))</item>
+        /// <item>强类型直读（getter 按读取器实际字段类型选择，数值族不一致时对齐、可空属性再包装），生成：reader.GetInt32(i) 等</item>
+        /// <item>通用转换兜底，生成：(TProperty)EntityValueConverter.FromDbValue(reader.GetValue(i), typeof(TProperty))</item>
         /// </list>
+        /// <para>ProviderException 策略（恒为非可空值类型列）的本意是不调用 IsDBNull（省去逐行预检开销）：
+        /// 框架不做预检，NULL 行为由读取通道自然决定。类型化 getter 路径（1/2/5）NULL 由提供程序抛原生异常；
+        /// GetValue 系路径（3/4/6）提供程序不会抛错，NULL 按通道各自形态流动：列级/全局转换器原样进入转换器
+        /// 委托由其决定处置，通用兜底由 ChangeType 抛框架 InvalidCastException。</para>
         /// </summary>
         /// <param name="readerParam">数据读取器参数表达式。</param>
         /// <param name="columnIndex">列索引。</param>
@@ -632,11 +647,10 @@ namespace Xbc.DbAccess.Entity
             var propertyType = columnMetadata.PropertyType;
             var underlyingType = columnMetadata.UnderlyingType ?? propertyType;
 
-            // 1-3 为列级三开关，互斥（元数据构建期校验，任意组合显式失败），排列顺序与写路径 ConvertToDb 一致，便于对照，
-            // 三者均先于全局注册查表（列级显式配置优先）
-            // 1.EnumAsString 列：经兜底表达式把名称字符串解析为枚举
+            // 1-3 为列级三开关，互斥（元数据构建期校验，任意组合显式失败），排列顺序与写路径 ConvertToDb 一致，便于对照，三者均先于全局注册查表（列级显式配置优先）
+            // 1.EnumAsString 列：专用表达式把名称字符串解析为枚举，与写侧「枚举实例 → 名称字符串」对称
             if (columnMetadata.EnumAsString)
-                return CreateEntityValueConverterExpression(readerParam, columnIndex, columnMetadata);
+                return CreateEnumParseReadExpression(readerParam, columnIndex, columnMetadata);
 
             // 2.JSON 列：把数据库文本反序列化为属性类型
             if (columnMetadata.IsJson)
@@ -646,15 +660,18 @@ namespace Xbc.DbAccess.Entity
             if (columnMetadata.ConverterType != null)
                 return CreateColumnConverterExpression(readerParam, columnIndex, columnMetadata);
 
-            // 4.检查全局数据库值转换器注册表
-            var globalConverter = DbValueConverterRegistry.GetFromConverter(underlyingType);
+            // 4.检查全局数据库值转换器注册表（角色列排除）：主键/自增列/并发令牌的值由框架直接读写，与写路径
+            // ConvertToDb 的角色列短路对称，避免按类型注册的全局转换器误命中（byte[] 令牌列、整数自增列），落强类型直读
+            var globalConverter = columnMetadata.IsPrimaryKey || columnMetadata.IsIdentity || columnMetadata.IsConcurrencyToken
+                ? null
+                : DbValueConverterRegistry.GetFromDbValueConverter(underlyingType);
             if (globalConverter != null)
                 return CreateGlobalConverterExpression(readerParam, columnIndex, columnMetadata, globalConverter);
 
             // 5.强类型直接读取：getter 按读取器字段类型选择，聚合投影等场景字段类型与属性类型不一致
             //（如 COUNT(*) 返回 int 而属性是 long，按属性类型选 GetInt64 在 SqlClient/Npgsql 的严格匹配下行内抛
             // InvalidCastException）。一致时零变化；数值族不一致时按字段类型读取、由读取表达式完成数值提升；
-            // 其余不一致组合（如 string 字段对 char/数值属性）getterType 置空，落到底部唯一兜底开箱归一
+            // 其余不一致组合（如 string 字段对 char/数值属性）getterType 置空，落到底部唯一兜底开箱转换
             var getterType = underlyingType;
             if (fieldType != null && fieldType != underlyingType)
             {
@@ -668,36 +685,39 @@ namespace Xbc.DbAccess.Entity
             if (getterType != null && TypeToReaderMethodNameCache.TryGetValue(getterType, out var methodName))
                 return CreateDirectReadExpression(readerParam, methodName, columnIndex, columnMetadata);
 
-            // 6.兜底：使用 EntityValueConverter.ConvertFrom 处理表外类型与跨族不一致组合（唯一出口）
+            // 6.兜底：使用 EntityValueConverter.FromDbValue 处理表外类型与跨族不一致组合（唯一出口）
             return CreateEntityValueConverterExpression(readerParam, columnIndex, columnMetadata);
         }
 
         /// <summary>
-        /// 创建使用列配置类型转换器（[Column(ConverterType)]）的表达式（优先级最高）。
+        /// 创建 EnumAsString 列的名称字符串解析读取表达式。
+        /// <para>与写侧「枚举实例 → 名称字符串」对称：Enum.Parse 忽略大小写，数字字符串（如 "1"）按数值解析，
+        /// 与通用兜底链的落点一致。可空枚举属性的 DBNull 在赋值分派处被守卫（SkipAssignment/UseDefaultValue），不到达本表达式；
+        /// 非可空枚举列的 DBNull 由 GetString 的类型化读取抛 InvalidCastException，与原通用链的失败类型等价。</para>
         /// </summary>
         /// <param name="readerParam">数据读取器参数表达式。</param>
         /// <param name="columnIndex">列索引。</param>
-        /// <param name="columnMetadata">列元数据，包含转换器类型和 ConvertFrom 方法信息。</param>
-        /// <returns>自定义转换器读取表达式。</returns>
-        private static Expression CreateColumnConverterExpression(ParameterExpression readerParam, int columnIndex, ColumnMetadata columnMetadata)
+        /// <param name="columnMetadata">列元数据。</param>
+        /// <returns>值读取表达式。</returns>
+        private static Expression CreateEnumParseReadExpression(ParameterExpression readerParam, int columnIndex, ColumnMetadata columnMetadata)
         {
-            var propertyType = columnMetadata.PropertyType;
+            var enumType = columnMetadata.UnderlyingType ?? columnMetadata.PropertyType;
 
-            // 转换器实例常量（构建元数据时创建的无状态单例，与写路径 ConvertToDb 共用同一实例）
-            var converterInstance = Expression.Constant(columnMetadata.ConverterInstance);
-
-            // 读取值，生成：reader.GetValue(columnIndex)
-            var getValueCall = Expression.Call(
+            // 读取名称字符串，生成：reader.GetString(columnIndex)
+            var getStringCall = Expression.Call(
                 readerParam,
-                DbDataReaderMethodCache["GetValue"],
+                DbDataReaderMethodCache["GetString"],
                 Expression.Constant(columnIndex));
 
-            // 调用转换器，生成：converter.ConvertFrom(reader.GetValue(columnIndex))
-            var convertFromCall = Expression.Call(converterInstance, columnMetadata.ConvertFromMethod, getValueCall);
+            // 解析枚举，生成：Enum.Parse(typeof(枚举), getStringCall, true)
+            var parseCall = Expression.Call(
+                EnumParseMethod,
+                Expression.Constant(enumType),
+                getStringCall,
+                Expression.Constant(true));
 
-            // 转换为属性类型
-            // 最终生成表达式树（C# 伪代码）：(TProperty)converter.ConvertFrom(reader.GetValue(columnIndex))
-            return Expression.Convert(convertFromCall, propertyType);
+            // 最终生成表达式树（C# 伪代码）：(TProperty)Enum.Parse(enumType, reader.GetString(columnIndex), true)
+            return Expression.Convert(parseCall, columnMetadata.PropertyType);
         }
 
         /// <summary>
@@ -728,8 +748,42 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
+        /// 创建使用列配置类型转换器（[Column(ConverterType)]）的表达式（优先级最高）。
+        /// <para>读取方式为 GetValue（存储域类型对转换器实现不可知，这是使用转换器的固有代价）：
+        /// ProviderException 策略下框架不预检 NULL，数据库 NULL 原样进入转换器，由转换器实现决定处置
+        ///（映射哨兵值或抛业务异常；可空值类型与引用类型列解析为 SkipAssignment，NULL 不进入转换器）。</para>
+        /// </summary>
+        /// <param name="readerParam">数据读取器参数表达式。</param>
+        /// <param name="columnIndex">列索引。</param>
+        /// <param name="columnMetadata">列元数据，包含转换器类型和 ConvertFrom 方法信息。</param>
+        /// <returns>自定义转换器读取表达式。</returns>
+        private static Expression CreateColumnConverterExpression(ParameterExpression readerParam, int columnIndex, ColumnMetadata columnMetadata)
+        {
+            var propertyType = columnMetadata.PropertyType;
+
+            // 转换器实例常量（构建元数据时创建的无状态单例，与写路径 ConvertToDb 共用同一实例）
+            var converterInstance = Expression.Constant(columnMetadata.ConverterInstance);
+
+            // 读取值，生成：reader.GetValue(columnIndex)
+            var getValueCall = Expression.Call(
+                readerParam,
+                DbDataReaderMethodCache["GetValue"],
+                Expression.Constant(columnIndex));
+
+            // 调用转换器，生成：converter.ConvertFrom(reader.GetValue(columnIndex))
+            var convertFromCall = Expression.Call(converterInstance, columnMetadata.ConvertFromMethod, getValueCall);
+
+            // 转换为属性类型
+            // 最终生成表达式树（C# 伪代码）：(TProperty)converter.ConvertFrom(reader.GetValue(columnIndex))
+            return Expression.Convert(convertFromCall, propertyType);
+        }
+
+        /// <summary>
         /// 创建使用全局类型转换器的表达式（优先级第二）。
         /// <para>转换器委托在构建时查表固化，配合 <see cref="DbValueConverterRegistry.Changed"/> 事件与缓存键版本号，注册表变更后委托整体重建。</para>
+        /// <para>读取方式为 GetValue（经注册表委托转换）：ProviderException 策略下框架不预检 NULL，注册表
+        /// from 侧委托不做 DBNull 转换，数据库 NULL 原样进入转换器委托，由转换器实现决定处置（与列级转换器
+        /// 一致）；可空值类型与引用类型列解析为 SkipAssignment，DBNull 在赋值分派处被守卫，不到达本表达式。</para>
         /// </summary>
         /// <param name="readerParam">数据读取器参数表达式。</param>
         /// <param name="columnIndex">列索引。</param>
@@ -774,7 +828,7 @@ namespace Xbc.DbAccess.Entity
             var underlyingType = columnMetadata.UnderlyingType ?? propertyType;
 
             // 读取值，生成：reader.GetInt32(columnIndex)。getter 按字段类型选择时返回类型可能与目标不一致
-            //（COUNT(*) 的 int getter 对 long 属性），故经后续两段转换归一（见第一步/第二步）
+            //（COUNT(*) 的 int getter 对 long 属性），故经后续两段转换统一
             var getMethodCall = Expression.Call(readerParam,
                  DbDataReaderMethodCache[methodName],
                  Expression.Constant(columnIndex));
@@ -791,7 +845,7 @@ namespace Xbc.DbAccess.Entity
             // 直接对 (int → long?) 会抛"No coercion operator is defined"，只能拆成两跳
 
             // 最终生成表达式树（C# 伪代码）：reader.GetInt32(columnIndex)，
-            // 类型不一致时两段式（数值归一 + 可空包装），如 (long?)((long)reader.GetInt32(columnIndex))
+            // 类型不一致时两段式（数值对齐 + 可空包装），如 (long?)((long)reader.GetInt32(columnIndex))
             return propertyType == underlyingType
                 ? readValue
                 : Expression.Convert(readValue, propertyType);
@@ -800,7 +854,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 创建数值不匹配读取的转换表达式（构建期分流）：
         /// <para>浮点/decimal 目标与整数源的无损宽化（如 int → long）走原生转换；
-        /// 有损风险方向（小数源 → 整数目标、整数窄化）走 <see cref="NumericValueGuard.ConvertOrThrow{TSource, TTarget}(TSource)"/>
+        /// 有损风险方向（小数源 → 整数目标、整数窄化）走 <see cref="NumericLosslessConvert.ConvertOrThrow{TSource, TTarget}(TSource)"/>
         /// 行内守卫调用（原生 Convert 节点编译为 unchecked conv 指令，小数静默截断、窄化超范围静默丢高位，守卫改为显式失败）。</para>
         /// </summary>
         /// <param name="value">getter 调用表达式（返回类型为字段类型）。</param>
@@ -819,7 +873,7 @@ namespace Xbc.DbAccess.Entity
                 return Expression.Convert(value, targetType);
 
             // 有损风险方向（整数目标）：小数源（可能带小数部分）或整数窄化（可能超范围），经行内守卫显式失败
-            var method = NumericValueGuard_ConvertOrThrowMethod.MakeGenericMethod(sourceType, targetType);
+            var method = NumericLosslessConvert_ConvertOrThrowMethod.MakeGenericMethod(sourceType, targetType);
             return Expression.Call(method, value);
         }
 
@@ -849,8 +903,11 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 创建使用 EntityValueConverter.ConvertFrom 的表达式（兜底方案，优先级最低）。
+        /// 创建使用 EntityValueConverter.FromDbValue 的表达式（兜底方案，优先级最低）。
         /// <para>适用于枚举、DateTimeOffset、TimeSpan 等无专用 DbDataReader 读取方法的类型。</para>
+        /// <para>ProviderException 策略下框架不预检 NULL，读取通道自身的失败形态由
+        /// <see cref="DbValueConvert.ChangeType(object, Type)"/> 兑现：DBNull 到非可空值类型目标抛框架 InvalidCastException
+        ///（「无法将 DBNull 转换为类型」），非可空值类型列的 NULL 显式失败。</para>
         /// </summary>
         /// <param name="readerParam">数据读取器参数表达式。</param>
         /// <param name="columnIndex">列索引。</param>
@@ -865,14 +922,14 @@ namespace Xbc.DbAccess.Entity
                 DbDataReaderMethodCache["GetValue"],
                 Expression.Constant(columnIndex));
 
-            // 调用 EntityValueConverter.ConvertFrom(value, targetType)
+            // 调用 EntityValueConverter.FromDbValue(value, targetType)
             var convertCall = Expression.Call(
                 EntityValueConverter_ConvertFromMethod,
                 getValueCall,
                 Expression.Constant(propertyType));
 
             // 转换为属性类型
-            // 最终生成表达式树（C# 伪代码）：(TProperty)EntityValueConverter.ConvertFrom(reader.GetValue(columnIndex), typeof(TProperty))
+            // 最终生成表达式树（C# 伪代码）：(TProperty)EntityValueConverter.FromDbValue(reader.GetValue(columnIndex), typeof(TProperty))
             return Expression.Convert(convertCall, propertyType);
         }
         #endregion
@@ -880,8 +937,8 @@ namespace Xbc.DbAccess.Entity
         #region 投影映射
         /// <summary>
         /// 获取或添加投影映射委托（<see cref="Func{DbDataReader, TResult}"/>）：单列投影（结果类型为标量）按位置 0 读取，
-        /// 多列投影（结果类型为匿名类型）以构造函数逐列装配。委托按位置逐列读取：第 i 列用第 i 个列元数据
-        /// （含各自的转换器与 DBNull 处理配置），与实体赋值的转换策略一致。
+        /// 多列投影（结果类型为匿名类型）以构造函数逐列装配。
+        /// <para>委托按位置逐列读取：第 i 列用第 i 个列元数据（含各自的转换器与 DBNull 处理配置），与实体赋值的转换策略一致。</para>
         /// <para>入口比对各位置列名与投影列元数据（忽略大小写），不一致仅记录诊断告警不抛异常：
         /// 列别名（SELECT Age AS A）与聚合列（SELECT COUNT(*) AS Total）的列名与投影属性名不同属合法形态；
         /// 告警保留了"元数据列与结果集列错位时静默读错列"的可观测性。</para>
@@ -1030,7 +1087,7 @@ namespace Xbc.DbAccess.Entity
                 case ProjectionPlan.Shape.Scalar:
                     {
                         // 标量分支：单列投影直接返回第 0 列读取表达式（列数已由计划的互锁守卫保证）。
-                        // 列元数据为 null（分组聚合的 COUNT(*) 列，契约见 ProjectionPlan.Columns）→ 裸读取子分支，跳过列策略分派。
+                        // 列元数据为 null（分组聚合的 COUNT(*) 列）→ 裸读取子分支，跳过列策略分派。
                         // 示例（投影选择器表达式）：x => x.Name               ⇒ reader => (string)reader.GetString(0)
                         //                      x => x.Id 的 COUNT(*) 聚合 ⇒ reader => reader.GetInt32(0)（裸读取）
 
@@ -1057,7 +1114,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>目标类型形态的列读取表达式。</returns>
         private static Expression CreateScalarReadExpression(ParameterExpression readerParam, int columnIndex, ColumnMetadata columnMetadata, Type fieldType, Type targetType)
         {
-            // 无源列元数据的裸读取分支（分组聚合的 COUNT(*) 列）：reader.GetValue(i) 经实体值转换链归一到目标类型。
+            // 无源列元数据的裸读取分支（分组聚合的 COUNT(*) 列）：reader.GetValue(i) 经实体值转换链转换到目标类型。
             // COUNT 结果恒非 NULL 的整数族，DBNull → default 仅为手搭形态兜底；与键列/聚合源列共用 DBNull 条件结构
             if (columnMetadata == null)
                 return CreateRawScalarReadExpression(readerParam, columnIndex, targetType);
@@ -1108,8 +1165,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 创建无源列元数据的裸读取表达式（分组聚合的 COUNT(*) 列）：reader.GetValue(i) 经实体值转换链归一到目标类型。
-        /// <para>COUNT 结果恒非 NULL 的整数族（不同引擎返回 int/long/decimal 不一），转换链按 reader 实报类型归一；
+        /// 创建无源列元数据的裸读取表达式（分组聚合的 COUNT(*) 列）：reader.GetValue(i) 经实体值转换链转换到目标类型。
+        /// <para>COUNT 结果恒非 NULL 的整数族（不同引擎返回 int/long/decimal 不一），转换链按 reader 实报类型对齐；
         /// DBNull → default(targetType) 仅为手搭表达式形态兜底。</para>
         /// </summary>
         /// <param name="readerParam">读取器参数表达式。</param>
@@ -1123,7 +1180,7 @@ namespace Xbc.DbAccess.Entity
                 DbDataReaderMethodCache["GetValue"],
                 Expression.Constant(columnIndex));
 
-            // 调用实体值转换链并转换到目标类型，生成：(TTarget)EntityValueConverter.ConvertFrom(reader.GetValue(i), typeof(TTarget))
+            // 调用实体值转换链并转换到目标类型，生成：(TTarget)EntityValueConverter.FromDbValue(reader.GetValue(i), typeof(TTarget))
             var convertCall = Expression.Call(
                 EntityValueConverter_ConvertFromMethod,
                 getValueCall,
@@ -1140,7 +1197,7 @@ namespace Xbc.DbAccess.Entity
             // 最终生成表达式树（C# 伪代码）：
             // reader.IsDBNull(i) 
             //  ? default(TTarget) 
-            //  : (TTarget)EntityValueConverter.ConvertFrom(reader.GetValue(i), typeof(TTarget))
+            //  : (TTarget)EntityValueConverter.FromDbValue(reader.GetValue(i), typeof(TTarget))
             return Expression.Condition(isDbNullCall, Expression.Default(targetType), readExpr);
         }
         #endregion

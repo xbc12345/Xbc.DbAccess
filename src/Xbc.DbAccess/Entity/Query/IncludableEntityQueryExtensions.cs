@@ -32,7 +32,7 @@ namespace Xbc.DbAccess.Entity
                 throw new ArgumentException($"ThenInclude 不支持自定义的 IIncludableEntityQuery 实现（实际类型 '{source.GetType()}'），请使用框架查询方法返回的实例调用 ThenInclude。", nameof(source));
 
             // TPrevious 不进入 WithNextNavigation 签名：编译期它只服务于 selector 的类型检查，
-            // 运行期链尾导航的对方实体类型已由 chainTip 节点的 TargetType 元数据携带（见 WithNextNavigation 实现）
+            // 运行期链尾导航的对方实体类型已由 chainTip 节点的 TargetType 元数据携带
             return derivation.WithNextNavigation<T, TResult>(selector);
         }
 

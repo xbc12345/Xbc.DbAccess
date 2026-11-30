@@ -26,9 +26,9 @@ namespace Xbc.DbAccess.Entity
         /// 去重：DISTINCT 作用于投影列集整体（与 EF Core 的 Distinct 一致），无参算子，返回新查询实例，原实例不变。
         /// <para>按调用位置分两种语义：Select 之后调用，对投影结果去重（去重后返回给调用方的行）；
         /// 在实体查询上先 Distinct 再 Select，对源表全列去重（先去重、后取页、再投影）。</para>
-        /// <para>已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take；
-        /// 分组投影（GroupBy 链的 Select 终结）不受此限制：键列在分组结果里不会重复，去重发生在取组页之后。
-        /// DISTINCT 下排序引用未投影的列时交数据库报错。</para>
+        /// <para>已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take。</para>
+        /// <para>分组投影（GroupBy 链的 Select 终结）不受此限制：键列在分组结果里不会重复，去重发生在取组页之后。</para>
+        /// <para>DISTINCT 下排序引用未投影的列时交数据库报错。</para>
         /// </summary>
         /// <returns>带去重状态的新查询实例。</returns>
         IProjectedEntityQuery<TResult> Distinct();

@@ -766,7 +766,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 共享主键 1:1（主键即外键，如 OrderDetail.OrderId）：手动显式指定 ThisKey 是意图信号，构建放行；
             // 写路径的外键同步（本方键列为默认值时回填对方键值）正是该模式的期望行为。
-            // 约定推断路径仍守卫（见"导航约定推断命中主键测试"），只有显式指定可表达该模式
+            // 约定推断路径仍守卫，只有显式指定可表达该模式
             var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavSharedPkDetailEntity));
 
             var navigation = metadata.Navigations.Single(n => n.PropertyName == "Master");
@@ -862,8 +862,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_列特性指定AnsiString_应透传不被哨兵吞掉()
         {
-            // DbType.AnsiString 枚举值为 0，旧的"哨兵值 0 表示未指定"实现会把它静默当作未指定；
-            // object 属性 + null 未指定语义修复后应正常透传
+            // DbType.AnsiString 枚举值为 0，「哨兵值 0 表示未指定」的实现会把它静默当作未指定；
+            // object 属性 + null 未指定语义应正常透传
             var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(AnsiStringColumnEntity), "Code");
 
             Assert.NotNull(column);

@@ -41,7 +41,7 @@ namespace Xbc.DbAccess
 
         #region 添加参数
         /// <summary>
-        /// 获取参数的存储键：名称为空时保持原样，否则归一化为带前缀参数名，
+        /// 获取参数的存储键：名称为空时保持原样，否则统一为带前缀参数名，
         /// 保证字符串添加与直接添加 <see cref="DbParameter"/> 两种路径的键一致。
         /// </summary>
         /// <param name="parameterName">参数名。</param>
@@ -58,11 +58,11 @@ namespace Xbc.DbAccess
         /// 添加参数，重名时抛出包含参数名的异常。
         /// </summary>
         /// <param name="parameter">数据库参数。</param>
-        /// <param name="key">归一化后的存储键。</param>
+        /// <param name="key">统一后的存储键。</param>
         private void AddParameter(DbParameter parameter, string key)
         {
             if (parameters.ContainsKey(key))
-                throw new ArgumentException($"已存在同名的参数: {key}。");
+                throw new ArgumentException($"参数集合中已存在同名的参数: {key}。");
 
             parameters.Add(key, parameter);
         }
@@ -137,7 +137,7 @@ namespace Xbc.DbAccess
 
             var parameterName = parameterBuilder.GetParameterName(name);
             if (!parameters.TryGetValue(parameterName, out var param))
-                throw new ArgumentException($"参数 '{parameterName}' 不存在。", nameof(name));
+                throw new ArgumentException($"参数集合中不存在指定参数: '{parameterName}'。", nameof(name));
 
             return param.Value;
         }
@@ -154,7 +154,7 @@ namespace Xbc.DbAccess
 
             var parameterName = parameterBuilder.GetParameterName(name);
             if (!parameters.TryGetValue(parameterName, out var param))
-                throw new ArgumentException($"参数 '{parameterName}' 不存在。", nameof(name));
+                throw new ArgumentException($"参数集合中不存在指定参数: '{parameterName}'。", nameof(name));
 
             return DbValueConvert.ChangeType<T>(param.Value);
         }
@@ -219,14 +219,14 @@ namespace Xbc.DbAccess
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
 
-            // 参数必须具有非空名称：空名称无法归一化存储键，也无法按名访问
+            // 参数必须具有非空名称：空名称无法生成统一存储键，也无法按名访问
             if (parameter.ParameterName == null)
                 throw new ArgumentNullException(nameof(parameter), "参数必须具有非空名称。");
 
             if (string.IsNullOrWhiteSpace(parameter.ParameterName))
                 throw new ArgumentException("参数必须具有非空名称。", nameof(parameter));
 
-            // 归一化存储键，与字符串添加路径保持一致（手工构造的参数名可能不带前缀）
+            // 统一存储键，与字符串添加路径保持一致（手工构造的参数名可能不带前缀）
             AddParameter(parameter, GetParameterKey(parameter.ParameterName));
         }
 

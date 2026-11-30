@@ -64,7 +64,7 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 
+        ///
         /// </summary>
         private OracleAccessProviderFactory()
         {

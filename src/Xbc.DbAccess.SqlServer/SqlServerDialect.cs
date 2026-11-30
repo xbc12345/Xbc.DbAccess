@@ -27,16 +27,17 @@ namespace Xbc.DbAccess.SqlServer
         public override IInsertIdentityDialect InsertIdentity => SqlServerInsertIdentityDialect.Instance;
 
         /// <summary>
-        /// 单条 SQL 语句允许的最大参数数量。引擎上限为 2100（RPC 请求的总参数量，含内部参数），
-        /// sp_executesql/sp_prepexec 等内部机制会占用少量参数位，不预留余量时恰好打满 2100 会报 too many parameters。
+        /// 单条 SQL 语句允许的最大参数数量。
+        /// <para>引擎上限为 2100（RPC 请求的总参数量，含内部参数），sp_executesql/sp_prepexec 等内部机制会占用少量参数位，
+        /// 不预留余量时恰好打满 2100 会报 too many parameters。</para>
         /// </summary>
         public override int MaxParameterCount => 2090;
 
         /// <summary>
         /// 会话状态重置命令：T-SQL 无用户级等价命令，返回 null（禁用回池会话重置）。
-        /// <para><c>sp_reset_connection</c> 是驱动内部对象，用户 T-SQL 显式调用恒报 Msg 208，导致每条连接
-        /// 归还即被销毁、池复用完全失效；其复位行为仅由 Microsoft.Data.SqlClient 内置连接池内部触发。
-        /// 使用本框架池时会话状态（临时表、SET 选项等）透传给下一借用者，如有残留风险请改用内置池。</para>
+        /// <para><c>sp_reset_connection</c> 是驱动内部对象，用户 T-SQL 显式调用恒报 Msg 208，导致每条连接归还即被销毁、池复用完全失效；
+        /// 其复位行为仅由 Microsoft.Data.SqlClient 内置连接池内部触发。</para>
+        /// <para>使用本框架池时会话状态（临时表、SET 选项等）透传给下一借用者，如有残留风险请改用内置池。</para>
         /// </summary>
         public override string SessionStateResetCommand => null;
 
@@ -92,7 +93,7 @@ namespace Xbc.DbAccess.SqlServer
 
         /// <summary>
         /// 生成日期部分提取表达式：年/月/日使用 YEAR/MONTH/DAY 函数，时/分/秒使用 DATEPART（SQL Server 无独立的 HOUR 等函数），
-        /// 日期归一使用 CAST(col AS DATE)（SQL Server 2008 起支持 DATE 类型）。
+        /// 日期截断使用 CAST(col AS DATE)（SQL Server 2008 起支持 DATE 类型）。
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>

@@ -8,8 +8,7 @@ namespace Xbc.DbAccess
     /// 嵌套数据库事务，子事务通过保存点（Savepoint）实现嵌套。
     /// <para>
     /// 根事务直接包装 ADO.NET 事务对象；子事务复用父事务的连接和事务对象，
-    /// 通过创建/回滚/释放保存点来模拟独立的事务行为：提交/回滚语义见 <see cref="Commit"/> 与 <see cref="Rollback"/>，
-    /// 释放时未完成事务的自动回滚见 <see cref="DisposeRoot"/> 与 <see cref="DisposeChild"/>。
+    /// 通过创建/回滚/释放保存点来模拟独立的事务行为。
     /// </para>
     /// </summary>
     internal sealed class NestedDbTransaction : DbTransactionWrapper

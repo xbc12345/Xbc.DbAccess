@@ -3,8 +3,8 @@ namespace Xbc.DbAccess.Entity
     /// <summary>
     /// 文本到文本转换器便捷基类（string 属性 → 文本存储域，如加密文本、编码、脱敏），统一承载 null 与空串的双向守卫。
     /// <para>本基类为可选的便捷实现方式（框架不强制继承）：string 属性的转换器也可直接实现
-    /// <see cref="IDbValueConverter{String}"/> 或按方法签名匹配的自由形态。建议文本到文本转换器继承本基类，
-    /// 由基类统一空串与 null 的守卫语义（自由实现的读向/写向不对称会破坏空串语义与判空谓词的行为一致性）。</para>
+    /// <see cref="IDbValueConverter{String}"/> 或按方法签名匹配的自由形态。</para>
+    /// <para>建议文本到文本转换器继承本基类，由基类统一空串与 null 的守卫语义（自由实现的读向/写向不对称会破坏空串语义与判空谓词的行为一致性）。</para>
     /// <para>守卫语义（读向/写向对称，保证往返一致）：</para>
     /// <list type="bullet">
     /// <item>null → null：写路径由框架映射为 <see cref="DBNull"/>，读路径数据库 NULL 映射回 null，转换器不参与 null 域。</item>

@@ -75,28 +75,34 @@ namespace Xbc.DbAccess.Oracle
                     var columnValues = new object[rows.Count];
                     for (int r = 0; r < rows.Count; r++)
                     {
-                        // bool → 1/0 归一为 decimal（ODP.NET 拒绝 Boolean 值绑定 NUMBER 列），与单条路径共用 OracleParameterBuilder.NormalizeBoolean
-                        columnValues[r] = OracleParameterBuilder.NormalizeBoolean(rows[r][i]);
+                        // 值域转换（bool → 1/0 decimal、Guid → 16 字节数组，ODP.NET 拒绝两者直接绑定），与单条路径共用 OracleParameterBuilder.NormalizeValue
+                        columnValues[r] = OracleParameterBuilder.NormalizeValue(rows[r][i]);
                     }
 
-                    // 参数名用序号（p0、p1…），与列名解耦以规避特殊字符；数组绑定按首个非空元素的运行时类型显式指定 DbType
-                    // （ODP.NET 对未指定 DbType 的数组绑定按首元素推断，string 等类型会抛 ArgumentException，需显式声明）
+                    // 参数名用序号（p0、p1…），与列名解耦以规避特殊字符
                     var parameter = command.CreateParameter();
                     parameter.ParameterName = "p" + i;
-                    parameter.Value = columnValues;
 
-                    var firstValue = columnValues.FirstOrDefault(x => x != null);
+                    // 数组绑定按首个非空元素的运行时类型显式指定 DbType；
+                    // ODP.NET 对未指定 DbType 的数组绑定按首元素推断，string 等类型会抛 ArgumentException，需显式声明；
+                    // DbType 必须先于 Value 赋值：set_Value 需要 DbType 提供的元素类型信息才能接受 object[] 数组绑定。
+                    var firstValue = columnValues.FirstOrDefault(x => x != null && x != DBNull.Value);
                     parameter.DbType = firstValue switch
                     {
                         string => DbType.String,
                         decimal => DbType.Decimal,
                         int => DbType.Int32,
                         long => DbType.Int64,
+                        short => DbType.Int16,
+                        byte => DbType.Byte,
+                        double => DbType.Double,
+                        float => DbType.Single,
                         DateTime => DbType.DateTime,
                         byte[] => DbType.Binary,
                         _ => parameter.DbType
                     };
 
+                    parameter.Value = columnValues;
                     command.Parameters.Add(parameter);
                 }
 

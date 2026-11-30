@@ -3,8 +3,8 @@ namespace Xbc.DbAccess.Npgsql
     /// <summary>
     /// PostgreSQL 方言实现。
     /// <para>标识符引用（双引号形态）、架构支持、OFFSET/FETCH 能力探测、批量插入策略、纯量 SELECT FROM 子句、
-    /// AVG 聚合表达式与空串语义等成员与基类默认实现一致，直接继承；
-    /// 分页子句为 LIMIT 家族形态（"仅 offset"分支为裸 OFFSET，与 SQLite/MySQL 的占位形态不同），须重写。</para>
+    /// AVG 聚合表达式与空串语义等成员与基类默认实现一致，直接继承。</para>
+    /// <para>分页子句为 LIMIT 家族形态（"仅 offset"分支为裸 OFFSET，与 SQLite/MySQL 的占位形态不同），须重写。</para>
     /// </summary>
     internal sealed class NpgsqlDialect : SqlDialectBase
     {
@@ -44,15 +44,15 @@ namespace Xbc.DbAccess.Npgsql
         public override int MaxRowsPerInsertValues => int.MaxValue;
 
         /// <summary>
-        /// 生成日期部分提取表达式：年/月/日/时/分/秒使用标准的 EXTRACT(YEAR FROM col) 等，日期归一使用 CAST(col AS date)。
+        /// 生成日期部分提取表达式：年/月/日/时/分/秒使用标准的 EXTRACT(YEAR FROM col) 等，日期截断使用 CAST(col AS date)。
         /// <para>EXTRACT 在 PostgreSQL 中返回 numeric 类型，与整数参数比较时由引擎隐式转换。</para>
         /// <para>Second 部分的 EXTRACT(SECOND FROM col) 返回含小数秒的 numeric（如 30.5），
         /// 与 C# <see cref="DateTime.Second"/> 的整秒语义分裂（含小数秒的行会命中错误的整秒值），
-        /// 包裹 <c>FLOOR(...)</c> 归一为整秒，保持与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。</para>
+        /// 包裹 <c>FLOOR(...)</c> 截断为整秒，保持与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分：年/月/日/时/分使用标准 EXTRACT，秒包裹 FLOOR，日期归一 CAST(col AS date)。</returns>
+        /// <returns>日期部分：年/月/日/时/分使用标准 EXTRACT，秒包裹 FLOOR，日期截断 CAST(col AS date)。</returns>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

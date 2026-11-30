@@ -72,21 +72,24 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 异步对查询结果求指定数值列的总和（SUM 包裹查询），已设置的窗口生效。
-        /// <para>无匹配行时返回 null；结果统一转换为 <see cref="decimal"/>；基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。
-        /// 全表求和（无条件）请使用 <c>.AsQuery().SumAsync(...)</c>。</para>
+        /// <para>无匹配行时返回 null；结果统一转换为 <see cref="decimal"/>。</para>
+        /// <para>基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。</para>
+        /// <para>全表求和（无条件）请使用 <c>.AsQuery().SumAsync(...)</c>。</para>
         /// </summary>
         Task<decimal?> SumAsync<TResult>(Expression<Func<T, TResult>> selector, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// 异步对查询结果求指定数值列的平均值（AVG 包裹查询），已设置的窗口生效。
-        /// <para>无匹配行时返回 null；NULL 值行不参与平均；结果统一转换为 <see cref="decimal"/>；基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。
-        /// 全表求均值（无条件）请使用 <c>.AsQuery().AverageAsync(...)</c>。</para>
+        /// <para>无匹配行时返回 null；NULL 值行不参与平均；结果统一转换为 <see cref="decimal"/>。</para>
+        /// <para>基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。</para>
+        /// <para>全表求均值（无条件）请使用 <c>.AsQuery().AverageAsync(...)</c>。</para>
         /// </summary>
         Task<decimal?> AverageAsync<TResult>(Expression<Func<T, TResult>> selector, CancellationToken cancellationToken = default);
 
         /// <summary>
         /// 异步求查询结果中指定列的最大值（MAX 包裹查询）。选择器仅支持单级映射列访问。
-        /// <para>无匹配行时返回 null；NULL 值行不参与比较；基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。</para>
+        /// <para>无匹配行时返回 null；NULL 值行不参与比较。</para>
+        /// <para>基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。</para>
         /// </summary>
         Task<TResult?> MaxAsync<TResult>(Expression<Func<T, TResult>> selector, CancellationToken cancellationToken = default) where TResult : struct;
 
@@ -97,7 +100,8 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 异步求查询结果中指定列的最小值（MIN 包裹查询）。选择器仅支持单级映射列访问。
-        /// <para>无匹配行时返回 null；NULL 值行不参与比较；基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。</para>
+        /// <para>无匹配行时返回 null；NULL 值行不参与比较。</para>
+        /// <para>基础 SQL 不能包含顶层 ORDER BY（派生表包裹限制，含顶层 ORDER BY 时抛 <see cref="InvalidOperationException"/>）。</para>
         /// </summary>
         Task<TResult?> MinAsync<TResult>(Expression<Func<T, TResult>> selector, CancellationToken cancellationToken = default) where TResult : struct;
 

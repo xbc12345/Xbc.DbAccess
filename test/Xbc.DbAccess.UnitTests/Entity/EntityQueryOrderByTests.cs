@@ -597,7 +597,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void BuildWindowSql_WithoutRowOrder_Sqlite_LimitOffsetPath()
         {
-            // LIMIT/OFFSET 方言形态与行序模式无关：派生表内 ORDER BY 合法（回归绕过方言分派误发 ROW_NUMBER）
+            // LIMIT/OFFSET 方言形态与行序模式无关：派生表内 ORDER BY 合法（appendRowOrder=false 仍按方言分派，不误发 ROW_NUMBER）
             var sql = SqliteWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false);
 
             Assert.Contains("ORDER BY Id ASC", sql);

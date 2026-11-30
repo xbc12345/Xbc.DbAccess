@@ -4,8 +4,8 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 实体集合接口，提供实体 CRUD、主键查找与查询链入口（<see cref="Where"/> / <see cref="AsQuery"/>）。
-    /// <para>写操作只处理主实体行（导航属性仅做外键内存同步）；删除不级联，被引用记录交由数据库外键约束处理；
-    /// 导航属性读取经 <see cref="Where"/> 组合 Include/ThenInclude；标量聚合与投影经查询链提供（<c>Where(...)</c> / <see cref="AsQuery"/>）。</para>
+    /// <para>写操作只处理主实体行（导航属性仅做外键内存同步）；删除不级联，被引用记录交由数据库外键约束处理。</para>
+    /// <para>导航属性读取经 <see cref="Where"/> 组合 Include/ThenInclude；标量聚合与投影经查询链提供（<c>Where(...)</c> / <see cref="AsQuery"/>）。</para>
     /// </summary>
     /// <typeparam name="T">实体类型。</typeparam>
     public interface IEntitySet<T> where T : class
@@ -27,8 +27,9 @@ namespace Xbc.DbAccess.Entity
         /// <para>谓词表达式的能力与条件 UPDATE/DELETE 一致：比较运算、逻辑运算（&amp;&amp;/||/!）、布尔列直接作谓词、
         /// 与 null 的等于比较（IS [NOT] NULL）、可空列 HasValue、集合 Contains（IN）、字符串 Contains/StartsWith/EndsWith
         /// （LIKE，自动转义通配符）、string.IsNullOrEmpty/IsNullOrWhiteSpace、字符串变换（ToLower/ToUpper/Trim 族）
-        /// 与日期部分（Year/Month/Day/Date/Hour/Minute/Second）比较；闭包变量一律参数化、永不内联进 SQL；
-        /// 投影、Join、子查询、算术运算、导航属性等谓词内嵌套形态不受支持（抛出异常）；分组查询不是谓词内形态，而是独立链点（Where 返回的 <see cref="IEntityQuery{T}"/> 提供 GroupBy）。</para>
+        /// 与日期部分（Year/Month/Day/Date/Hour/Minute/Second）比较。</para>
+        /// <para>闭包变量一律参数化、永不内联进 SQL。</para>
+        /// <para>投影、Join、子查询、算术运算、导航属性等谓词内嵌套形态不受支持（抛出异常）；分组查询不是谓词内形态，而是独立链点（Where 返回的 <see cref="IEntityQuery{T}"/> 提供 GroupBy）。</para>
         /// <para>按主键查找等价于 <c>Where(u => u.Id == key).SingleOrDefaultAsync()</c>（<see cref="FindAsync"/> 为其主键专用便捷形态）。</para>
         /// </summary>
         /// <param name="predicate">过滤条件表达式，如 <c>u => u.Age &gt; 18</c>。</param>
@@ -79,10 +80,11 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 异步条件更新：将满足条件的所有行的指定列更新为赋值表达式的值，返回受影响的行数。
-        /// <para>赋值表达式支持对象初始化器（<c>x => new User { Age = 18 }</c>）与匿名类型（<c>x => new { Age = 18 }</c>，不支持元组与带参构造形态，两者无成员名承载「更新哪一列」的寻址语义），
-        /// 赋值到主键列、标识列或导航属性、重复赋值同一列时抛出异常。</para>
+        /// <para>赋值表达式支持对象初始化器（<c>x => new User { Age = 18 }</c>）与匿名类型（<c>x => new { Age = 18 }</c>，不支持元组与带参构造形态，两者无成员名承载「更新哪一列」的寻址语义）。</para>
+        /// <para>赋值到主键列、标识列或导航属性、重复赋值同一列时抛出异常。</para>
         /// <para>条件表达式支持比较/逻辑运算、布尔列作谓词、与 null 比较（IS [NOT] NULL）、集合 Contains（IN）、
-        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）；闭包变量一律参数化；导航属性、嵌套成员路径与算术运算抛出异常。</para>
+        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）。</para>
+        /// <para>闭包变量一律参数化；导航属性、嵌套成员路径与算术运算抛出异常。</para>
         /// </summary>
         /// <typeparam name="TValues">赋值载体类型（匿名类型或实体类型）。</typeparam>
         /// <param name="assignment">赋值表达式，如 <c>x => new { Age = 18 }</c>。</param>
@@ -114,7 +116,8 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 异步条件删除：删除满足条件的所有行，返回受影响的行数。不级联删除对方实体（被外键引用时抛数据库原生外键约束异常）。
         /// <para>条件表达式支持比较/逻辑运算、布尔列作谓词、与 null 比较（IS [NOT] NULL）、集合 Contains（IN）、
-        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）；闭包变量一律参数化；导航属性、嵌套成员路径与算术运算抛出异常。</para>
+        /// 字符串 Contains/StartsWith/EndsWith（LIKE，自动转义通配符）。</para>
+        /// <para>闭包变量一律参数化；导航属性、嵌套成员路径与算术运算抛出异常。</para>
         /// </summary>
         /// <param name="predicate">条件表达式，如 <c>x => x.Age &gt; 18</c>。</param>
         /// <param name="cancellationToken">取消令牌。</param>

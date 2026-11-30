@@ -12,7 +12,8 @@ namespace Xbc.DbAccess.Entity
         /// 以全列 DISTINCT 派生表包裹内层查询（SELECT DISTINCT * FROM (内层) 别名）：DISTINCT 是内层 SELECT 的正常形态，
         /// 五方言均无限制；包裹统一加随机段别名防撞（Oracle 派生表强制别名的要求同时满足）。
         /// <para>调用前提：内层 SQL 已去尾分号且不含裸 ORDER BY（DISTINCT 下排序列必须在 select 列表内，由
-        /// PrepareWrappableBaseSql 保证）；DISTINCT 内层以 * 暴露全列，外层排序引用任意列均合法。</para>
+        /// PrepareWrappableBaseSql 保证）。</para>
+        /// <para>DISTINCT 内层以 * 暴露全列，外层排序引用任意列均合法。</para>
         /// </summary>
         /// <param name="innerSql">被包裹的内层查询 SQL（已去尾分号与空白，无裸 ORDER BY）。</param>
         /// <returns>全列 DISTINCT 包裹后的 SQL。</returns>
@@ -119,7 +120,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="skip">跳过的行数（OFFSET），非负；0 表示从第一行开始。</param>
         /// <param name="take">取回的行数（FETCH），正数。</param>
         /// <param name="orderBy">ORDER BY 子句（由调用方经 <see cref="BuildOrderClause"/> 构建）。</param>
-        /// <param name="appendRowOrder">是否保证输出行序（契约见 <see cref="IWindowSqlBuilder.BuildWindowSql"/>）。</param>
+        /// <param name="appendRowOrder">是否保证输出行序。</param>
         /// <returns>包裹后的窗口 SQL。</returns>
         internal static async Task<string> BuildWindowSqlAsync(
             IDbAccess dbAccess,

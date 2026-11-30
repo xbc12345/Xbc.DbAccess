@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.Common
 {
     /// <summary>
     /// 数据库值转换工具，提供强化版的 <see cref="Convert.ChangeType(object,Type)"/> 类型转换功能，同时支持自定义类型解析器。
-    /// <para>定位为通用转换引擎（无有损防护：小数 → 整数等有损转换静默执行），适合手写 SQL 标量结果的类型归一（如 COUNT → long），目标类型由调用方对齐。</para>
+    /// <para>定位为通用转换引擎（无有损防护：小数 → 整数等有损转换静默执行），适合手写 SQL 标量结果的类型对齐（如 COUNT → long），目标类型由调用方对齐。</para>
     /// </summary>
     public static class DbValueConvert
     {
@@ -18,10 +18,29 @@ namespace Xbc.DbAccess.Common
         {
             // 数据库返回的字符串值（如日期时间字面量）为与区域无关的标准格式，统一使用不变文化解析，
             // 避免服务器区域设置（非公历日历、dd/MM 与 MM/dd 差异等）导致解析失败或得到错误结果
-            [typeof(DateTime)] = v => DateTime.Parse(v.ToString(), CultureInfo.InvariantCulture),
-            [typeof(DateTimeOffset)] = v => DateTimeOffset.Parse(v.ToString(), CultureInfo.InvariantCulture),
+            [typeof(DateTime)] = v =>
+                {
+                    // DateTimeOffset 来源（timestamptz 标量等）取 UTC 基准：时刻保真，且与强类型直读路径
+                    //（GetDateTime 读 timestamptz 返回 UTC）行为对齐；字符串来源走不变文化解析，避免区域设置干扰
+                    return v is DateTimeOffset dto
+                        ? dto.UtcDateTime
+                        : DateTime.Parse(v.ToString(), CultureInfo.InvariantCulture);
+                },
+            [typeof(DateTimeOffset)] = v =>
+                {
+                    // DateTime 来源走构造函数尊重 Kind：Utc → 偏移 +0 时刻保真，Local/Unspecified → 本机偏移；
+                    // 若走字符串解析会先丢 Kind 再按本地假定，Kind=Utc 的值在本机非 UTC 时区时时刻被平移
+                    return v is DateTime dt
+                        ? new DateTimeOffset(dt)
+                        : DateTimeOffset.Parse(v.ToString(), CultureInfo.InvariantCulture);
+                },
             [typeof(TimeSpan)] = v => TimeSpan.Parse(v.ToString(), CultureInfo.InvariantCulture),
-            [typeof(Guid)] = v => Guid.Parse(v.ToString()),
+            [typeof(Guid)] = v =>
+                {
+                    return v is byte[] bytes && bytes.Length == 16
+                        ? new Guid(bytes)
+                        : Guid.Parse(v.ToString());
+                },
             [typeof(IPAddress)] = v => IPAddress.Parse(v.ToString()),
             [typeof(Uri)] = v => new Uri(v.ToString(), UriKind.RelativeOrAbsolute),
             [typeof(Version)] = v => Version.Parse(v.ToString()),

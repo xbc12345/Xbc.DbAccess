@@ -334,7 +334,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Fact]
         public void ChangeType_NullToDBNull_ReturnsDBNull()
         {
-            // 写参数场景：null 归一为 DBNull.Value（typeof(DBNull) 特判优先于引用类型 null 直返）
+            // 写参数场景：null 转为 DBNull.Value（typeof(DBNull) 特判优先于引用类型 null 直返）
             var result = DbValueConvert.ChangeType(null, typeof(DBNull));
 
             Assert.Equal(DBNull.Value, result);

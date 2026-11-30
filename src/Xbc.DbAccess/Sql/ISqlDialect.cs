@@ -49,7 +49,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 保存点 SQL 生成协议（嵌套子事务的降级协议）：纯 SQL 片段生成的同层子协议，挂载于主方言。
-        /// 各方言恒返回实例；是否支持保存点等能力细节见 <see cref="ISavepointSqlDialect"/>。
+        /// 各方言恒返回实例；是否支持保存点由 <see cref="ISavepointSqlDialect"/> 声明。
         /// </summary>
         ISavepointSqlDialect Savepoint { get; }
 
@@ -62,7 +62,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 是否支持 SQL 标准的 OFFSET/FETCH 分页语法，按引擎版本判定（如 SQL Server 2012+/Oracle 12c+）。
-        /// 版本未知时返回 false，降级为 ROW_NUMBER 兼容语法；LIMIT/OFFSET 方言（MySQL/PostgreSQL/SQLite）返回 false 并重写分页构建。
+        /// <para>版本未知时返回 false，降级为 ROW_NUMBER 兼容语法；LIMIT/OFFSET 方言（MySQL/PostgreSQL/SQLite）返回 false 并重写分页构建。</para>
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息，可能为 null 或版本未解析。</param>
         /// <returns>支持返回 true。</returns>
@@ -70,20 +70,21 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 单条多值 INSERT 语句（<c>INSERT INTO T (...) VALUES (...), (...)</c>）允许的最大行数。
-        /// SQL Server 为 1000 行；Oracle 23c 前不支持多值 VALUES，返回 1 退化为单行插入；无行数限制返回 <see cref="int.MaxValue"/>。
+        /// <para>SQL Server 为 1000 行；Oracle 23c 前不支持多值 VALUES，返回 1 退化为单行插入；无行数限制返回 <see cref="int.MaxValue"/>。</para>
         /// </summary>
         int MaxRowsPerInsertValues { get; }
 
         /// <summary>
         /// 批量插入是否优先使用"事务内逐条插入 + 命令复用"而非多值 INSERT。
-        /// 进程内嵌入式引擎（如 SQLite）多值 INSERT 的语句准备开销高于逐条复用执行，返回 true；
-        /// 网络型数据库多值 INSERT 可摊薄往返，返回 false。仅影响执行策略与批次划分，不影响 SQL 生成与结果。
+        /// <para>进程内嵌入式引擎（如 SQLite）多值 INSERT 的语句准备开销高于逐条复用执行，返回 true；
+        /// 网络型数据库多值 INSERT 可摊薄往返，返回 false。</para>
+        /// <para>仅影响执行策略与批次划分，不影响 SQL 生成与结果。</para>
         /// </summary>
         bool PreferRowByRowBatchInsert { get; }
 
         /// <summary>
         /// 生成数值列的 AVG 聚合函数调用文本，默认 <c>AVG({quotedColumn})</c>。
-        /// SQL Server 的 AVG 继承参数整数类型（AVG(int) 返回 int），重写为 <c>AVG(CAST(... AS DECIMAL(38,6)))</c> 以保持各方言结果语义一致。
+        /// <para>SQL Server 的 AVG 继承参数整数类型（AVG(int) 返回 int），重写为 <c>AVG(CAST(... AS DECIMAL(38,6)))</c> 以保持各方言结果语义一致。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
         /// <returns>AVG 聚合函数调用文本。</returns>
@@ -96,8 +97,8 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// LIKE 模式的通配符字符集，如 <c>"%_"</c>；SQL Server 为 <c>"%_["</c>（方括号字符类也是通配符）。
-        /// 翻译器对匹配值中的转义符 '!' 与此字符集逐一转义，其余字符按字面匹配。
-        /// 只声明真实通配符：Oracle 等方言的转义符后仅允许通配符或转义符自身（ORA-01424），多余的转义反而执行失败。
+        /// <para>翻译器对匹配值中的转义符 '!' 与此字符集逐一转义，其余字符按字面匹配。</para>
+        /// <para>只声明真实通配符：Oracle 等方言的转义符后仅允许通配符或转义符自身（ORA-01424），多余的转义反而执行失败。</para>
         /// </summary>
         string LikeWildcardCharacters { get; }
 
@@ -113,7 +114,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 生成数值列 Math 函数的方言调用文本（<c>ABS/FLOOR/CEILING/SQRT/SIGN/POWER</c>），对应
         /// <see cref="Math"/> 的 Abs/Floor/Ceiling/Sqrt/Sign/Pow 静态调用（各方言同语义，仅拼写差异）。
-        /// 单参函数为 <c>name(col)</c>，Pow 为 <c>name(col, exponentParameter)</c>，指数参数占位名由翻译器生成传入（参数化、永不内联）。
+        /// <para>单参函数为 <c>name(col)</c>，Pow 为 <c>name(col, exponentParameter)</c>，指数参数占位名由翻译器生成传入（参数化、永不内联）。</para>
         /// </summary>
         /// <param name="function">Math 函数种类。</param>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
@@ -123,7 +124,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 生成字符串列长度提取函数（对应 C# <c>string.Length</c>），默认 <c>LENGTH({quotedColumn})</c>。
-        /// SQL Server 无 LENGTH 函数，重写为 <c>LEN</c>（已知边缘差异：LEN 会去除尾随空格，C# Length 不去）。
+        /// <para>SQL Server 无 LENGTH 函数，重写为 <c>LEN</c>（已知边缘差异：LEN 会去除尾随空格，C# Length 不去）。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
         /// <returns>长度函数调用文本。</returns>

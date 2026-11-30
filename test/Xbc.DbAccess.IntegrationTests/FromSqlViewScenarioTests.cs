@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 「复杂手写 SQL 视图 + 实体查询映射」的真库用户场景回归：JOIN/LEFT JOIN/GROUP BY/COALESCE/CASE WHEN
     /// 组成的报表视图经 CREATE VIEW 落库，FromSql 以视图为源创建实体查询，再叠加查询链算子
     /// （Where 过滤 / 排序窗口 / 聚合终结 / 投影），以及 CASE 派生列 + IN 子查询的手写复杂 SQL 直接映射。
-    /// 报表实体为只读映射载体（视图不进 DdlGenerator 建表清单）。
+    /// <para>报表实体为只读映射载体（视图不进 DdlGenerator 建表清单）。</para>
     /// </summary>
     public abstract class FromSqlViewScenarioTestsBase : RealDbTestBase
     {
@@ -25,20 +25,21 @@ namespace Xbc.DbAccess.IntegrationTests
         private string BuildViewSql()
         {
             return $@"CREATE VIEW {Qi(ViewName)} AS
-                SELECT c.{Qi("Id")} AS {Qi("CustomerId")}, c.{Qi("Name")}, c.{Qi("City")}, c.{Qi("Level")},
+                SELECT c.{Qi("Id")} AS {Qi("CustomerId")}, c.{Qi("Name")}, c.{Qi("City")}, c.{Qi("Tier")},
                        COUNT(o.{Qi("Id")}) AS {Qi("OrderCount")},
                        COALESCE(SUM(o.{Qi("Amount")}), 0) AS {Qi("TotalAmount")},
                        CASE WHEN COUNT(o.{Qi("Id")}) > 0 THEN 1 ELSE 0 END AS {Qi("HasOrders")}
                 FROM {Qi("it_view_customer")} c
                 LEFT JOIN {Qi("it_view_order")} o ON o.{Qi("CustomerId")} = c.{Qi("Id")}
-                GROUP BY c.{Qi("Id")}, c.{Qi("Name")}, c.{Qi("City")}, c.{Qi("Level")}";
+                GROUP BY c.{Qi("Id")}, c.{Qi("Name")}, c.{Qi("City")}, c.{Qi("Tier")}";
         }
 
-        /// <summary>容错删视图：Oracle 无 DROP IF EXISTS，走 PL/SQL 块（SQLCODE -942 = 对象不存在）。</summary>
+        /// <summary>容错删视图：Oracle 无 DROP IF EXISTS，走 PL/SQL 块（SQLCODE -942 = 对象不存在）。
+        /// 视图以带引号小写名创建，DROP 必须同样带引号引用（未引用名按大写解析，删除会落空并遗留对象）。</summary>
         private Task DropViewTolerantAsync()
         {
             var sql = Dialect == RealDbDialect.Oracle
-                ? $"BEGIN EXECUTE IMMEDIATE 'DROP VIEW {ViewName}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;"
+                ? $"BEGIN EXECUTE IMMEDIATE 'DROP VIEW {Qi(ViewName)}'; EXCEPTION WHEN OTHERS THEN IF SQLCODE != -942 THEN RAISE; END IF; END;"
                 : $"DROP VIEW IF EXISTS {Qi(ViewName)}";
             return DbAccess.ExecuteNonQueryAsync(sql);
         }
@@ -53,9 +54,9 @@ namespace Xbc.DbAccess.IntegrationTests
             // 种子：3 客户（北京 2 单、上海 1 单、广州 0 单，LEFT JOIN 零订单行）
             var customers = new List<ViewCustomer>
             {
-                new ViewCustomer { Name = "Acme", City = "Beijing", Level = 3 },
-                new ViewCustomer { Name = "Boreal", City = "Shanghai", Level = 2 },
-                new ViewCustomer { Name = "Cinder", City = "Guangzhou", Level = 1 }
+                new ViewCustomer { Name = "Acme", City = "Beijing", Tier = 3 },
+                new ViewCustomer { Name = "Boreal", City = "Shanghai", Tier = 2 },
+                new ViewCustomer { Name = "Cinder", City = "Guangzhou", Tier = 1 }
             };
             await new EntitySet<ViewCustomer>(DbAccess).InsertRangeAsync(customers);
 
@@ -154,7 +155,9 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
 
             // 手写复杂 SQL（CASE 派生列 + IN 子查询 + 比较过滤 + 手写 ORDER BY）直接作为实体查询源：
-            // 「高质量订单」= 金额 >= 100 且属于 Level >= 2 客户的订单，按状态归类并标注客户名。
+            // 「高质量订单」= 金额 >= 100 且属于 Tier >= 2 客户的订单，按状态归类并标注客户名。
+            // 客户等级列名取 Tier：Oracle 将 LEVEL 列为保留字，:Level 形式的绑定变量名被拒绝（ORA-01745），
+            // 其余方言无此限制，实体列名统一避开保留字。
             // 行序在 SQL 内定义，框架排序链（OrderBy）以裸列名引用派生表列，JOIN 源存在跨表同名列（Id）时产生歧义（SQLite 报错），
             // 手写多表 SQL 的行序应写进 SQL 或为源列取唯一别名
             var sql = $@"SELECT o.{Qi("Id")}, o.{Qi("Amount")},
@@ -163,12 +166,12 @@ namespace Xbc.DbAccess.IntegrationTests
                          FROM {Qi("it_view_order")} o
                          JOIN {Qi("it_view_customer")} c ON c.{Qi("Id")} = o.{Qi("CustomerId")}
                          WHERE o.{Qi("Id")} IN (SELECT {Qi("Id")} FROM {Qi("it_view_order")} WHERE {Qi("Amount")} >= 100)
-                           AND c.{Qi("Level")} >= 2
+                           AND c.{Qi("Tier")} >= 2
                          ORDER BY o.{Qi("Id")}";
 
             var rows = await DbAccess.FromSql<ComplexOrderRow>(sql).ToListAsync();
 
-            // 命中：Acme 的两单（100 Paid、250 Pending，均满足金额 >= 100）；Boreal(Level=2) 的 80 单金额不满足、Cinder(Level=1) 被等级过滤
+            // 命中：Acme 的两单（100 Paid、250 Pending，均满足金额 >= 100）；Boreal(Tier=2) 的 80 单金额不满足、Cinder(Tier=1) 被等级过滤
             Assert.Equal(2, rows.Count);
             Assert.Equal(100m, rows[0].Amount);
             Assert.Equal(1, rows[0].IsPaid);
@@ -190,7 +193,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             public string City { get; set; }
 
-            public int Level { get; set; }
+            public int Tier { get; set; }
         }
 
         /// <summary>视图场景订单实体（本测试类专属，表名 it_view_order）。</summary>
@@ -217,7 +220,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             public string City { get; set; }
 
-            public int Level { get; set; }
+            public int Tier { get; set; }
 
             public long OrderCount { get; set; }
 

@@ -7,8 +7,10 @@ namespace Xbc.DbAccess.IntegrationTests
     /// <summary>
     /// 服务器版本探测（<see cref="IDbAccessFactory.GetServerInfoAsync"/>）的真库回归：兼容路径的总开关
     /// （探测结果决定 SQL Server OFFSET/FETCH vs ROW_NUMBER 包裹、Oracle ROWNUM 分支），此前仅在分页兼容
-    /// 用例中被间接执行：探测字段真实性（ServerVersion/Database 非空、版本号解析出有效主版本）、
-    /// 缓存复用同一探测任务（多调用者与并发调用共享，避免重复探测）、按 IDbAccess 读写连接的复用与归还不破坏探测。
+    /// 用例中被间接执行。
+    /// <para>探测字段真实性（ServerVersion 非空、版本号解析出有效主版本；Database 非空除 Oracle 外，
+    /// ODP.NET 的 OracleConnection.Database 未设置 CurrentSchema 时返回空串）、
+    /// 缓存复用同一探测任务（多调用者与并发调用共享，避免重复探测）、按 IDbAccess 读写连接的复用与归还不破坏探测。</para>
     /// </summary>
     public abstract class VersionProbeScenarioTestsBase : RealDbTestBase
     {
@@ -31,9 +33,14 @@ namespace Xbc.DbAccess.IntegrationTests
             var serverInfo = await probeTask1;
             Assert.Same(serverInfo, await probeTask2);
 
-            // 探测字段真实性：真实库返回有效版本号（MajorVersion > 0，失败时按契约回退默认值 0）与库名/版本串
+            // 探测字段真实性：真实库返回有效版本号（MajorVersion > 0，失败时按契约回退默认值 0）与版本串
             Assert.False(string.IsNullOrEmpty(serverInfo.ServerVersion), "ServerVersion 为空。");
-            Assert.False(string.IsNullOrEmpty(serverInfo.Database), "Database 为空。");
+
+            // Database 非空断言按方言放宽：ODP.NET 的 OracleConnection.Database 在未 ALTER SESSION
+            // SET CURRENT_SCHEMA 时返回空串（提供程序行为），Oracle 的 Database 语义随提供程序允许为空
+            if (Dialect != RealDbDialect.Oracle)
+                Assert.False(string.IsNullOrEmpty(serverInfo.Database), "Database 为空。");
+
             Assert.True(serverInfo.MajorVersion > 0, $"主版本号未解析出有效值：{serverInfo.ServerVersion}");
 
             // 探测连接经池/工厂管理器借还：探测后继续正常执行查询（连接归还不影响后续使用）

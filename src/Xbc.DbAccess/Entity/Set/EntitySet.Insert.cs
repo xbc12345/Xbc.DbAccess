@@ -14,7 +14,7 @@ namespace Xbc.DbAccess.Entity
         #region 单条插入
         /// <summary>
         /// 异步插入实体，只插入主表行。自增列为默认值时由数据库生成并在插入后取回回填；带显式值时按该值写入，不回填。
-        /// <para>1:1 引用外键同步在写入前执行，1:N 集合外键同步在写入后执行（值优先级规则见 <see cref="EntitySet{T}"/> 的同步方法），不级联写入导航实体。</para>
+        /// <para>1:1 引用外键同步在写入前执行，1:N 集合外键同步在写入后执行，不级联写入导航实体。</para>
         /// <para>有自增列且方言不支持 OUTPUT/RETURNING 时开启事务保证 INSERT 与 SELECT IDENTITY 同连接执行。</para>
         /// <para>事务回滚后已回填的自增 ID 失效，应丢弃或重新加载实体。</para>
         /// </summary>
@@ -191,8 +191,9 @@ namespace Xbc.DbAccess.Entity
 
         #region 批量插入
         /// <summary>
-        /// 异步批量插入实体，只插入主表行。无自增列且方言未启用逐条策略时用多值插入；有自增列或方言启用逐条策略
-        /// （<see cref="ISqlDialect.PreferRowByRowBatchInsert"/>）时逐条插入并经可复用命令租约复用命令与参数对象。
+        /// 异步批量插入实体，只插入主表行。
+        /// <para>无自增列且方言未启用逐条策略时用多值插入；有自增列或方言启用逐条策略
+        /// （<see cref="ISqlDialect.PreferRowByRowBatchInsert"/>）时逐条插入并经可复用命令租约复用命令与参数对象。</para>
         /// <para>1:1 引用外键同步在写入前执行，1:N 集合外键同步在写入后执行，不自动插入对方实体。</para>
         /// <para>事务回滚后已回填的自增 ID 失效，应丢弃或重新加载实体。</para>
         /// </summary>
@@ -350,7 +351,7 @@ namespace Xbc.DbAccess.Entity
                     // 列序与参数序一一对应，null 统一为 DBNull
                     for (int i = 0; i < columns.Count; i++)
                     {
-                        parameters[i].Value = columns[i].GetValueForDb(entity) ?? DBNull.Value;
+                        parameters[i].Value = columns[i].GetValueForDb(entity);
                     }
 
                     totalAffectedRows += await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
@@ -435,7 +436,7 @@ namespace Xbc.DbAccess.Entity
                     identityExplicit = true;
                 }
 
-                var dbParameter = column.CreateParameter(parameterBuilder, allocator, column.GetValue(entity));
+                var dbParameter = column.CreateParameterForEntity(parameterBuilder, allocator, entity);
                 columns.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
                 values.Add(dbParameter.ParameterName);
                 parametersList.Add(dbParameter);
@@ -523,10 +524,10 @@ namespace Xbc.DbAccess.Entity
 
                     // 带批内行索引的参数名（如 @Name_0）避免多行冲突，经分配器防撞名；
                     // 满批次间 SQL 文本完全相同，利于提供程序侧的计划缓存
-                    var dbParameter = column.CreateParameter(
+                    var dbParameter = column.CreateParameterForEntity(
                         parameterBuilder,
-                        allocator.Allocate($"{column.ColumnName}_{i}"),
-                        column.GetValue(entity));
+                        allocator.Allocate(column.ColumnName, i),
+                        entity);
                     values.Add(dbParameter.ParameterName);
                     parametersList.Add(dbParameter);
                 }

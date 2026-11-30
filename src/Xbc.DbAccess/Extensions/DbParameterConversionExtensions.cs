@@ -9,7 +9,7 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展（匿名对象属性映射为命令参数）：
-    /// 将多种形态的参数对象统一转换为 <see cref="DbParameter"/> 数组，支持的形态见 <see cref="ConvertToDbParameters"/>。
+    /// 将多种形态的参数对象统一转换为 <see cref="DbParameter"/> 数组。
     /// <para>Text 命令下自动将集合参数展开为 IN 子句的多个参数（如 @Ids 展开为 @Ids_0、@Ids_1）。</para>
     /// </summary>
     internal static class DbParameterConversionExtensions
@@ -120,6 +120,10 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 尝试将集合参数展开为多个数据库参数，并替换 SQL 中的占位符。
+        /// <para>null 元素跳过不参与 IN 匹配：SQL 由调用方手写，框架不做语义增补，null 匹配与否由用户在 SQL 中显式表达
+        /// （照绑 DBNull 生成 IN (@p0, NULL) 恒 UNKNOWN 同样不命中，跳过是等价且更干净的选择）。
+        /// 注意与实体层谓词的有意差异：表达式树 Contains 含 null 元素时框架生成 (col IN (...) OR col IS NULL)
+        /// 以对齐 C# Contains 语义，此处不做该增补。</para>
         /// </summary>
         /// <param name="name">属性名称或字典键。</param>
         /// <param name="value">集合对象。</param>
@@ -149,7 +153,13 @@ namespace Xbc.DbAccess
             // 参数名以索引组合（如 @Ids_0、@Ids_1），经分配器保证互不冲突
             foreach (var item in enumerable)
             {
-                var itemDbParam = parameterCollection.ParameterBuilder.CreateParameter(allocator.Allocate($"{name}_{index}"), item);
+                // null 元素跳过：手写 SQL 不做语义增补，null 匹配由用户显式表达；照绑 DBNull（IN (@p0, NULL)）
+                // 恒 UNKNOWN 同样不命中，跳过是等价选择。实体层 Contains 才有 (IN OR IS NULL) 析取增补（对齐 C# 语义）；
+                // 全 null 集合落到下方空集合路径显式失败
+                if (item == null)
+                    continue;
+
+                var itemDbParam = parameterCollection.ParameterBuilder.CreateParameter(allocator.Allocate(name, index), item);
                 parameterCollection.Add(itemDbParam);
                 paramNames.Add(itemDbParam.ParameterName);// 包含参数前缀的参数名，例如：@Ids_0
                 index++;
@@ -159,9 +169,9 @@ namespace Xbc.DbAccess
             if (!TryFindParameterPlaceholder(sql, paramName, out _))
                 throw new ArgumentException($"SQL 语句中未包含参数名 '{paramName}'。", nameof(sql));
 
-            // 空集合，IN (NULL) 不会匹配任何行，对于 UPDATE/DELETE 可能掩盖逻辑错误
+            // 空集合（含全 null 集合），IN (NULL) 不会匹配任何行，对于 UPDATE/DELETE 可能掩盖逻辑错误
             if (paramNames.Count == 0)
-                throw new ArgumentException($"参数 '{name}' 是一个空集合，无法展开为 IN 子句，请确保集合中至少包含一个元素。", nameof(name));
+                throw new ArgumentException($"参数 '{name}' 是一个空集合，无法展开为 IN 子句，请确保集合中至少包含一个非 null 元素。", nameof(name));
 
             // 按词边界替换为展开后的参数列表，两种写法均支持：
             // - IN (@ids)：用户已写括号，占位符直接替换为列表
