@@ -136,10 +136,11 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
 
-            // 连接已创建并入队（TotalCreated），追踪失败走兜底销毁并计入创建失败
-            Assert.Equal(1, statistics.TotalCreated);
+            // 记账在追踪之后，追踪失败时连接尚未入队，兜底销毁后不留残余；生命周期结束事件按空闲销毁统计
+            Assert.Equal(0, statistics.TotalCreated);
             Assert.Equal(1, statistics.TotalCreateFailed);
-            Assert.Equal(1, statistics.IdleConnections);
+            Assert.Equal(0, statistics.IdleConnections);
+            Assert.Equal(1, statistics.TotalReleased);
             tracker.Verify(
                 t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<double>()), Times.Once);
         }

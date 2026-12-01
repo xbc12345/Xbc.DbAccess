@@ -58,54 +58,54 @@ namespace Xbc.DbAccess.Diagnostics
         private static readonly Meter meter = new Meter(MeterName);
 
         /// <summary>
-        /// SQL 执行耗时直方图（毫秒），tag：provider / operation / status。
+        /// SQL 执行耗时直方图（毫秒），tag 为 provider / operation / status。
         /// </summary>
         public static Histogram<double> SqlDuration { get; }
             = meter.CreateHistogram<double>(SqlDurationMetricName, "ms", "SQL 执行耗时");
 
         /// <summary>
-        /// SQL 执行计数器，tag：provider / operation / status。
+        /// SQL 执行计数器，tag 为 provider / operation / status。
         /// </summary>
         public static Counter<long> SqlCount { get; }
             = meter.CreateCounter<long>(SqlCountMetricName, null, "SQL 执行次数");
 
         /// <summary>
-        /// 连接获取耗时直方图（毫秒），tag：provider / status（ok / error）。
+        /// 连接获取耗时直方图（毫秒），tag 为 provider / status（ok / error）。
         /// </summary>
         public static Histogram<double> ConnectionAcquire { get; }
             = meter.CreateHistogram<double>(ConnectionAcquireMetricName, "ms", "连接获取耗时");
 
         /// <summary>
-        /// 当前活动连接数仪表，tag：provider。
+        /// 当前活动连接数仪表，tag 为 provider。
         /// </summary>
         private static readonly ObservableGauge<int> poolActiveConnectionsGauge = meter.CreateObservableGauge<int>(
             PoolActiveConnectionsMetricName, ObservePoolActiveConnections, null, "当前活动连接数");
 
         /// <summary>
-        /// 当前空闲连接数仪表，tag：provider；仅连接池模式的管理器上报。
+        /// 当前空闲连接数仪表，tag 为 provider；仅连接池模式的管理器上报。
         /// </summary>
         private static readonly ObservableGauge<int> poolIdleConnectionsGauge = meter.CreateObservableGauge<int>(
             PoolIdleConnectionsMetricName, ObservePoolIdleConnections, null, "当前空闲连接数");
 
         /// <summary>
-        /// 连接池最大容量仪表，tag：provider；仅连接池模式的管理器上报。
+        /// 连接池最大容量仪表，tag 为 provider；仅连接池模式的管理器上报。
         /// </summary>
         private static readonly ObservableGauge<int> poolMaxSizeGauge = meter.CreateObservableGauge<int>(
             PoolMaxSizeMetricName, ObservePoolMaxSize, null, "连接池最大容量");
 
         /// <summary>
-        /// 可能泄漏的连接数仪表，tag：provider。
+        /// 可能泄漏的连接数仪表，tag 为 provider。
         /// </summary>
         private static readonly ObservableGauge<int> possibleLeakConnectionsGauge = meter.CreateObservableGauge<int>(
             PossibleLeakConnectionsMetricName, ObservePossibleLeakConnections, null, "可能泄漏的连接数");
 
         /// <summary>
-        /// 严重泄漏的连接数仪表，tag：provider。
+        /// 严重泄漏的连接数仪表，tag 为 provider。
         /// </summary>
         private static readonly ObservableGauge<int> criticalLeakConnectionsGauge = meter.CreateObservableGauge<int>(
             CriticalLeakConnectionsMetricName, ObserveCriticalLeakConnections, null, "严重泄漏的连接数");
 
-        // 已注册的连接管理器：管理器 ID -> 注册信息
+        // 已注册的连接管理器，键为管理器 ID
         private static readonly ConcurrentDictionary<Guid, RegisteredManager> registeredManagers
             = new ConcurrentDictionary<Guid, RegisteredManager>();
 
@@ -161,7 +161,7 @@ namespace Xbc.DbAccess.Diagnostics
         {
             foreach (var entry in registeredManagers.Values)
             {
-                var statistics = entry.Manager.GetStatistics();
+                var statistics = TryGetStatistics(entry.Manager);
                 if (statistics != null)
                     yield return new Measurement<int>(statistics.ActiveConnections, entry.ProviderTag);
             }
@@ -174,7 +174,7 @@ namespace Xbc.DbAccess.Diagnostics
         {
             foreach (var entry in registeredManagers.Values)
             {
-                if (entry.Manager.GetStatistics() is PoolingDbConnectionStatistics pooling)
+                if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
                     yield return new Measurement<int>(pooling.IdleConnections, entry.ProviderTag);
             }
         }
@@ -186,8 +186,24 @@ namespace Xbc.DbAccess.Diagnostics
         {
             foreach (var entry in registeredManagers.Values)
             {
-                if (entry.Manager.GetStatistics() is PoolingDbConnectionStatistics pooling)
+                if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
                     yield return new Measurement<int>(pooling.MaxPoolSize, entry.ProviderTag);
+            }
+        }
+
+        /// <summary>
+        /// 读取管理器统计快照，管理器正处释放中时（仪表回调与工厂释放并发，回调可能已持有注销前的
+        /// 管理器快照）返回 null 跳过测量，不让 <see cref="ObjectDisposedException"/> 传播给消费侧采集循环。
+        /// </summary>
+        private static IDbConnectionStatistics TryGetStatistics(IDbConnectionManager manager)
+        {
+            try
+            {
+                return manager.GetStatistics();
+            }
+            catch (ObjectDisposedException)
+            {
+                return null;
             }
         }
 

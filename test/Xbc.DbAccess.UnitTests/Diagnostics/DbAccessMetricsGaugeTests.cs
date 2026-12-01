@@ -153,6 +153,21 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         [Fact]
+        public void 管理器正在释放时_池仪表采集跳过该管理器不抛异常()
+        {
+            // 工厂释放先注销管理器再释放，但采集回调可能已持有管理器快照，
+            // 随后调用 GetStatistics 时管理器正处释放中；仪表采集应跳过该测量，
+            // 不让 ObjectDisposedException 传播给消费侧采集循环
+            mockManager.Setup(m => m.GetStatistics())
+                .Throws(new ObjectDisposedException(nameof(PoolingDbConnectionManager)));
+            RegisterManager(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
+
+            Assert.Empty(DbAccessMetrics.ObservePoolActiveConnections());
+            Assert.Empty(DbAccessMetrics.ObservePoolIdleConnections());
+            Assert.Empty(DbAccessMetrics.ObservePoolMaxSize());
+        }
+
+        [Fact]
         public void 注销后_不再产生测量()
         {
             mockManager.Setup(m => m.GetStatistics()).Returns(new PoolingDbConnectionStatistics

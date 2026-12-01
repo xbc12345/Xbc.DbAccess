@@ -19,7 +19,7 @@ namespace Xbc.DbAccess
         /// <para>获取连接与保存点语句异步执行；ADO.NET 无异步开启事务的标准 API，开启事务本身为同步调用。</para>
         /// </summary>
         /// <param name="scopeId">作用域唯一标识。</param>
-        /// <param name="isolationLevel">事务隔离级别，默认为 <see cref="IsolationLevel.Unspecified"/>。</param>
+        /// <param name="isolationLevel">事务隔离级别，默认值为 <see cref="IsolationLevel.Unspecified"/>。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         Task<DbTransaction> BeginTransactionAsync(Guid scopeId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default);
 
@@ -29,7 +29,7 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="connection">已有的数据库连接，通常是当前父事务或连接作用域的连接。</param>
         /// <param name="scopeId">作用域唯一标识。</param>
-        /// <param name="isolationLevel">事务隔离级别，默认为 <see cref="IsolationLevel.Unspecified"/>。</param>
+        /// <param name="isolationLevel">事务隔离级别，默认值为 <see cref="IsolationLevel.Unspecified"/>。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         Task<DbTransaction> BeginTransactionAsync(DbConnection connection, Guid scopeId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default);
     }

@@ -150,5 +150,60 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 CriticalLeakHoldTimeThreshold = criticalThreshold,
             });
         }
+
+        [Fact]
+        public async Task 池化模式_预创建的空闲库存连接不被误报为泄漏()
+        {
+            var pooledFactory = CreatePooledFactory(TimeSpan.FromMilliseconds(20), TimeSpan.FromHours(1));
+            try
+            {
+                var manager = pooledFactory.ConnectionManager;
+
+                // 借用一次触发热身预创建（MinPoolSize=2），随后归还；此时空闲队列含两个连接，
+                // 一个是归还的（应处于 Recycled 状态），一个是从未借出的预创建库存
+                var connection = await manager.GetOrCreateAsync();
+                manager.Release(connection);
+                await Task.Delay(50);
+
+                var managerId = manager.ManagerId;
+                var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+                var possibleThreshold = TimeSpan.FromMilliseconds(20);
+
+                // 空闲库存与归还连接均不得进入泄漏判定；池内全部连接应处于已回收待复用状态
+                Assert.Equal(2, statistics.IdleConnections);
+                Assert.Empty(manager.ConnectionTracker.FindAll(x => x.IsLeaked(possibleThreshold)));
+                Assert.Empty(DbAccessDiagnostics.GetLeakedConnections()
+                    .Where(x => x.TrackingInfo.ManagerId == managerId));
+                Assert.All(manager.ConnectionTracker.FindAll(),
+                    x => Assert.Equal(DbConnectionTrackingState.Recycled, x.State));
+            }
+            finally
+            {
+                (pooledFactory as IDisposable)?.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// 创建启用连接追踪与统计的池化 SQLite 工厂，泄漏判定阈值可自定义。
+        /// </summary>
+        private static IDbAccessFactory CreatePooledFactory(TimeSpan possibleThreshold, TimeSpan criticalThreshold)
+        {
+            return new SqliteAccessFactory(new DbConnectionOptions
+            {
+                ConnectionString = "Data Source=:memory:",
+                EnableStatistics = true,
+                PoolOptions = new DbConnectionPoolOptions
+                {
+                    Enabled = true,
+                    MinPoolSize = 2,
+                    MaxPoolSize = 4,
+                    ConnectionWaitTimeout = TimeSpan.FromSeconds(5),
+                    CleanupInterval = TimeSpan.FromMinutes(10),
+                },
+                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true },
+                PossibleLeakHoldTimeThreshold = possibleThreshold,
+                CriticalLeakHoldTimeThreshold = criticalThreshold,
+            });
+        }
     }
 }

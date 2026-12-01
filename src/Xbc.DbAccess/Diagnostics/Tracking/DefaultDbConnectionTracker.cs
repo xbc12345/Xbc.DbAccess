@@ -1,4 +1,4 @@
-﻿﻿using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
@@ -140,8 +140,8 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 获取当前堆栈信息，跳过追踪器自身的调用帧，最多记录指定帧数。
         /// </summary>
-        /// <param name="skipFrames">跳过的帧数，默认为 2（GetStackTrace + 调用方方法）。</param>
-        /// <param name="maxFrames">最大记录帧数，默认为 10。</param>
+        /// <param name="skipFrames">跳过的帧数，默认值为 2（GetStackTrace + 调用方方法）。</param>
+        /// <param name="maxFrames">最大记录帧数，默认值为 10。</param>
         /// <returns>堆栈文本，无法获取时为 null。</returns>
         private string GetStackTrace(int skipFrames = 2, int maxFrames = 10)
         {

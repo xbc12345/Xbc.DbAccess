@@ -89,9 +89,14 @@ namespace Xbc.DbAccess
                     try
                     {
                         connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
-                        idleConnections.Enqueue(connection);
-                        statistics.RecordCreated();
+
+                        // 预创建连接未经借用直接入池（免费库存），登记追踪后立即标记回收，状态与入池语义一致，
+                        // 滞留 Acquired 会被泄漏判定按借出未还误报；先追踪再入队，避免并发借用者取走刚入队
+                        // 的连接时 MarkReacquired 落空（连接尚未登记，产生误报日志且丢失复用计数）
                         connectionTracker.StartTracking(connection.ConnectionId, ManagerId, 0);
+                        connectionTracker.MarkRecycled(connection.ConnectionId);
+                        statistics.RecordCreated();
+                        idleConnections.Enqueue(connection);
                     }
                     catch (Exception ex)
                     {
