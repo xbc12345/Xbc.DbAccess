@@ -21,14 +21,12 @@ namespace Xbc.DbAccess
         /// 按名称获取数据库工厂。
         /// </summary>
         /// <param name="name">数据库工厂名称。</param>
-        /// <returns>数据库工厂实例。</returns>
         IDbAccessFactory GetFactory(string name);
 
         /// <summary>
         /// 按名称创建数据库访问实例。
         /// </summary>
         /// <param name="name">数据库工厂名称。</param>
-        /// <returns>数据库访问实例。</returns>
         IDbAccess Create(string name);
     }
 }

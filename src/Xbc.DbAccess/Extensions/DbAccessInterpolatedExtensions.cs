@@ -17,12 +17,11 @@ namespace Xbc.DbAccess
 
         #region ExecuteXxx
         /// <summary>
-        /// 异步执行插值参数化的非查询 SQL，返回受影响的行数。
+        /// 执行插值参数化的非查询 SQL，返回受影响的行数。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值孔转为数据库参数）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
         public static Task<int> ExecuteNonQueryInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -33,12 +32,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步执行插值参数化的查询 SQL，返回结果集中第一行第一列的值。
+        /// 执行插值参数化的查询 SQL，返回结果集中第一行第一列的值。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值孔转为数据库参数）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>第一行第一列的值。</returns>
         public static Task<object> ExecuteScalarInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -49,13 +47,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步执行插值参数化的查询 SQL，返回结果集中第一行第一列的值并转换为指定类型。
+        /// 执行插值参数化的查询 SQL，返回结果集中第一行第一列的值并转换为指定类型。
         /// </summary>
         /// <typeparam name="T">返回值类型。</typeparam>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值孔转为数据库参数）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>转换后的第一行第一列的值。</returns>
         public static async Task<T> ExecuteScalarInterpolatedAsync<T>(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -66,12 +63,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步执行插值参数化的查询 SQL，返回 <see cref="DbDataReader"/> 实例。
+        /// 执行插值参数化的查询 SQL，返回 <see cref="DbDataReader"/> 实例。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值孔转为数据库参数）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>数据读取器。</returns>
         public static Task<DbDataReader> ExecuteReaderInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -82,12 +78,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步执行插值参数化的查询 SQL，返回 <see cref="DataSet"/> 实例。
+        /// 执行插值参数化的查询 SQL，返回 <see cref="DataSet"/> 实例。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值孔转为数据库参数）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>数据集。</returns>
         public static Task<DataSet> ExecuteDataSetInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -121,7 +116,7 @@ namespace Xbc.DbAccess
             var format = interpolatedSql.Format;
             var args = interpolatedSql.GetArguments();
 
-            // 无孔形态：ToString 即最终文本，string.Format 语义下 {{ 与 }} 转义仍会还原（0 参时无值可格式化，
+            // 无占位符：ToString 即最终文本，string.Format 语义下 {{ 与 }} 转义仍会还原（0 参时无值可格式化，
             // 文化无关），转义语义委托 BCL 不维护手写扫描器；代价仅一次字符串分配，对 SQL 执行量级可忽略
             if (args.Length == 0)
                 return (interpolatedSql.ToString(), null);

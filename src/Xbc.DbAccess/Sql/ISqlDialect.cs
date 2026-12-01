@@ -19,10 +19,10 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 会话状态重置命令：连接归还连接池时执行（单条命令，多语句以分号批合并为单往返），将会话恢复到"干净"状态后再入池复用，
-        /// 对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>。
-        /// <para>SQL Server 返回 <c>sp_reset_connection</c>（临时表、SET 选项、残留事务等一次性复位）；
-        /// PostgreSQL 返回 <c>DISCARD ALL</c>；MySQL 返回 ROLLBACK + 字符集/会话变量复位的分号批（协议级 COM_RESET_CONNECTION 无 SQL 形态）；
-        /// 无会话残留风险或无等价机制的方言（Oracle/SQLite）返回 null。</para>
+        /// 概念对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>（该过程仅能由驱动在 TDS 层自动执行，应用代码不可调用）。
+        /// <para>默认返回 null，内置方言当前均未提供重置命令，会话残留由应用自行管理；
+        /// 有需要的方言可重写返回可执行的复位命令（如 PostgreSQL 的 <c>DISCARD ALL</c>）；
+        /// SQL Server 无 T-SQL 可调用的等价命令。</para>
         /// <para>命令执行失败时，连接按失效处理销毁重建。</para>
         /// </summary>
         string SessionStateResetCommand { get; }

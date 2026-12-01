@@ -211,17 +211,11 @@ namespace Xbc.DbAccess
                     }
                 }
 
-                // 在锁外释放作用域，避免与 LifecycleEnded 事件中的锁顺序冲突导致死锁
+                // 在锁外释放作用域，避免与 LifecycleEnded 事件中的锁顺序冲突导致死锁；
+                // 连接释放异常由连接包装器内部兜底（DisposeInternal），排空不会因单个作用域中断
                 foreach (var connectionScope in scopesToDispose)
                 {
-                    try
-                    {
-                        connectionScope.Dispose();
-                    }
-                    catch (Exception ex)
-                    {
-                        DiagnosticLog.Error(nameof(DbConnectionScopeManager), "释放数据库连接作用域时发生异常：{Exception}。", ex);
-                    }
+                    connectionScope.Dispose();
                 }
 
                 asyncLock.Dispose();

@@ -31,7 +31,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// <param name="serviceProvider">DI 容器服务提供器。</param>
         internal static void ApplyFromContainer(IServiceProvider serviceProvider)
         {
-            // 日志自动接入仅填补“从未配置”的空窗，不覆盖显式配置
+            // 日志自动接入仅填补「从未配置」的空窗，不覆盖显式配置
             if (!DiagnosticLog.IsConfigured)
             {
                 var loggerFactory = serviceProvider.GetService<ILoggerFactory>();

@@ -8,7 +8,7 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展（匿名对象属性映射为命令参数）：
-    /// 将多种形态的参数对象统一转换为 <see cref="DbParameter"/> 数组。
+    /// 将多种形式的参数对象统一转换为 <see cref="DbParameter"/> 数组。
     /// <para>Text 命令下自动将集合参数展开为 IN 子句的多个参数（如 @Ids 展开为 @Ids_0、@Ids_1）。</para>
     /// </summary>
     internal static class DbParameterConversionExtensions
@@ -20,7 +20,7 @@ namespace Xbc.DbAccess
         /// <param name="param">参数对象。</param>
         /// <param name="sql">SQL 语句，集合展开时用于替换参数占位符。</param>
         /// <param name="commandType">命令类型。</param>
-        /// <returns></returns>
+        /// <returns>DbParameter 数组，param 为 null 时返回 null。</returns>
         internal static DbParameter[] ConvertToDbParameters(this IDbAccess dbAccess, object param, ref string sql, CommandType commandType = CommandType.Text)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -53,18 +53,17 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将字典参数（包括 Dictionary&lt;string, object&gt;, Hashtable 等）转换为参数数组。
+        /// 将字典参数（包括 Dictionary&lt;string, object&gt; 与 Hashtable 等）转换为参数数组。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="dict">字典参数。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="sql">SQL 语句，集合展开时用于替换参数占位符。</param>
-        /// <returns></returns>
         private static DbParameter[] ConvertFromDictionary(IDbAccess dbAccess, IDictionary dict, CommandType commandType, ref string sql)
         {
             var parameterCollection = dbAccess.NewParameters();
 
-            // 先登记全部键名：集合展开生成的组合参数名（如 Ids_0）需与用户键名防撞（无论添加顺序），
+            // 先登记全部键名：集合展开生成的组合参数名（如 Ids_0）需避免与用户键名重名（无论添加顺序），
             // 否则重名键会在添加时抛异常、或展开名被错位引用。
             // 经 Keys 集合取键名，规避 Cast<DictionaryEntry> 对 Dictionary<string,object> 枚举 KVP 条目的强转失败
             var allocator = new ParameterNameAllocator(dict.Keys.Cast<object>().Select(key => key?.ToString()));
@@ -92,13 +91,12 @@ namespace Xbc.DbAccess
         /// <param name="param">参数对象。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="sql">SQL 语句，集合展开时用于替换参数占位符。</param>
-        /// <returns></returns>
         private static DbParameter[] ConvertFromObject(IDbAccess dbAccess, object param, CommandType commandType, ref string sql)
         {
             var parameterCollection = dbAccess.NewParameters();
             var properties = param.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
-            // 先登记全部属性名：集合展开生成的组合参数名（如 Ids_0）需与用户属性名防撞（无论属性顺序），
+            // 先登记全部属性名：集合展开生成的组合参数名（如 Ids_0）需避免与用户属性名重名（无论属性顺序），
             // 否则重名属性会在添加时抛异常、或展开名被错位引用
             var allocator = new ParameterNameAllocator(properties.Select(property => property.Name));
 
@@ -120,16 +118,16 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 尝试将集合参数展开为多个数据库参数，并替换 SQL 中的占位符。
         /// <para>null 元素跳过不参与 IN 匹配：SQL 由调用方手写，框架不做语义增补，null 匹配与否由用户在 SQL 中显式表达
-        /// （照绑 DBNull 生成 IN (@p0, NULL) 恒 UNKNOWN 同样不命中，跳过是等价且更干净的选择）。
-        /// 注意与实体层谓词的有意差异：表达式树 Contains 含 null 元素时框架生成 (col IN (...) OR col IS NULL)
-        /// 以对齐 C# Contains 语义，此处不做该增补。</para>
+        /// （照绑 DBNull 生成 IN (@p0, NULL) 恒 UNKNOWN 同样不命中，跳过是等价且更干净的选择）。</para>
+        /// <para>注意：与实体层谓词的有意差异，表达式树 Contains 含 null 元素时框架生成 (col IN (...) OR col IS NULL)
+        /// 与 C# Contains 语义保持一致，此处不做该增补。</para>
         /// </summary>
         /// <param name="name">属性名称或字典键。</param>
         /// <param name="value">集合对象。</param>
         /// <param name="parameterCollection">参数集合。</param>
         /// <param name="allocator">本次参数构建共享的参数名分配器（已登记全部键名/属性名），保证展开名与用户参数互不冲突。</param>
         /// <param name="sql">SQL 语句，集合展开时用于替换参数占位符。</param>
-        /// <returns></returns>
+        /// <returns>成功展开并替换占位符时返回 true，值不是集合类型时返回 false。</returns>
         private static bool TryExpandCollection(string name, object value, DbParameterCollection parameterCollection, ParameterNameAllocator allocator, ref string sql)
         {
             if (value == null)
@@ -153,7 +151,7 @@ namespace Xbc.DbAccess
             foreach (var item in enumerable)
             {
                 // null 元素跳过：手写 SQL 不做语义增补，null 匹配由用户显式表达；照绑 DBNull（IN (@p0, NULL)）
-                // 恒 UNKNOWN 同样不命中，跳过是等价选择。实体层 Contains 才有 (IN OR IS NULL) 析取增补（对齐 C# 语义）；
+                // 恒 UNKNOWN 同样不命中，跳过是等价选择。实体层 Contains 才有 (IN OR IS NULL) 析取增补（与 C# 语义一致）；
                 // 全 null 集合落到下方空集合路径显式失败
                 if (item == null)
                     continue;
@@ -188,7 +186,6 @@ namespace Xbc.DbAccess
         /// <param name="sql">SQL 语句。</param>
         /// <param name="paramName">包含前缀的完整参数名，例如 @Ids。</param>
         /// <param name="position">命中的占位符起始位置（含参数前缀）；未找到时为 -1。</param>
-        /// <returns>找到词边界匹配时返回 true。</returns>
         private static bool TryFindParameterPlaceholder(string sql, string paramName, out int position)
         {
             position = -1;
@@ -227,7 +224,6 @@ namespace Xbc.DbAccess
         /// <param name="sql">SQL 语句。</param>
         /// <param name="paramName">包含前缀的完整参数名，例如 @Ids。</param>
         /// <param name="replacement">替换内容。</param>
-        /// <returns>替换后的 SQL。</returns>
         private static string ReplaceParameterPlaceholder(string sql, string paramName, string replacement)
         {
             // 不能整串 Replace：若 SQL 中存在以当前参数名为前缀的其他参数（如 @Id 与 @IdList），
@@ -280,7 +276,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="sql">SQL 语句（替换前的原文）。</param>
         /// <param name="placeholderIndex">占位符在 SQL 中的起始位置（含参数前缀）。</param>
-        /// <returns>需要补括号时返回 true。</returns>
         private static bool NeedsListParentheses(string sql, int placeholderIndex)
         {
             // 向前跳过空白字符（含换行）

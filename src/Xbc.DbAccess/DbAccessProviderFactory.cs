@@ -36,8 +36,8 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 对刚创建的数据库命令执行提供程序级配置；基类默认无操作。
-        /// 需在命令执行前设置提供程序特定属性的方言可覆写（如 ODP.NET 的 <c>BindByName</c>，
-        /// 未显式开启时按占位符出现顺序绑定，与命名参数语义不符）。
+        /// <para>需在命令执行前设置提供程序特定属性的方言可覆写
+        /// （如 ODP.NET 的 <c>BindByName</c>，未显式开启时按占位符出现顺序绑定，与命名参数语义不符）。</para>
         /// </summary>
         /// <param name="command">数据库命令。</param>
         public virtual void ConfigureCommand(DbCommand command)
@@ -47,7 +47,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建数据适配器。
         /// </summary>
-        /// <returns></returns>
         public DbDataAdapter CreateDataAdapter()
         {
             return DbProviderFactory.CreateDataAdapter();

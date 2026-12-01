@@ -263,18 +263,11 @@ namespace Xbc.DbAccess
                     }
                 }
 
-                // 在锁外释放事务，避免与 Commit/Rollback 中的锁顺序冲突导致死锁
+                // 在锁外释放事务，避免与 Commit/Rollback 中的锁顺序冲突导致死锁；
+                // 回滚与事务释放的异常已在事务包装器内部兜底，排空不会因单个事务中断
                 foreach (var transaction in transactionsToDispose)
                 {
-                    try
-                    {
-                        // 释放事务，若事务未完成，则会自动回滚事务（根事务）或回滚到保存点（子事务）
-                        transaction.Dispose();
-                    }
-                    catch (Exception ex)
-                    {
-                        DiagnosticLog.Error(nameof(NestedDbTransactionManager), "释放事务时发生异常：{Exception}。", ex);
-                    }
+                    transaction.Dispose();
                 }
 
                 syncLock.Dispose();

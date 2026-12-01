@@ -15,7 +15,6 @@ namespace Xbc.DbAccess
         /// <param name="sql">SQL 语句。</param>
         /// <param name="transaction">数据库事务。</param>
         /// <param name="parameters">参数数组。</param>
-        /// <returns></returns>
         public static DbCommand CreateCommand(
             this DbConnection connection,
             string sql,
@@ -36,7 +35,6 @@ namespace Xbc.DbAccess
         /// <param name="commandType">命令类型。</param>
         /// <param name="transaction">数据库事务。</param>
         /// <param name="parameters">参数数组。</param>
-        /// <returns></returns>
         public static DbCommand CreateCommand(
             this DbConnection connection,
             string sql,

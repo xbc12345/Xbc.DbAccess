@@ -15,7 +15,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">目标属性类型。</typeparam>
         /// <param name="services">服务集合。</param>
         /// <param name="converter">转换器实例。</param>
-        /// <returns>服务集合（支持链式配置）。</returns>
         public static IServiceCollection AddDbAccessValueConverter<T>(
             this IServiceCollection services,
             IDbValueConverter<T> converter)
@@ -34,7 +33,6 @@ namespace Xbc.DbAccess
         /// <param name="services">服务集合。</param>
         /// <param name="convertFrom">数据库值转换为实体类型的函数。</param>
         /// <param name="convertTo">实体类型转换为数据库值的函数。</param>
-        /// <returns>服务集合（支持链式配置）。</returns>
         public static IServiceCollection AddDbAccessValueConverter<T>(
             this IServiceCollection services,
             Func<object, T> convertFrom,

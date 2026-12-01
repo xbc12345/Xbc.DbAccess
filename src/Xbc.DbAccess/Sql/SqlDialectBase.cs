@@ -17,8 +17,10 @@ namespace Xbc.DbAccess
 
         /// <inheritdoc />
         /// <remarks>
-        /// <para>默认返回 null（该方言无会话残留风险或无原生等价机制，如 Oracle 的临时表为全局临时表对象、事务隔离为事务级设置，SQLite 无会话级可变状态）。</para>
-        /// <para>会话状态可变的方言（SQL Server/PostgreSQL/MySQL）重写返回各自的复位命令。</para>
+        /// <para>默认返回 null，内置方言当前均未提供重置命令，会话残留由应用自行管理。</para>
+        /// <para>有可执行复位命令的方言可重写返回（如 PostgreSQL 的 DISCARD ALL）；
+        /// SQL Server 的 sp_reset_connection 仅能由驱动在 TDS 层自动执行，无 T-SQL 可调用的等价命令；
+        /// 无会话级可变状态的方言（SQLite）无需重写。</para>
         /// </remarks>
         public virtual string SessionStateResetCommand => null;
 

@@ -15,7 +15,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="services">服务集合。</param>
         /// <param name="factory">数据库访问工厂，由方言提供程序包创建。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccess(
             this IServiceCollection services,
             IDbAccessFactory factory)
@@ -40,7 +39,6 @@ namespace Xbc.DbAccess
         /// <param name="services">服务集合。</param>
         /// <param name="configure">连接选项配置委托。</param>
         /// <param name="factoryCreator">工厂创建委托（如 MySqlAccessFactory.CreateMySqlFactory）。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccess(
             this IServiceCollection services,
             Action<DbConnectionOptions> configure,
@@ -59,7 +57,6 @@ namespace Xbc.DbAccess
         /// <param name="services">服务集合。</param>
         /// <param name="connectionString">连接字符串。</param>
         /// <param name="factoryCreator">工厂创建委托（如 MySqlAccessFactory.CreateMySqlFactory）。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccess(
             this IServiceCollection services,
             string connectionString,
@@ -79,7 +76,6 @@ namespace Xbc.DbAccess
         /// <param name="services">服务集合。</param>
         /// <param name="name">数据库工厂名称（唯一标识）。</param>
         /// <param name="factory">数据库访问工厂，由方言提供程序包创建。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccess(
             this IServiceCollection services,
             string name,
@@ -108,7 +104,6 @@ namespace Xbc.DbAccess
         /// <param name="name">数据库工厂名称（唯一标识）。</param>
         /// <param name="configure">连接选项配置委托。</param>
         /// <param name="factoryCreator">工厂创建委托（如 MySqlAccessFactory.CreateMySqlFactory）。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccess(
             this IServiceCollection services,
             string name,
@@ -131,7 +126,6 @@ namespace Xbc.DbAccess
         /// <param name="name">数据库工厂名称（唯一标识）。</param>
         /// <param name="connectionString">连接字符串。</param>
         /// <param name="factoryCreator">工厂创建委托（如 MySqlAccessFactory.CreateMySqlFactory）。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccess(
             this IServiceCollection services,
             string name,
@@ -153,7 +147,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="services">服务集合。</param>
         /// <param name="configure">诊断选项配置委托。</param>
-        /// <returns></returns>
         public static IServiceCollection AddDbAccessDiagnostics(
             this IServiceCollection services,
             Action<DbAccessDiagnosticsOptions> configure)

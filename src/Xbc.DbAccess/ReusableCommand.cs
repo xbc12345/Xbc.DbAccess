@@ -4,8 +4,8 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 可复用命令租约：在同一连接作用域/事务内反复执行时复用连接与命令，执行流程由 <see cref="DbAccess"/> 的执行核心承担，
-    /// 本类仅持有复用状态与命令配置规则。
+    /// 可复用命令租约，在同一连接作用域/事务内反复执行时复用连接与命令，执行流程由 <see cref="DbAccess"/> 的执行核心承担，本类仅持有复用状态与命令配置规则。
+    /// <para>连接释放职责在首次执行时记录，独立获取的连接由租约释放时归还连接管理器，作用域/事务内的连接由对应管理器释放。</para>
     /// </summary>
     internal sealed class ReusableCommand : IDisposable
     {
@@ -14,6 +14,7 @@ namespace Xbc.DbAccess
         private DbCommand command;
         private string currentSql;
         private DbTransaction appliedTransaction;
+        private bool manageConnection;// 本租约是否负责管理连接释放，首次执行时记录
 
         /// <summary>
         /// 初始化可复用命令租约。
@@ -35,8 +36,7 @@ namespace Xbc.DbAccess
         internal DbConnection Connection => connection;
 
         /// <summary>
-        /// 按执行需要配置租约并返回可执行的命令。
-        /// <para>首次执行时创建（含提供程序级配置）。</para>
+        /// 按执行需要配置租约。首次执行时创建（含提供程序级配置）。
         /// <para>此后 SQL 文本变化或含非输入方向参数（如 Oracle RETURNING INTO 输出参数，须全量重建以保证输出值写回调用方持有的参数对象）
         /// 时全量重建参数，事务变化时同步命令绑定的事务。</para>
         /// <para>SQL 文本不变且参数全为输入方向时仅重绑参数值。</para>
@@ -45,17 +45,23 @@ namespace Xbc.DbAccess
         /// <param name="sql">SQL 语句。</param>
         /// <param name="transaction">当前异步调用链上的事务。</param>
         /// <param name="parameters">参数数组。</param>
-        /// <returns>配置完成的命令。</returns>
-        internal DbCommand Configure(DbConnection connection, string sql, DbTransaction transaction, DbParameter[] parameters)
+        /// <param name="manageConnection">本租约是否负责管理连接释放（独立获取的连接，无作用域/事务上下文时解析所得），仅首次执行记录。</param>
+        internal DbCommand Configure(
+            DbConnection connection,
+            string sql,
+            DbTransaction transaction,
+            DbParameter[] parameters,
+            bool manageConnection)
         {
             this.connection = connection;
 
-            // 首次执行：创建命令（含提供程序级配置，如 Oracle 的 BindByName），记录当前 SQL 与事务
+            // 首次执行：创建命令（含提供程序级配置，如 Oracle 的 BindByName），记录当前 SQL、事务与连接释放职责
             if (command == null)
             {
                 command = owner.CreateConfiguredCommand(connection, sql, CommandType.Text, transaction, parameters);
                 currentSql = sql;
                 appliedTransaction = transaction;
+                this.manageConnection = manageConnection;
                 return command;
             }
 
@@ -110,7 +116,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放资源：释放复用的命令；连接在事务/连接作用域中时交由对应管理器接管，否则归还连接管理器。
+        /// 释放复用的命令，独立获取的连接归还连接管理器，作用域/事务内的连接由对应管理器释放。
         /// </summary>
         public void Dispose()
         {
@@ -121,7 +127,11 @@ namespace Xbc.DbAccess
 
             if (connection != null)
             {
-                owner.DisposeDbConnection(connection);
+                // 释放职责按首次执行时刻判定，与释放时所处的异步上下文无关；
+                // 经连接管理器归还而非直接 Dispose，非池化时断裂连接的释放异常由管理器吞掉记日志
+                if (manageConnection)
+                    owner.Factory.ConnectionManager.Release(connection);
+
                 connection = null;
             }
         }

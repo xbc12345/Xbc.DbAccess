@@ -40,11 +40,10 @@ namespace Xbc.DbAccess
 
         #region 添加参数
         /// <summary>
-        /// 获取参数的存储键：名称为空时保持原样，否则统一为带前缀参数名，
+        /// 获取参数的存储键，名称为空时保持原样，否则统一为带前缀参数名，
         /// 保证字符串添加与直接添加 <see cref="DbParameter"/> 两种路径的键一致。
         /// </summary>
         /// <param name="parameterName">参数名。</param>
-        /// <returns></returns>
         private string GetParameterKey(string parameterName)
         {
             if (string.IsNullOrEmpty(parameterName))
@@ -72,7 +71,6 @@ namespace Xbc.DbAccess
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
         /// <param name="dbType">参数数据库类型。</param>
-        /// <returns></returns>
         public DbParameterCollection Add(string name, object value, DbType? dbType = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, value, dbType);
@@ -86,7 +84,6 @@ namespace Xbc.DbAccess
         /// <param name="name">参数名。</param>
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="size">参数长度（字符/字节数），null 时对字符串/二进制类型使用默认值 4000。</param>
-        /// <returns></returns>
         public DbParameterCollection AddOutput(string name, DbType dbType, int? size = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.Output, size);
@@ -99,7 +96,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="dbType">参数数据库类型。</param>
-        /// <returns></returns>
         public DbParameterCollection AddReturnValue(string name, DbType dbType)
         {
             var parameter = parameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.ReturnValue);
@@ -115,7 +111,6 @@ namespace Xbc.DbAccess
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
         /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的字符串/二进制类型使用默认值 4000。</param>
-        /// <returns></returns>
         public DbParameterCollection Add(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, value, dbType, direction, size);
@@ -129,7 +124,6 @@ namespace Xbc.DbAccess
         /// 获取参数值。
         /// </summary>
         /// <param name="name">参数名。</param>
-        /// <returns></returns>
         public object GetValue(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -146,7 +140,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="name">参数名。</param>
-        /// <returns></returns>
         public T GetValue<T>(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -163,7 +156,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
-        /// <returns></returns>
         public bool TryGetValue(string name, out object value)
         {
             value = DBNull.Value;
@@ -185,7 +177,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="name">参数名。</param>
         /// <param name="value">转换后的值。</param>
-        /// <returns></returns>
         public bool TryGetValue<T>(string name, out T value)
         {
             value = default;
@@ -218,7 +209,7 @@ namespace Xbc.DbAccess
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
 
-            // 参数必须具有非空名称：空名称无法生成统一存储键，也无法按名访问
+            // 参数必须具有非空名称，空名称无法生成统一存储键，也无法按名访问
             if (parameter.ParameterName == null)
                 throw new ArgumentNullException(nameof(parameter), "参数必须具有非空名称。");
 
@@ -241,7 +232,6 @@ namespace Xbc.DbAccess
         /// 确定集合是否包含指定参数。
         /// </summary>
         /// <param name="parameter">数据库参数。</param>
-        /// <returns></returns>
         public bool Contains(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
@@ -252,7 +242,6 @@ namespace Xbc.DbAccess
         /// 确定集合是否包含指定名称的参数。
         /// </summary>
         /// <param name="name">参数名。</param>
-        /// <returns></returns>
         public bool Contains(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -275,7 +264,6 @@ namespace Xbc.DbAccess
         /// 从集合中移除指定参数。
         /// </summary>
         /// <param name="parameter">数据库参数。</param>
-        /// <returns></returns>
         public bool Remove(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
@@ -286,7 +274,6 @@ namespace Xbc.DbAccess
         /// 从集合中移除指定名称的参数。
         /// </summary>
         /// <param name="name">参数名。</param>
-        /// <returns></returns>
         public bool Remove(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -298,7 +285,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 返回循环访问集合的枚举器。
         /// </summary>
-        /// <returns></returns>
         public IEnumerator<DbParameter> GetEnumerator()
         {
             return parameters.Values.GetEnumerator();
@@ -307,7 +293,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 返回循环访问集合的枚举器。
         /// </summary>
-        /// <returns></returns>
         IEnumerator IEnumerable.GetEnumerator()
         {
             return GetEnumerator();

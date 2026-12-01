@@ -14,7 +14,6 @@ namespace Xbc.DbAccess
         /// 直连执行原生 bulk 写入，需要框架托管连接与事务时请改用 <see cref="IDbAccessFactory.Create"/>。</para>
         /// </summary>
         /// <param name="factory">数据库访问工厂。</param>
-        /// <returns>原生提供程序连接（连接字符串已设置，未打开）。</returns>
         public static DbConnection CreateNativeConnection(this IDbAccessFactory factory)
         {
             Guard.ThrowIfNull(factory, nameof(factory));

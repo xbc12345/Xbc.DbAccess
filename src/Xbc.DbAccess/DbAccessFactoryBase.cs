@@ -8,7 +8,7 @@ namespace Xbc.DbAccess
     /// </summary>
     public abstract class DbAccessFactoryBase : DisposableBase, IDbAccessFactory
     {
-        // 服务器信息缓存任务及其锁；失败（IsFaulted）与已取消（IsCanceled）的任务不缓存：
+        // 服务器信息缓存任务及其锁，失败（IsFaulted）与已取消（IsCanceled）的任务不缓存，
         // 暂时性故障不应被固化为永久失败，下次调用均重新探测
         private readonly object serverInfoLock = new object();
         private Task<DbServerInfo> cachedServerInfoTask;
@@ -64,7 +64,6 @@ namespace Xbc.DbAccess
         /// 创建连接管理器，子类可重写以自定义实现。
         /// </summary>
         /// <param name="options">连接选项。</param>
-        /// <returns></returns>
         protected virtual IDbConnectionManager CreateConnectionManager(DbConnectionOptions options)
         {
             if (options.PoolOptions.Enabled)
@@ -77,7 +76,6 @@ namespace Xbc.DbAccess
         /// 创建连接追踪器，子类可重写以自定义实现。
         /// </summary>
         /// <param name="trackingOptions">连接追踪选项。</param>
-        /// <returns></returns>
         protected virtual IDbConnectionTracker CreateConnectionTracker(DbConnectionTrackingOptions trackingOptions)
         {
             if (trackingOptions != null && trackingOptions.Enabled)
@@ -87,11 +85,10 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取数据库服务器信息：首次调用时获取并缓存，失败与已取消的任务不缓存，下次调用重新探测。
-        /// <para>探测任务以 <see cref="CancellationToken.None"/> 启动：缓存任务由多个调用者共享，
+        /// 获取数据库服务器信息，首次调用时获取并缓存，失败与已取消的任务不缓存，下次调用重新探测。
+        /// <para>探测任务以 <see cref="CancellationToken.None"/> 启动，缓存任务由多个调用者共享，
         /// 绑定单个调用者的令牌会导致其取消波及其他调用者。</para>
         /// </summary>
-        /// <returns>数据库服务器信息。</returns>
         public Task<DbServerInfo> GetServerInfoAsync()
         {
             lock (serverInfoLock)
@@ -107,9 +104,9 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步获取数据库服务器信息，子类可重写以自定义实现。
+        /// 获取数据库服务器信息，子类可重写以自定义实现。
         /// </summary>
-        /// <returns></returns>
+        /// <param name="cancellationToken">取消令牌。</param>
         protected virtual async Task<DbServerInfo> GetDbServerInfoAsync(CancellationToken cancellationToken = default)
         {
             var connection = await connectionManager.GetOrCreateAsync(cancellationToken).ConfigureAwait(false);
@@ -149,7 +146,6 @@ namespace Xbc.DbAccess
         /// <param name="major">主版本号。</param>
         /// <param name="minor">次版本号。</param>
         /// <param name="revision">修订版本号。</param>
-        /// <returns></returns>
         protected virtual bool TryParseServerVersion(string versionString, out int major, out int minor, out int revision)
         {
             major = 0;
@@ -161,8 +157,7 @@ namespace Xbc.DbAccess
 
             try
             {
-                // 使用正则表达式提取版本号，格式为 major.minor.revision
-                // 如果不是这个格式的版本号字符串，需要由子类自己实现解析
+                // 若版本字符串不是该格式，需要由子类自己实现解析
                 var versionRegex = new Regex(@"(\d+)\.(\d+)(?:\.(\d+))?");
                 Match match = versionRegex.Match(versionString);
 
@@ -184,7 +179,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建数据库访问实例（访问实现无方言分支，方言差异由 <see cref="ProviderFactory"/> 承载）。
         /// </summary>
-        /// <returns></returns>
         public IDbAccess Create()
         {
             ThrowIfDisposed();

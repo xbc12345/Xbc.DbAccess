@@ -10,7 +10,7 @@ namespace Xbc.DbAccess
     /// 数据库访问实现，由 <see cref="DbAccessFactoryBase"/> 创建；方言差异由注入的工厂体系承载，本类无方言分支。
     /// <para>连接与事务经 AsyncLocal 上下文路由到当前异步调用链；执行入口均在返回 Task 前于调用方执行上下文
     /// 同步初始化 AsyncLocal 上下文（写入若发生在 async 方法内部，会随方法返回而丢失）。</para>
-    /// <para><b>并发警示</b>：同一实例禁止以 Task.WhenAll 等方式并发调用各自开启事务的方法：分叉的异步流
+    /// <para><b>注意</b>：同一实例禁止以 Task.WhenAll 等方式并发调用各自开启事务的方法，分叉的异步流
     /// 共享执行上下文，并发事务会在共享事务栈上相互嵌套为保存点父子事务，产生部分提交。需要并行时请使用独立实例。</para>
     /// </summary>
     internal sealed class DbAccess : DisposableBase, IDbAccess
@@ -34,7 +34,6 @@ namespace Xbc.DbAccess
             /// 获取当前数据库连接。
             /// <para>优先级：事务管理器最高，其次连接作用域管理器，两者均无时为 null。</para>
             /// </summary>
-            /// <returns></returns>
             public DbConnection GetCurrentConnection()
             {
                 return GetConnectionAccessor()?.CurrentConnection;
@@ -44,7 +43,6 @@ namespace Xbc.DbAccess
             /// 获取当前数据库连接访问器。
             /// <para>优先级：事务管理器最高，其次连接作用域管理器，两者均无时为 null。</para>
             /// </summary>
-            /// <returns></returns>
             public IDbConnectionAccessor GetConnectionAccessor()
             {
                 var transManager = TransactionManager;
@@ -129,12 +127,11 @@ namespace Xbc.DbAccess
 
         #region 连接管理
         /// <summary>
-        /// 异步获取或创建数据库连接：优先使用入口快照的连接访问器（事务/连接作用域路由），
-        /// 无访问器时从连接管理器获取独立连接；后者无论成功或失败均记录获取耗时指标。
+        /// 获取或创建数据库连接，优先使用入口快照的连接访问器（事务/连接作用域路由），
+        /// 无访问器时从连接管理器获取独立连接，后者无论成功或失败均记录获取耗时指标。
         /// </summary>
         /// <param name="connectionAccessor">入口同步段快照的连接访问器，可为 null。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         private async Task<DbConnection> GetOrCreateConnectionAsync(IDbConnectionAccessor connectionAccessor, CancellationToken cancellationToken = default)
         {
             if (connectionAccessor != null)
@@ -157,42 +154,13 @@ namespace Xbc.DbAccess
                 throw;
             }
         }
-
-        /// <summary>
-        /// 释放数据库连接；当前处于事务或连接作用域中时不释放，由对应管理器负责。
-        /// <para>internal 供 <see cref="ReusableCommand"/> 归还其持有的连接。</para>
-        /// <para>判定归属时管理器可能已释放（<see cref="ObjectDisposedException"/>），此时降级为直接归还
-        /// 连接管理器（内建管理器的 Release 幂等），避免借出的连接与池名额泄漏。</para>
-        /// </summary>
-        /// <param name="connection">数据库连接。</param>
-        internal void DisposeDbConnection(DbConnection connection)
-        {
-            if (connection == null)
-                return;
-
-            // 处于事务或连接作用域时由对应管理器负责释放连接
-            // （执行入口均在调用方执行上下文同步初始化 AsyncLocal 上下文，此处必然非 null）
-            try
-            {
-                if (dbAccessContexts.Value.GetConnectionAccessor() != null)
-                    return;
-            }
-            catch (ObjectDisposedException)
-            {
-                // 管理器已释放、归属无法判定：降级为归还连接管理器（Release 幂等），不让异常从释放路径逃逸
-            }
-
-            // 其他情况下，由连接管理器释放连接
-            factory.ConnectionManager.Release(connection);// 等效于connection.Dispose();
-        }
         #endregion
 
         #region 连接作用域和事务
         /// <summary>
-        /// 异步开启连接作用域。
+        /// 开启连接作用域。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -213,12 +181,10 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步开启事务；ADO.NET 未提供异步开启事务的标准 API，开启事务本身保持同步调用。
+        /// 开启事务。
         /// </summary>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
-        /// <exception cref="InvalidOperationException"></exception>
         public Task<DbTransaction> BeginTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -227,15 +193,15 @@ namespace Xbc.DbAccess
             // 若放入 async 方法内部，写入会随方法返回而丢失，导致事务内的后续执行无法路由事务连接。
             EnsureDbAccessContext();
 
-            var transactionId = Guid.NewGuid();
+            var scopeId = Guid.NewGuid();
             var currentContext = dbAccessContexts.Value;
 
             // 如果当前已开启了连接作用域，使用连接作用域中的连接来开启事务
             var scopeConnection = currentContext.ConnectionScopeManager.CurrentConnection;
             if (scopeConnection != null)
-                return currentContext.TransactionManager.BeginTransactionAsync(scopeConnection, transactionId, isolationLevel, cancellationToken);
+                return currentContext.TransactionManager.BeginTransactionAsync(scopeConnection, scopeId, isolationLevel, cancellationToken);
             else
-                return currentContext.TransactionManager.BeginTransactionAsync(transactionId, isolationLevel, cancellationToken);
+                return currentContext.TransactionManager.BeginTransactionAsync(scopeId, isolationLevel, cancellationToken);
         }
         #endregion
 
@@ -258,14 +224,13 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建并完成配置的数据库命令：先按通用扩展方法装配 SQL、命令类型、参数与事务，再应用提供程序级配置（如 Oracle 的 BindByName）。
+        /// 创建并完成配置的数据库命令，先按通用扩展方法装配 SQL、命令类型、参数与事务，再应用提供程序级配置（如 Oracle 的 BindByName）。
         /// </summary>
         /// <param name="connection">数据库连接。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="transaction">数据库事务。</param>
         /// <param name="parameters">参数数组。</param>
-        /// <returns>配置完成的数据库命令。</returns>
         internal DbCommand CreateConfiguredCommand(DbConnection connection, string sql, CommandType commandType, DbTransaction transaction, DbParameter[] parameters)
         {
             var command = connection.CreateCommand(sql, commandType, transaction, parameters);
@@ -274,7 +239,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放一次性命令：先清空参数集合解除参数的集合归属（多数驱动的 Dispose 不解除 Parent 引用，
+        /// 释放一次性命令，先清空参数集合解除参数的集合归属（多数驱动的 Dispose 不解除 Parent 引用，
         /// 参数已属其他集合时再 AddRange 会抛底层异常），清空后调用方持有的参数数组可再次提交执行。
         /// </summary>
         /// <param name="command">待释放的命令，可为 null。</param>
@@ -290,9 +255,8 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建可复用命令租约（内部 API，供实体层批量写入使用）。
         /// <para>租约在同一连接作用域/事务内复用同一命令，执行经 <see cref="ExecuteNonQueryAsync(ReusableCommand, string, DbParameter[], CancellationToken)"/> 等内部重载。</para>
-        /// <para>租约须在其首次执行所处的连接作用域/事务内使用并释放，作用域结束后持有的命令与连接引用失效。</para>
+        /// <para>连接释放职责在首次执行时记录，独立获取的连接由租约释放时归还，作用域/事务内的连接由对应管理器释放；作用域结束后命令与连接引用失效，不得跨作用域继续执行。</para>
         /// </summary>
-        /// <returns>可复用命令租约。</returns>
         internal ReusableCommand CreateReusableCommand()
         {
             ThrowIfDisposed();
@@ -302,25 +266,23 @@ namespace Xbc.DbAccess
 
         #region ExecuteNonQuery
         /// <summary>
-        /// 异步执行非查询 SQL 语句，返回受影响的行数。
+        /// 执行非查询 SQL 语句，返回受影响的行数。
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<int> ExecuteNonQueryAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             return ExecuteNonQueryAsync(sql, CommandType.Text, parameters, cancellationToken);
         }
 
         /// <summary>
-        /// 异步执行非查询 SQL 语句或存储过程，返回受影响的行数。
+        /// 执行非查询 SQL 语句或存储过程，返回受影响的行数。
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<int> ExecuteNonQueryAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -335,13 +297,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步经可复用命令租约执行非查询 SQL 语句，返回受影响的行数（内部 API，供批量写入的逐条路径使用）。
+        /// 经可复用命令租约执行非查询 SQL 语句，返回受影响的行数（内部 API，供批量写入的逐条路径使用）。
         /// </summary>
         /// <param name="reusableCommand">可复用命令租约（经 <see cref="CreateReusableCommand"/> 创建）。</param>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
         internal Task<int> ExecuteNonQueryAsync(ReusableCommand reusableCommand, string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(reusableCommand, nameof(reusableCommand));
@@ -362,9 +323,10 @@ namespace Xbc.DbAccess
         private async Task<int> ExecuteNonQueryCoreAsync(string sql, CommandType commandType, DbParameter[] parameters, ReusableCommand reusableCommand, CancellationToken cancellationToken)
         {
             // 同步快照上下文（任何 await 之前读取）：分叉的兄弟异步流可能在此期间改变共享的 AsyncLocal
-            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接归属（独立连接泄漏）
+            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接释放职责（独立连接泄漏）
             var context = dbAccessContexts.Value;
             var connectionAccessor = context.GetConnectionAccessor();
+            var manageConnection = connectionAccessor == null;// 独立获取的连接（无作用域/事务）由本次执行自管归还
             var transaction = context.TransactionManager.CurrentTransaction;
 
             // 获取或创建连接：复用命令时优先取租约已解析的连接
@@ -378,9 +340,9 @@ namespace Xbc.DbAccess
                 // 标记连接为活动状态并开始计时（自此处起纳入 try：借出的连接在任何后续异常下均经 finally 归还）
                 startTimestamp = BeginExecution(connection, sql, operation);
 
-                // 获取命令：一次性执行每次新建；复用执行由租约配置
+                // 获取命令：一次性执行每次新建；复用执行由租约配置（连接释放职责按首次执行时的上下文记录）
                 var command = reusableCommand != null
-                    ? reusableCommand.Configure(connection, sql, transaction, parameters)
+                    ? reusableCommand.Configure(connection, sql, transaction, parameters, manageConnection)
                     : CreateConfiguredCommand(connection, sql, commandType, transaction, parameters);
 
                 try
@@ -406,7 +368,7 @@ namespace Xbc.DbAccess
             {
                 // 一次性执行的连接用完即归还（复用执行的连接由租约持有，租约释放时归还）；
                 // 独立获取的连接（快照无访问器）由本次执行自管归还，不依赖执行期间的上下文状态
-                if (reusableCommand == null && connectionAccessor == null)
+                if (reusableCommand == null && manageConnection)
                     factory.ConnectionManager.Release(connection);
             }
         }
@@ -414,26 +376,24 @@ namespace Xbc.DbAccess
 
         #region ExecuteScalar
         /// <summary>
-        /// 异步执行查询 SQL 语句，返回结果集中第一行第一列的值。
+        /// 执行查询 SQL 语句，返回结果集中第一行第一列的值。
         /// <para>返回值遵循 ADO.NET 契约：结果集为空（零行）时返回 null，有行但第一列为 NULL 时返回 <see cref="DBNull.Value"/>（原样透传，不做转换）。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>第一行第一列的值；结果集为空时为 null，空列时为 <see cref="DBNull.Value"/>。</returns>
         public Task<object> ExecuteScalarAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             return ExecuteScalarAsync(sql, CommandType.Text, parameters, cancellationToken);
         }
 
         /// <summary>
-        /// 异步执行查询 SQL 语句或存储过程，返回结果集中第一行第一列的值。
+        /// 执行查询 SQL 语句或存储过程，返回结果集中第一行第一列的值。
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<object> ExecuteScalarAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -448,13 +408,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步经可复用命令租约执行查询 SQL 语句，返回结果集中第一行第一列的值（内部 API，供批量写入的逐条路径使用）。
+        /// 经可复用命令租约执行查询 SQL 语句，返回结果集中第一行第一列的值（内部 API，供批量写入的逐条路径使用）。
         /// </summary>
         /// <param name="reusableCommand">可复用命令租约（经 <see cref="CreateReusableCommand"/> 创建）。</param>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>结果集中第一行第一列的值。</returns>
         internal Task<object> ExecuteScalarAsync(ReusableCommand reusableCommand, string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(reusableCommand, nameof(reusableCommand));
@@ -475,9 +434,10 @@ namespace Xbc.DbAccess
         private async Task<object> ExecuteScalarCoreAsync(string sql, CommandType commandType, DbParameter[] parameters, ReusableCommand reusableCommand, CancellationToken cancellationToken)
         {
             // 同步快照上下文（任何 await 之前读取）：分叉的兄弟异步流可能在此期间改变共享的 AsyncLocal
-            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接归属（独立连接泄漏）
+            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接释放职责（独立连接泄漏）
             var context = dbAccessContexts.Value;
             var connectionAccessor = context.GetConnectionAccessor();
+            var manageConnection = connectionAccessor == null;// 独立获取的连接（无作用域/事务）由本次执行自管归还
             var transaction = context.TransactionManager.CurrentTransaction;
 
             // 获取或创建连接：复用命令时优先取租约已解析的连接
@@ -491,9 +451,9 @@ namespace Xbc.DbAccess
                 // 标记连接为活动状态并开始计时（自此处起纳入 try：借出的连接在任何后续异常下均经 finally 归还）
                 startTimestamp = BeginExecution(connection, sql, operation);
 
-                // 获取命令：一次性执行每次新建；复用执行由租约配置
+                // 获取命令：一次性执行每次新建；复用执行由租约配置（连接释放职责按首次执行时的上下文记录）
                 var command = reusableCommand != null
-                    ? reusableCommand.Configure(connection, sql, transaction, parameters)
+                    ? reusableCommand.Configure(connection, sql, transaction, parameters, manageConnection)
                     : CreateConfiguredCommand(connection, sql, commandType, transaction, parameters);
 
                 try
@@ -519,7 +479,7 @@ namespace Xbc.DbAccess
             {
                 // 一次性执行的连接用完即归还（复用执行的连接由租约持有，租约释放时归还）；
                 // 独立获取的连接（快照无访问器）由本次执行自管归还，不依赖执行期间的上下文状态
-                if (reusableCommand == null && connectionAccessor == null)
+                if (reusableCommand == null && manageConnection)
                     factory.ConnectionManager.Release(connection);
             }
         }
@@ -527,35 +487,27 @@ namespace Xbc.DbAccess
 
         #region ExecuteReader
         /// <summary>
-        /// 异步执行查询 SQL 语句，返回 <see cref="DbDataReader"/> 实例。
-        /// <para>连接的生命周期由框架自动管理：</para>
-        /// <list type="bullet">
-        /// <item>如果存在事务或连接作用域，连接不会自动释放，由事务管理器或连接作用域管理器负责。</item>
-        /// <item>如果不存在事务或连接作用域，连接会在读取器释放时自动释放或回收到连接池。</item>
-        /// </list>
+        /// 执行查询 SQL 语句。
+        /// <para>连接的生命周期由框架自动管理，存在事务或连接作用域时连接不会自动释放，由事务管理器或连接作用域
+        /// 管理器负责；不存在时连接在读取器释放时自动释放或回收到连接池。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<DbDataReader> ExecuteReaderAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             return ExecuteReaderAsync(sql, CommandType.Text, parameters, cancellationToken);
         }
 
         /// <summary>
-        /// 异步执行查询 SQL 语句或存储过程，返回 <see cref="DbDataReader"/> 实例。
-        /// <para>连接的生命周期由框架自动管理：</para>
-        /// <list type="bullet">
-        /// <item>如果存在事务或连接作用域，连接不会自动释放，由事务管理器或连接作用域管理器负责。</item>
-        /// <item>如果不存在事务或连接作用域，连接会在读取器释放时自动释放或回收到连接池。</item>
-        /// </list>
+        /// 执行查询 SQL 语句或存储过程。
+        /// <para>连接的生命周期由框架自动管理，存在事务或连接作用域时连接不会自动释放，由事务管理器或连接作用域
+        /// 管理器负责；不存在时连接在读取器释放时自动释放或回收到连接池。</para>
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<DbDataReader> ExecuteReaderAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -575,11 +527,11 @@ namespace Xbc.DbAccess
         private async Task<DbDataReader> ExecuteReaderCoreAsync(string sql, CommandType commandType, DbParameter[] parameters, CancellationToken cancellationToken)
         {
             // 同步快照上下文（任何 await 之前读取）：分叉的兄弟异步流可能在此期间改变共享的 AsyncLocal
-            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接归属（独立连接泄漏）
+            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接释放职责（独立连接泄漏）
             var context = dbAccessContexts.Value;
             var connectionAccessor = context.GetConnectionAccessor();
             var transaction = context.TransactionManager.CurrentTransaction;
-            bool manageConnection = connectionAccessor == null;// 只有不在事务或连接作用域中时（独立获取连接），才管理连接的释放
+            var manageConnection = connectionAccessor == null;// 只有不在事务或连接作用域中时（独立获取连接），才由读取器管理连接的释放
 
             var connection = await GetOrCreateConnectionAsync(connectionAccessor, cancellationToken).ConfigureAwait(false);
 
@@ -622,25 +574,23 @@ namespace Xbc.DbAccess
 
         #region ExecuteDataSet
         /// <summary>
-        /// 异步执行查询 SQL 语句，返回 <see cref="DataSet"/> 实例。
+        /// 执行查询 SQL 语句。
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<DataSet> ExecuteDataSetAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             return ExecuteDataSetAsync(sql, CommandType.Text, parameters, cancellationToken);
         }
 
         /// <summary>
-        /// 异步执行查询 SQL 语句或存储过程，返回 <see cref="DataSet"/> 实例。
+        /// 执行查询 SQL 语句或存储过程。
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public Task<DataSet> ExecuteDataSetAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
@@ -660,9 +610,10 @@ namespace Xbc.DbAccess
         private async Task<DataSet> ExecuteDataSetCoreAsync(string sql, CommandType commandType, DbParameter[] parameters, CancellationToken cancellationToken)
         {
             // 同步快照上下文（任何 await 之前读取）：分叉的兄弟异步流可能在此期间改变共享的 AsyncLocal
-            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接归属（独立连接泄漏）
+            // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接释放职责（独立连接泄漏）
             var context = dbAccessContexts.Value;
             var connectionAccessor = context.GetConnectionAccessor();
+            var manageConnection = connectionAccessor == null;// 独立获取的连接（无作用域/事务）由本次执行自管归还
             var transaction = context.TransactionManager.CurrentTransaction;
 
             var connection = await GetOrCreateConnectionAsync(connectionAccessor, cancellationToken).ConfigureAwait(false);
@@ -825,33 +776,13 @@ namespace Xbc.DbAccess
                     if (!contextRef.TryGetTarget(out var context))
                         continue;
 
-                    // 安全地释放连接作用域管理器
+                    // 释放连接作用域管理器，作用域内连接的释放异常已由连接包装器内部兜底（DisposeInternal）
                     var scopeManager = context.ConnectionScopeManager;
-                    if (scopeManager != null)
-                    {
-                        try
-                        {
-                            scopeManager.Dispose();
-                        }
-                        catch (Exception ex)
-                        {
-                            DiagnosticLog.Error(nameof(DbAccess), "释放连接作用域管理器时发生异常：{Exception}。", ex);
-                        }
-                    }
+                    scopeManager?.Dispose();
 
-                    // 安全地释放事务管理器
+                    // 释放事务管理器，回滚与事务释放的异常已在事务包装器内部兜底（DisposeRoot/DisposeChild）
                     var transManager = context.TransactionManager;
-                    if (transManager != null)
-                    {
-                        try
-                        {
-                            transManager.Dispose();
-                        }
-                        catch (Exception ex)
-                        {
-                            DiagnosticLog.Error(nameof(DbAccess), "释放事务管理器时发生异常：{Exception}。", ex);
-                        }
-                    }
+                    transManager?.Dispose();
                 }
 
                 dbAccessContexts.Value = null;

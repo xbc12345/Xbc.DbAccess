@@ -35,7 +35,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// <param name="connectionId">连接唯一标识。</param>
         /// <param name="managerId">连接管理器唯一标识。</param>
         /// <param name="acquireDurationMs">获取连接的耗时（毫秒）。</param>
-        /// <returns></returns>
+        /// <returns>新建的连接追踪信息。</returns>
         public DbConnectionTrackingInfo StartTracking(Guid connectionId, Guid managerId, double acquireDurationMs)
         {
             var info = new DbConnectionTrackingInfo
@@ -143,7 +143,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// </summary>
         /// <param name="skipFrames">跳过的帧数，默认为 2（GetStackTrace + 调用方方法）。</param>
         /// <param name="maxFrames">最大记录帧数，默认为 10。</param>
-        /// <returns></returns>
+        /// <returns>堆栈文本，无法获取时为 null。</returns>
         private string GetStackTrace(int skipFrames = 2, int maxFrames = 10)
         {
             try
@@ -171,7 +171,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// 获取所有追踪中的连接列表（包括已获取、活动和已回收状态的连接）。
         /// </summary>
         /// <param name="predicate">过滤条件，为 null 时返回所有追踪中的连接。</param>
-        /// <returns></returns>
+        /// <returns>追踪中的连接列表。</returns>
         public IReadOnlyList<DbConnectionTrackingInfo> FindAll(Predicate<DbConnectionTrackingInfo> predicate = null)
         {
             // 按高精度时间戳排序：系统时间调整（NTP 校时）不影响顺序；DateTime 字段仅作展示

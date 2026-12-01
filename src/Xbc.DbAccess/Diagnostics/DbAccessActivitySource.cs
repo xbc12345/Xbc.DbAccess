@@ -44,7 +44,6 @@ namespace Xbc.DbAccess.Diagnostics
 
         /// <summary>
         /// 在失败的 SQL 执行 span 上记录 OTel 约定的 exception 事件（type / message / stacktrace，堆栈为空时省略）与 error.type tag。
-        /// <para>三 TFM 的 ActivityEvent 均提供 (name, timestamp, ActivityTagsCollection) 构造，统一走该形式。</para>
         /// </summary>
         /// <param name="activity">SQL 执行 span。</param>
         /// <param name="exception">执行抛出的异常。</param>

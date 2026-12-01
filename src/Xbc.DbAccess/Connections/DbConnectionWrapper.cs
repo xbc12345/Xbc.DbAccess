@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess
 {
@@ -155,16 +156,24 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 静默销毁连接，关闭并释放内部连接资源，不触发生命周期结束事件。
         /// <para>先置子类终态再释放，base.Dispose(bool) 虚调 Close() 时池化连接的 ReturnToPool 状态转换全部落空，销毁不会转成回池。</para>
+        /// <para>关闭与释放内部连接抛异常时仅记录日志，销毁路径不向调用方传播，创建失败等调用方的原始异常不被掩盖。</para>
         /// </summary>
         internal void DisposeInternal()
         {
             MarkDisposed();
 
-            if (innerConnection.State != ConnectionState.Closed)
-                innerConnection.Close();
+            try
+            {
+                if (innerConnection.State != ConnectionState.Closed)
+                    innerConnection.Close();
 
-            innerConnection.Dispose();
-            base.Dispose(true);
+                innerConnection.Dispose();
+                base.Dispose(true);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticLog.Error(GetType().Name, "销毁数据库连接时发生异常：{Exception}。", ex);
+            }
         }
 
         /// <summary>

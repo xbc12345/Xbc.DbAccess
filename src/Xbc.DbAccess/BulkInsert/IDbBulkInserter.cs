@@ -13,7 +13,7 @@ namespace Xbc.DbAccess
     public interface IDbBulkInserter
     {
         /// <summary>
-        /// 异步执行原生 bulk 插入。
+        /// 执行原生 bulk 插入。
         /// </summary>
         /// <param name="connection">数据库连接（真实提供程序连接，已打开）。</param>
         /// <param name="transaction">数据库事务（真实提供程序事务），参与调用方事务时非 null。</param>

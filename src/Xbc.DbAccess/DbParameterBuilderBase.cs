@@ -34,12 +34,10 @@ namespace Xbc.DbAccess
         /// 获取带前缀的参数名。
         /// </summary>
         /// <param name="name">参数名。</param>
-        /// <returns></returns>
         public string GetParameterName(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
 
-            // 如果参数名称以前缀开头，直接使用；否则添加前缀。
             if (name.StartsWith(ParameterPrefix, StringComparison.Ordinal))
                 return name;
             else
@@ -52,7 +50,6 @@ namespace Xbc.DbAccess
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
         /// <param name="dbType">参数数据库类型。</param>
-        /// <returns></returns>
         public virtual DbParameter CreateParameter(string name, object value, DbType? dbType = null)
         {
             return CreateParameter(name, value, dbType, ParameterDirection.Input);
@@ -66,13 +63,12 @@ namespace Xbc.DbAccess
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
         /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的字符串/二进制参数使用默认值 4000。</param>
-        /// <returns></returns>
         public virtual DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             var parameterName = GetParameterName(name);
             var parameter = ProviderFactory.CreateParameter();
             parameter.ParameterName = parameterName;
-            parameter.Value = value ?? DBNull.Value;// 空值转换为 DBNull.Value
+            parameter.Value = value ?? DBNull.Value;
             parameter.Direction = direction;
 
             if (dbType.HasValue)

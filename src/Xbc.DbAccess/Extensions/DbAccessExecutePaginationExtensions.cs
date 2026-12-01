@@ -9,7 +9,7 @@ namespace Xbc.DbAccess
     public static class DbAccessExecutePaginationExtensions
     {
         /// <summary>
-        /// 异步执行分页查询 SQL 语句，返回 <see cref="DbDataReader"/> 实例。
+        /// 执行分页查询 SQL 语句。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="querySql">查询 SQL 语句。</param>
@@ -18,7 +18,6 @@ namespace Xbc.DbAccess
         /// <param name="orderBy">排序字段。直接拼接进 SQL，禁止拼接用户输入，防止 SQL 注入。</param>
         /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public static async Task<DbDataReader> ExecuteReaderWithPaginationAsync(this IDbAccess dbAccess,
             string querySql,
             int pageIndex,
@@ -39,7 +38,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步执行分页查询 SQL 语句，返回 <see cref="DataSet"/> 实例。
+        /// 执行分页查询 SQL 语句。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="querySql">查询 SQL 语句。</param>
@@ -48,7 +47,6 @@ namespace Xbc.DbAccess
         /// <param name="orderBy">排序字段。直接拼接进 SQL，禁止拼接用户输入，防止 SQL 注入。</param>
         /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public static async Task<DataSet> ExecuteDataSetWithPaginationAsync(this IDbAccess dbAccess,
             string querySql,
             int pageIndex,

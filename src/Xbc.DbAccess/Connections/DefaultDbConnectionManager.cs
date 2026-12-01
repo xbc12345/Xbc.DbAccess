@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Data;
 using System.Data.Common;
 using Xbc.DbAccess.Diagnostics;
 
@@ -116,22 +115,8 @@ namespace Xbc.DbAccess
             if (!activeConnections.ContainsKey(wrapper.ConnectionId))
                 return;
 
-            try
-            {
-                if (connection.State != ConnectionState.Closed)
-                    connection.Close();
-
-                connection.Dispose();// 这会触发生命周期结束事件，增加释放计数
-            }
-            catch (ObjectDisposedException)
-            {
-                // 忽略连接已释放的异常
-            }
-            catch (Exception ex)
-            {
-                // 释放路径不应向调用方传播异常（如连接已断裂时 Close 可能失败），仅记录日志
-                DiagnosticLog.Error(nameof(DefaultDbConnectionManager), "释放连接时发生异常：{Exception}。", ex);
-            }
+            // 释放触发生命周期结束事件完成归还记账，关闭与释放异常由连接包装器内部兜底（DisposeInternal），不向调用方传播
+            connection.Dispose();
         }
 
         /// <summary>
@@ -165,27 +150,14 @@ namespace Xbc.DbAccess
         /// <param name="connection">要释放的连接。</param>
         private void DisposeConnection(DefaultDbConnection connection)
         {
-            try
-            {
-                // 取消订阅事件，避免调用 Dispose 方法时触发事件
-                connection.LifecycleEnded -= Connection_LifecycleEnded;
+            // 取消订阅事件，避免调用 Dispose 方法时触发事件
+            connection.LifecycleEnded -= Connection_LifecycleEnded;
 
-                // 事件已退订，需显式结束追踪，否则追踪记录会永久滞留在追踪器中
-                connectionTracker.EndTracking(connection.ConnectionId);
+            // 事件已退订，需显式结束追踪，否则追踪记录会永久滞留在追踪器中
+            connectionTracker.EndTracking(connection.ConnectionId);
 
-                if (connection.State != ConnectionState.Closed)
-                    connection.Close();
-
-                connection.Dispose();
-            }
-            catch (ObjectDisposedException)
-            {
-                // 忽略连接已释放的异常
-            }
-            catch (Exception ex)
-            {
-                DiagnosticLog.Error(nameof(DefaultDbConnectionManager), "释放连接时发生异常：{Exception}。", ex);
-            }
+            // 关闭与释放异常由连接包装器内部兜底（DisposeInternal），排空循环不因单个连接中断
+            connection.Dispose();
         }
 
         /// <summary>

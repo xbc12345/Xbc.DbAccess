@@ -9,13 +9,12 @@ namespace Xbc.DbAccess
     public static class DbAccessExecuteProcedureExtensions
     {
         /// <summary>
-        /// 异步执行非查询存储过程，返回受影响的行数和输出参数。
+        /// 执行非查询存储过程，返回受影响的行数和输出参数。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="procedureName">存储过程名称。</param>
         /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public static async Task<ProcedureResult> ExecuteNonQueryProcedureAsync(this IDbAccess dbAccess,
             string procedureName,
             object param = null,
@@ -37,13 +36,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步执行查询存储过程，返回数据集和输出参数。
+        /// 执行查询存储过程，返回数据集和输出参数。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="procedureName">存储过程名称。</param>
         /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public static async Task<ProcedureResult> ExecuteQueryProcedureAsync(this IDbAccess dbAccess,
             string procedureName,
             object param = null,
@@ -69,7 +67,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="parameters">参数数组。</param>
-        /// <returns></returns>
         private static DbParameterCollection CreateOutputParameters(IDbAccess dbAccess, DbParameter[] parameters)
         {
             var outputParameters = new DbParameterCollection(dbAccess.ProviderFactory.ParameterBuilder);

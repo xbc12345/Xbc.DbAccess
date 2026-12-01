@@ -27,7 +27,6 @@ namespace Xbc.DbAccess.Diagnostics
         /// <param name="connectionId">连接唯一标识。</param>
         /// <param name="managerId">连接管理器唯一标识。</param>
         /// <param name="acquireDurationMs">获取连接的耗时（毫秒）。</param>
-        /// <returns></returns>
         public DbConnectionTrackingInfo StartTracking(Guid connectionId, Guid managerId, double acquireDurationMs) => null;
 
         /// <summary>
@@ -60,7 +59,6 @@ namespace Xbc.DbAccess.Diagnostics
         /// 获取所有追踪中的连接列表（空实现，返回空列表而非 null）。
         /// </summary>
         /// <param name="predicate">过滤条件，为 null 时返回所有追踪中的连接。</param>
-        /// <returns></returns>
         public IReadOnlyList<DbConnectionTrackingInfo> FindAll(Predicate<DbConnectionTrackingInfo> predicate = null) => Array.Empty<DbConnectionTrackingInfo>();
     }
 }

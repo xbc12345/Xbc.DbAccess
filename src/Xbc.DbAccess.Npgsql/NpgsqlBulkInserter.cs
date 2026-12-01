@@ -29,7 +29,7 @@ namespace Xbc.DbAccess.Npgsql
         }
 
         /// <summary>
-        /// 异步使用 COPY BINARY 执行 bulk 插入。
+        /// 使用 COPY BINARY 执行 bulk 插入。
         /// </summary>
         /// <param name="connection">数据库连接（<see cref="NpgsqlConnection"/>，已打开）。</param>
         /// <param name="transaction">数据库事务（<see cref="NpgsqlTransaction"/>），参与调用方事务时非 null。</param>
@@ -66,12 +66,12 @@ namespace Xbc.DbAccess.Npgsql
 
 #if NETFRAMEWORK
         /// <summary>
-        /// 同步执行 COPY BINARY 写入（net462 的 Npgsql 下限版本无异步 COPY API，本路径为同步执行，取消令牌在行间检查）。
+        /// 执行 COPY BINARY 写入（net462 的 Npgsql 下限版本无异步 COPY API，取消令牌在行间检查）。
         /// </summary>
         /// <param name="npgsqlConnection">PostgreSQL 连接。</param>
         /// <param name="copySql">COPY 语句。</param>
         /// <param name="context">bulk 插入上下文。</param>
-        /// <param name="cancellationToken">取消令牌（同步执行，在行间检查）。</param>
+        /// <param name="cancellationToken">取消令牌，在行间检查。</param>
         /// <returns>已写入的行数。</returns>
         private static long WriteRows(NpgsqlConnection npgsqlConnection, string copySql, BulkInsertContext context, CancellationToken cancellationToken)
         {
@@ -101,7 +101,7 @@ namespace Xbc.DbAccess.Npgsql
         }
 #else
         /// <summary>
-        /// 异步执行 COPY BINARY 写入。
+        /// 执行 COPY BINARY 写入。
         /// </summary>
         /// <param name="npgsqlConnection">PostgreSQL 连接。</param>
         /// <param name="copySql">COPY 语句。</param>

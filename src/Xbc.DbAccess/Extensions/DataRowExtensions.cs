@@ -13,7 +13,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static string GetString(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -28,7 +27,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static bool? GetBoolean(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -46,7 +44,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static byte? GetByte(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -64,7 +61,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static short? GetInt16(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -82,7 +78,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static int? GetInt32(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -100,7 +95,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static long? GetInt64(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -118,7 +112,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static float? GetFloat(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -136,7 +129,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static double? GetDouble(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -154,7 +146,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static decimal? GetDecimal(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -172,7 +163,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static Guid? GetGuid(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -191,7 +181,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static DateTime? GetDateTime(this DataRow row, string columnName)
         {
             return GetDateTime(row, columnName, null, null);
@@ -204,7 +193,6 @@ namespace Xbc.DbAccess
         /// <param name="columnName">列名。</param>
         /// <param name="format">日期时间格式字符串。</param>
         /// <param name="formatProvider">格式提供程序。</param>
-        /// <returns></returns>
         public static DateTime? GetDateTime(this DataRow row, string columnName, string format, IFormatProvider formatProvider = null)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -225,7 +213,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static DateTimeOffset? GetDateTimeOffset(this DataRow row, string columnName)
         {
             return GetDateTimeOffset(row, columnName, null, null);
@@ -238,7 +225,6 @@ namespace Xbc.DbAccess
         /// <param name="columnName">列名。</param>
         /// <param name="format">日期时间偏移格式字符串。</param>
         /// <param name="formatProvider">格式提供程序。</param>
-        /// <returns></returns>
         public static DateTimeOffset? GetDateTimeOffset(this DataRow row, string columnName, string format, IFormatProvider formatProvider = null)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -259,7 +245,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static TimeSpan? GetTimeSpan(this DataRow row, string columnName)
         {
             return GetTimeSpan(row, columnName, null, null);
@@ -272,7 +257,6 @@ namespace Xbc.DbAccess
         /// <param name="columnName">列名。</param>
         /// <param name="format">时间跨度格式字符串。</param>
         /// <param name="formatProvider">格式提供程序。</param>
-        /// <returns></returns>
         public static TimeSpan? GetTimeSpan(this DataRow row, string columnName, string format, IFormatProvider formatProvider = null)
         {
             Guard.ThrowIfNull(row, nameof(row));
@@ -294,26 +278,25 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">值的类型。</typeparam>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
-        /// <exception cref="InvalidCastException"></exception>
+        /// <exception cref="InvalidCastException">列值为 DBNull 且 T 为非空类型时抛出。</exception>
         public static T GetFieldValue<T>(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var returnType = typeof(T);
+            var targetType = typeof(T);
             var value = row[columnName];
 
             if (value == DBNull.Value)
             {
-                if (Nullable.GetUnderlyingType(returnType) != null)// 可空类型
+                if (Nullable.GetUnderlyingType(targetType) != null)// 可空类型
                     return default;
                 else
-                    throw new InvalidCastException($"无法将列 '{columnName}' 的 DBNull.Value 转换为 '{returnType}' 类型。");
+                    throw new InvalidCastException($"无法将列 '{columnName}' 的 DBNull.Value 转换为 '{targetType}' 类型。");
             }
 
             // 值转换统一走 DbValueConvert，与其他值转换路径（实体映射、ExecuteScalar<T>）语义一致
-            return (T)DbValueConvert.ChangeType(value, returnType);
+            return (T)DbValueConvert.ChangeType(value, targetType);
         }
     }
 }

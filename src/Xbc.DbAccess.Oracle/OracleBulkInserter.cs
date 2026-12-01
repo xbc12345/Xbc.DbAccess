@@ -23,7 +23,7 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 异步使用数组绑定执行 bulk 插入。
+        /// 使用数组绑定执行 bulk 插入。
         /// </summary>
         /// <param name="connection">数据库连接（<see cref="OracleConnection"/>，已打开）。</param>
         /// <param name="transaction">数据库事务（<see cref="OracleTransaction"/>），参与调用方事务时非 null。</param>

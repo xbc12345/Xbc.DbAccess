@@ -12,7 +12,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static bool IsDBNull(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -27,7 +26,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static string GetString(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -45,7 +43,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static bool? GetBoolean(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -63,7 +60,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static byte? GetByte(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -81,7 +77,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static short? GetInt16(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -99,7 +94,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static int? GetInt32(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -117,7 +111,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static long? GetInt64(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -135,7 +128,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static float? GetFloat(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -153,7 +145,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static double? GetDouble(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -171,7 +162,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static decimal? GetDecimal(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -189,7 +179,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static Guid? GetGuid(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -207,7 +196,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static DateTime? GetDateTime(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -227,7 +215,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">值的类型。</typeparam>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static T GetFieldValue<T>(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
@@ -251,7 +238,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="reader">数据读取器。</param>
         /// <param name="columnName">列名。</param>
-        /// <returns></returns>
         public static object GetValue(this DbDataReader reader, string columnName)
         {
             Guard.ThrowIfNull(reader, nameof(reader));
