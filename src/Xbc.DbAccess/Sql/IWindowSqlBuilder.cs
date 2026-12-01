@@ -17,7 +17,6 @@ namespace Xbc.DbAccess
         /// <param name="orderBy">ORDER BY 子句，直接拼接进 SQL，禁止包含用户输入（防注入）。</param>
         /// <param name="appendRowOrder">是否保证输出行序：true（默认，终结查询）兑现行序契约；false（包裹场景）不保证输出行序。</param>
         /// <param name="serverInfo">服务器信息。</param>
-        /// <returns></returns>
         string BuildWindowSql(string querySql,
             int skip,
             int take,

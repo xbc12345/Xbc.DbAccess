@@ -20,9 +20,6 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         public override IWindowSqlBuilder Window => NpgsqlWindowSqlBuilder.Instance;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private NpgsqlSqlBuilder()
         {
         }

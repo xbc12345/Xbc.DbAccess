@@ -39,9 +39,6 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         public override IDbBulkInserter BulkInserter => NpgsqlBulkInserter.Instance;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private NpgsqlAccessProviderFactory()
         {
         }

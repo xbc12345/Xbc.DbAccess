@@ -11,9 +11,6 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         public static readonly NpgsqlInsertIdentityDialect Instance = new NpgsqlInsertIdentityDialect();
 
-        /// <summary>
-        ///
-        /// </summary>
         private NpgsqlInsertIdentityDialect()
         {
         }
@@ -31,7 +28,6 @@ namespace Xbc.DbAccess.Npgsql
         /// 这里提供备用方案（使用 lastval() 函数）。
         /// </summary>
         /// <param name="quotedColumn">自增 ID 列名。</param>
-        /// <returns></returns>
         public string SelectLastInsertId(string quotedColumn)
         {
             return $"SELECT lastval() AS {quotedColumn}";

@@ -9,40 +9,19 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
     public class DbConnectionScopeManagerCoverageTests
     {
         [Fact]
-        public async Task DefaultManager_Dispose_WhenScopeDisposeThrows_SwallowsExceptionAndClearsScope()
+        public async Task Manager_Dispose_InnerConnectionDisposeThrows_SwallowsViaWrapper()
         {
+            // 根作用域持有框架连接包装器（生产唯一形态），内部连接销毁异常由 DisposeInternal 兜底，管理器排空不外抛
+            var stub = new StubDbConnection { DisposeException = new InvalidOperationException("连接销毁失败") };
+            var connection = new DefaultDbConnection(stub);
             var mockConnectionManager = new Mock<IDbConnectionManager>();
-            var stubConnection = new StubDbConnection();
             _ = mockConnectionManager
                 .Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(stubConnection);
-            stubConnection.DisposeException = new InvalidOperationException("连接释放失败");
+                .ReturnsAsync(connection);
 
-            var manager = new DefaultDbConnectionScopeManager(mockConnectionManager.Object);
+            var manager = new DbConnectionScopeManager(mockConnectionManager.Object);
             _ = await manager.CreateScopeAsync(Guid.NewGuid());
 
-            // 管理器释放时作用域释放失败：吞并异常仅记录日志，作用域引用仍被清除
-            Exception exception = Record.Exception(manager.Dispose);
-
-            Assert.Null(exception);
-            Assert.True(manager.IsDisposed);
-            _ = Assert.Throws<ObjectDisposedException>(() => manager.CurrentScope);
-        }
-
-        [Fact]
-        public async Task NestedManager_Dispose_WhenRootScopeDisposeThrows_SwallowsException()
-        {
-            var mockConnectionManager = new Mock<IDbConnectionManager>();
-            var stubConnection = new StubDbConnection();
-            _ = mockConnectionManager
-                .Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>()))
-                .ReturnsAsync(stubConnection);
-            stubConnection.DisposeException = new InvalidOperationException("连接释放失败");
-
-            var manager = new NestedDbConnectionScopeManager(mockConnectionManager.Object);
-            _ = await manager.CreateScopeAsync(Guid.NewGuid());
-
-            // 管理器释放时根作用域释放失败：吞并异常仅记录日志
             Exception exception = Record.Exception(manager.Dispose);
 
             Assert.Null(exception);

@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// bulk 插入的目标列描述：列名与对齐后的 CLR 类型（可空值类型取基础类型、枚举取底层整数类型），
+    /// bulk 插入的目标列描述，含列名与统一后的 CLR 类型（可空值类型取基础类型、枚举取底层整数类型），
     /// 供需要静态类型信息的实现使用（如构建 DataTable 的列类型）。
     /// </summary>
     public sealed class BulkInsertColumn

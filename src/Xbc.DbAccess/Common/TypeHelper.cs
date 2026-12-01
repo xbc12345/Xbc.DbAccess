@@ -10,7 +10,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>参与判定的实际类型。</returns>
         private static Type GetUnderlyingType(Type type, bool includeNullable)
         {
             return includeNullable ? Nullable.GetUnderlyingType(type) ?? type : type;
@@ -21,7 +20,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>是整数类型时返回 true。</returns>
         public static bool IsInteger(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -42,7 +40,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>是浮点数类型时返回 true。</returns>
         public static bool IsFloating(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -56,7 +53,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>是 decimal 类型时返回 true。</returns>
         public static bool IsDecimal(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -70,7 +66,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>是数值类型时返回 true。</returns>
         public static bool IsNumeric(Type type, bool includeNullable = true)
         {
             return IsInteger(type, includeNullable) ||
@@ -83,7 +78,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>是日期时间类型时返回 true。</returns>
         public static bool IsDateTime(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -99,7 +93,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>
-        /// <returns>是 Guid 类型时返回 true。</returns>
         public static bool IsGuid(Type type, bool includeNullable = true)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -113,7 +106,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="elementType">泛型元素类型，未命中时为 null。</param>
-        /// <returns>是泛型可枚举类型时返回 true。</returns>
         public static bool IsGenericEnumerable(Type type, out Type elementType)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -149,7 +141,6 @@ namespace Xbc.DbAccess
         /// 检查类型是否为匿名类型（编译器生成的类型）。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <returns>是匿名类型时返回 true。</returns>
         public static bool IsAnonymousType(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -161,7 +152,6 @@ namespace Xbc.DbAccess
         /// <para>以泛型定义精确比较判定，按类型名前缀或 struct 判定均不可靠；非泛型的 0 元 ValueTuple 不视为元组。</para>
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <returns>是 ValueTuple 元组类型时返回 true。</returns>
         public static bool IsValueTuple(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -184,7 +174,6 @@ namespace Xbc.DbAccess
         /// 检查类型是否为 8 元 ValueTuple（TRest 嵌套形态），按列位置装配时构造函数第 8 参是嵌套元组而非第 8 个元素，无法支持。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
-        /// <returns>是 8 元元组时返回 true。</returns>
         public static bool IsOverLengthValueTuple(Type type)
         {
             return IsValueTuple(type) && type.GetGenericArguments().Length == 8;

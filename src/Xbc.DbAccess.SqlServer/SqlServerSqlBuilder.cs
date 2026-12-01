@@ -20,9 +20,6 @@ namespace Xbc.DbAccess.SqlServer
         /// </summary>
         public override IWindowSqlBuilder Window => SqlServerWindowSqlBuilder.Instance;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private SqlServerSqlBuilder()
         {
         }

@@ -11,9 +11,6 @@ namespace Xbc.DbAccess.MySql
         /// </summary>
         public static readonly MySqlInsertIdentityDialect Instance = new MySqlInsertIdentityDialect();
 
-        /// <summary>
-        ///
-        /// </summary>
         private MySqlInsertIdentityDialect()
         {
         }
@@ -30,7 +27,6 @@ namespace Xbc.DbAccess.MySql
         /// 获取查询最后插入的自增 ID 的 SQL 语句。
         /// </summary>
         /// <param name="quotedColumn">自增 ID 列名。</param>
-        /// <returns></returns>
         public string SelectLastInsertId(string quotedColumn)
         {
             return $"SELECT LAST_INSERT_ID() AS {quotedColumn}";

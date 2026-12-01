@@ -63,7 +63,6 @@ namespace Xbc.DbAccess
         /// 分配唯一参数名。
         /// </summary>
         /// <param name="baseName">基名（列名或组合名），内部经 <see cref="ParameterNameSanitizer.CreateSafeName"/> 清理。</param>
-        /// <returns>未被占用时返回清理后的基名，否则返回追加了数字后缀的名称。</returns>
         public string Allocate(string baseName)
         {
             // 清理集中在分配器内完成，调用方无需关心
@@ -87,7 +86,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="baseName">基名（列名或参数名），内部经 <see cref="ParameterNameSanitizer.CreateSafeName"/> 清理。</param>
         /// <param name="index">序号（批次内行号或集合元素下标）。</param>
-        /// <returns>未被占用时返回清理后的组合名，否则返回追加了数字后缀的名称。</returns>
         public string Allocate(string baseName, int index)
         {
             return Allocate($"{baseName}_{index}");

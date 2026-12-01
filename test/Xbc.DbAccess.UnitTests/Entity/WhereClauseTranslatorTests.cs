@@ -2,7 +2,6 @@ using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Entity;
 using Xunit;
 using XbcDbEntity = Xbc.DbAccess.Entity;
@@ -1182,7 +1181,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_MathPowGreaterThan_TranslatesToPowerFunctionWithParameterizedExponent()
         {
             // Math.Pow 双参：列侧 POWER(Age, 指数参数)，指数（常量 2）参数化不内联
-            var result = Translate(r => Math.Pow((double)r.Age, 2) > 5);
+            var result = Translate(r => Math.Pow(r.Age, 2) > 5);
 
             Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
             Assert.Equal(2, result.Parameters.Count);
@@ -1195,7 +1194,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 指数为闭包值：与常量同待遇，一律参数化（永不内联）
             var exponent = 3;
-            var result = Translate(r => Math.Pow((double)r.Age, exponent) > 5);
+            var result = Translate(r => Math.Pow(r.Age, exponent) > 5);
 
             Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
             Assert.Equal(2, result.Parameters.Count);
@@ -1216,17 +1215,17 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// </summary>
         public static IEnumerable<object[]> MathPowDoubleAssignableExponents()
         {
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3L) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (byte)3) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (short)3) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3u) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3ul) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3f) > 5), 3.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 3.5) > 5), 3.5 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, 'A') > 5), 65.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (int)DayOfWeek.Friday) > 5), 5.0 };
-            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow((double)r.Age, (double)3.5m) > 5), 3.5 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3L) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3u) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3ul) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3f) > 5), 3.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 3.5) > 5), 3.5 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, 'A') > 5), 65.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, (int)DayOfWeek.Friday) > 5), 5.0 };
+            yield return new object[] { (Expression<Func<TranslatorRow, bool>>)(r => Math.Pow(r.Age, (double)3.5m) > 5), 3.5 };
         }
 
         [Theory]
@@ -1244,7 +1243,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_MathPowWithColumnExponent_Throws()
         {
             // 指数为列不支持：POWER(colA, colB) 超出"列与值比较"的形态面
-            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => Math.Pow((double)r.Age, (double)r.Score!.Value) > 1));
+            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => Math.Pow(r.Age, r.Score!.Value) > 1));
 
             Assert.Contains("指数不支持", exception.Message);
         }
@@ -1976,7 +1975,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_MathPowWithFractionalExponent_ParameterizesExponent()
         {
             // Math.Pow 小数指数（0.5 即开方）：指数一律参数化（常量与闭包同待遇），值侧照常参数化
-            var result = Translate(r => Math.Pow((double)r.Age, 0.5) > 1);
+            var result = Translate(r => Math.Pow(r.Age, 0.5) > 1);
 
             Assert.Equal("POWER(Age, @Exponent) > @Age", result.WhereClause);
             Assert.Equal(2, result.Parameters.Count);

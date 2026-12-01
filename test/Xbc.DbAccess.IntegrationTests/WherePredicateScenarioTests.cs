@@ -6,7 +6,7 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// EntitySet.Where 谓词的真库回归（查询层唯一在集成未覆盖的算子面）：
+    /// EntitySet.Where 谓词的真库回归（查询链方法中唯一未获集成覆盖的一项）：
     /// LIKE 模糊匹配的字面通配符转义（值中的 % 与 _ 不当通配符解释）、集合 Contains（IN）、
     /// 空集合边界（恒假）、NULL 比较（IS NULL / IS NOT NULL）、bool 列直接作谓词、枚举列比较。
     /// <para>大小写敏感性方言差异大（SQLite LIKE 恒不区分、Pg LIKE 区分、MySQL/SqlServer 取决于 collation），

@@ -45,7 +45,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
 
             Assert.NotNull(transaction);
-            Assert.NotEqual(Guid.Empty, transaction.TransactionId);
+            Assert.NotEqual(Guid.Empty, transaction.ScopeId);
             Assert.False(transaction.IsDisposed);
             Assert.True(transaction.ManageConnection);
             Assert.True(transaction.IsRootTransaction);
@@ -101,8 +101,8 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             var childTransaction = new NestedDbTransaction(rootTransaction, "SAVEPOINT_1", _mockSavepointDialect.Object, Guid.NewGuid());
 
             Assert.NotNull(childTransaction);
-            Assert.NotEqual(Guid.Empty, childTransaction.TransactionId);
-            Assert.NotEqual(rootTransaction.TransactionId, childTransaction.TransactionId);
+            Assert.NotEqual(Guid.Empty, childTransaction.ScopeId);
+            Assert.NotEqual(rootTransaction.ScopeId, childTransaction.ScopeId);
             Assert.False(childTransaction.IsRootTransaction);
 
             childTransaction.Dispose();
@@ -114,12 +114,12 @@ namespace Xbc.DbAccess.UnitTests.Transactions
         #region 属性测试
 
         [Fact]
-        public void TransactionId_Always_ReturnsUniqueGuid()
+        public void ScopeId_Always_ReturnsUniqueGuid()
         {
             var transaction1 = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
             var transaction2 = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
 
-            Assert.NotEqual(transaction1.TransactionId, transaction2.TransactionId);
+            Assert.NotEqual(transaction1.ScopeId, transaction2.ScopeId);
 
             transaction1.Dispose();
             transaction2.Dispose();
@@ -215,7 +215,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
 
             Assert.True(eventRaised);
             Assert.NotNull(eventArgs);
-            Assert.Equal(transaction.TransactionId, eventArgs.TransactionId);
+            Assert.Equal(transaction.ScopeId, eventArgs.ScopeId);
 
             transaction.Dispose();
         }
@@ -311,7 +311,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
 
             Assert.True(eventRaised);
             Assert.NotNull(eventArgs);
-            Assert.Equal(childTransaction.TransactionId, eventArgs.TransactionId);
+            Assert.Equal(childTransaction.ScopeId, eventArgs.ScopeId);
 
             childTransaction.Dispose();
             rootTransaction.Dispose();

@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.MySql;
 using Xbc.DbAccess.Oracle;
@@ -216,7 +215,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 .Take(2)
                 .Distinct());
 
-            Assert.Contains("先 Distinct 后 Skip/Take", ex.Message);
+            Assert.Contains("先 Distinct 再 Skip/Take", ex.Message);
         }
 
         #endregion
@@ -291,7 +290,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 .Select(u => u.City)
                 .Distinct());
 
-            Assert.Contains("先 Distinct 后 Skip/Take", ex.Message);
+            Assert.Contains("先 Distinct 再 Skip/Take", ex.Message);
         }
 
         [Fact]

@@ -46,12 +46,12 @@ namespace Xbc.DbAccess.Diagnostics
         public const string PoolMaxSizeMetricName = "xbc.dbaccess.pool.max_size";
 
         /// <summary>
-        /// 可能泄漏的连接数指标名称（可观测仪表）：持有时间超过可能泄漏阈值（默认 5 分钟）的借出连接数。
+        /// 可能泄漏的连接数指标名称（可观测仪表），统计持有时间超过可能泄漏阈值（默认 5 分钟）的借出连接数。
         /// </summary>
         public const string PossibleLeakConnectionsMetricName = "xbc.dbaccess.connection.possible_leak";
 
         /// <summary>
-        /// 严重泄漏的连接数指标名称（可观测仪表）：持有时间超过严重泄漏阈值（默认 10 分钟）的借出连接数。
+        /// 严重泄漏的连接数指标名称（可观测仪表），统计持有时间超过严重泄漏阈值（默认 10 分钟）的借出连接数。
         /// </summary>
         public const string CriticalLeakConnectionsMetricName = "xbc.dbaccess.connection.critical_leak";
 
@@ -110,10 +110,9 @@ namespace Xbc.DbAccess.Diagnostics
             = new ConcurrentDictionary<Guid, RegisteredManager>();
 
         /// <summary>
-        /// 从 <see cref="DbProviderFactory"/> 解析提供程序名称：工厂类型名去掉 Factory 后缀（如 MySqlClientFactory → MySqlClient），不以 Factory 结尾时原样返回，工厂为 null 时返回 unknown。
+        /// 从 <see cref="DbProviderFactory"/> 解析提供程序名称，工厂类型名去掉 Factory 后缀（如 MySqlClientFactory → MySqlClient），不以 Factory 结尾时原样返回，工厂为 null 时返回 unknown。
         /// </summary>
         /// <param name="providerFactory">数据库提供程序工厂。</param>
-        /// <returns>提供程序名称。</returns>
         internal static string GetProviderName(DbProviderFactory providerFactory)
         {
             var typeName = providerFactory?.GetType().Name;

@@ -1,4 +1,3 @@
-using Xbc.DbAccess.Common;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Common

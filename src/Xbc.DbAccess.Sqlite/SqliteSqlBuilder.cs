@@ -20,9 +20,6 @@ namespace Xbc.DbAccess.Sqlite
         /// </summary>
         public override IWindowSqlBuilder Window => SqliteWindowSqlBuilder.Instance;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private SqliteSqlBuilder()
         {
         }

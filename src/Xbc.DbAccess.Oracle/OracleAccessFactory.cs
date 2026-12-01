@@ -21,9 +21,7 @@ namespace Xbc.DbAccess.Oracle
         /// <summary>
         /// 创建 Oracle 数据库访问工厂。
         /// </summary>
-        /// <param name="connectionString"></param>
-        /// <returns></returns>
-        /// <exception cref="ArgumentException"></exception>
+        /// <param name="connectionString">连接字符串。</param>
         public static IDbAccessFactory CreateOracleFactory(string connectionString)
         {
             Guard.ThrowIfNullOrWhiteSpace(connectionString, nameof(connectionString));
@@ -35,9 +33,7 @@ namespace Xbc.DbAccess.Oracle
         /// <summary>
         /// 创建 Oracle 数据库访问工厂。
         /// </summary>
-        /// <param name="configure"></param>
-        /// <returns></returns>
-        /// <exception cref="ArgumentNullException"></exception>
+        /// <param name="configure">连接选项配置委托。</param>
         public static IDbAccessFactory CreateOracleFactory(Action<DbConnectionOptions> configure)
         {
             Guard.ThrowIfNull(configure, nameof(configure));

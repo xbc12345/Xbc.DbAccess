@@ -11,7 +11,6 @@ namespace Xbc.DbAccess
         /// <para>按 Unicode 字母而非 ASCII 判定，标识符可能由中文等书写（如参数名 @名称），按 ASCII 会误断词边界。</para>
         /// </summary>
         /// <param name="c">待判定字符。</param>
-        /// <returns>是标识符字符时返回 true。</returns>
         public static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_';
 
         /// <summary>
@@ -19,7 +18,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="prefix">标识符前缀。</param>
         /// <param name="length">随机段长度。默认 8 位，最大 16 位。</param>
-        /// <returns>格式为“前缀_随机段”的短标识符。</returns>
         public static string Generate(string prefix, int length = 8)
         {
             if (length > 16)

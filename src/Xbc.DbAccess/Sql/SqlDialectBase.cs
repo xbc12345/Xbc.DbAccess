@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// SQL 方言抽象基类，收口五方言对 <see cref="ISqlDialect"/> 的公共实现（接口因多目标 net462 无法提供默认方法实现）。
+    /// SQL 方言抽象基类，统一承载所有方言对 <see cref="ISqlDialect"/> 的公共实现（接口因多目标 net462 无法提供默认方法实现）。
     /// <para>一致的成员直接继承，多数一致的按默认实现继承、差异方言重写（如 <see cref="QuoteIdentifier"/> 的定界符），
     /// 互不相同的声明为抽象成员（如 <see cref="GetDatePartFunction"/>）。新增接口钩子时优先在本类提供默认实现。
     /// 公共契约仍由接口定义，外部直接实现接口不受影响。</para>
@@ -16,12 +16,6 @@ namespace Xbc.DbAccess
         public virtual string ScalarSelectFromClause => null;
 
         /// <inheritdoc />
-        /// <remarks>
-        /// <para>默认返回 null，内置方言当前均未提供重置命令，会话残留由应用自行管理。</para>
-        /// <para>有可执行复位命令的方言可重写返回（如 PostgreSQL 的 DISCARD ALL）；
-        /// SQL Server 的 sp_reset_connection 仅能由驱动在 TDS 层自动执行，无 T-SQL 可调用的等价命令；
-        /// 无会话级可变状态的方言（SQLite）无需重写。</para>
-        /// </remarks>
         public virtual string SessionStateResetCommand => null;
 
         /// <inheritdoc />

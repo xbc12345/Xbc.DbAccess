@@ -258,6 +258,9 @@ namespace Xbc.DbAccess.UnitTests.Connections
             /// <summary>关闭失败开关：默认正常关闭，仅在关闭失败场景的用例中打开。</summary>
             public bool ThrowOnClose { get; set; }
 
+            /// <summary>释放失败开关：默认正常释放，仅在释放失败场景的用例中打开。</summary>
+            public bool ThrowOnDispose { get; set; }
+
             private bool closed;
 
             public override int Depth => 0;
@@ -284,6 +287,9 @@ namespace Xbc.DbAccess.UnitTests.Connections
                 // 不调用 base.Dispose：基类实现会触发 Close()，由 wrapper 决定是否调用 Close
                 closed = true;
                 DisposeCount++;
+
+                if (ThrowOnDispose)
+                    throw new InvalidOperationException("模拟释放失败");
             }
 
             public override char GetChar(int ordinal) => 'A';
@@ -358,6 +364,33 @@ namespace Xbc.DbAccess.UnitTests.Connections
             wrapper.Dispose();
             Assert.Equal(1, reader.DisposeCount);
             Assert.Equal(1, connection.DisposeCallCount);
+        }
+
+        [Fact]
+        public void Dispose_DisposeThrows_LogsAndContinuesDisposal()
+        {
+            var reader = new CloseThrowsReader { ThrowOnDispose = true };
+            var connection = new MockDbConnection();
+            var wrapper = new DbDataReaderWrapper(reader, connection, manageConnection: true);
+
+            // 释放读取器失败同样不外抛：记日志后继续释放命令与连接（连接泄漏比释放失败更严重）
+            wrapper.Dispose();
+
+            Assert.Equal(1, reader.DisposeCount);
+            Assert.Equal(1, connection.DisposeCallCount);
+        }
+
+        [Fact]
+        public void Dispose_ConnectionDisposeThrows_DoesNotEscape()
+        {
+            var stub = new StubDbConnection { DisposeException = new InvalidOperationException("模拟销毁失败") };
+            using var connection = new DefaultDbConnection(stub);
+            using var wrapper = new DbDataReaderWrapper(new CloseThrowsReader(), connection, manageConnection: true);
+
+            // 连接销毁/归还路径的异常由连接包装器内部兜底，读取器释放不外抛
+            wrapper.Dispose();
+
+            Assert.True(connection.IsDisposed);
         }
 
         #endregion

@@ -6,7 +6,7 @@ namespace Xbc.DbAccess.Diagnostics
     public sealed class LeakedConnectionInfo
     {
         /// <summary>
-        /// 连接追踪信息（含连接ID、持有时长、获取堆栈等）。
+        /// 连接追踪信息（含连接 ID、持有时长、获取堆栈等）。
         /// </summary>
         public DbConnectionTrackingInfo TrackingInfo { get; }
 

@@ -12,10 +12,9 @@ namespace Xbc.DbAccess
     {
         /// <summary>
         /// 生成合法的参数名基名，非法字符替换为 Unicode 码点转义（如中文 U+540D → u540D），
-        /// 首字符不是 ASCII 字母时补 p_ 前缀（如 "1Price" → "p_1Price"）。
+        /// 首字符不是 ASCII 字母时补 p_ 前缀（如 "1Price" → "p_1Price"），空基名返回 "p_"。
         /// </summary>
         /// <param name="baseName">参数名基名（通常是列名或字典键）。</param>
-        /// <returns>清理后的参数名基名，空基名返回 "p_"。</returns>
         public static string CreateSafeName(string baseName)
         {
             if (string.IsNullOrEmpty(baseName))

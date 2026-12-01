@@ -8,18 +8,13 @@ namespace Xbc.DbAccess
     {
         private readonly SemaphoreSlim semaphore;
 
-        /// <summary>
-        /// 初始化异步锁。
-        /// </summary>
+        /// <summary>初始化异步锁。</summary>
         public AsyncLock()
         {
             semaphore = new SemaphoreSlim(1, 1);
         }
 
-        /// <summary>
-        /// 获取锁。
-        /// </summary>
-        /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
+        /// <summary>获取锁。</summary>
         public IDisposable Lock()
         {
             ThrowIfDisposed();
@@ -28,9 +23,7 @@ namespace Xbc.DbAccess
             return new LockReleaser(semaphore);
         }
 
-        /// <summary>
-        /// 获取锁，支持取消。
-        /// </summary>
+        /// <summary>获取锁，支持取消。</summary>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
         public IDisposable Lock(CancellationToken cancellationToken)
@@ -41,12 +34,9 @@ namespace Xbc.DbAccess
             return new LockReleaser(semaphore);
         }
 
-        /// <summary>
-        /// 获取锁，支持超时。
-        /// </summary>
+        /// <summary>获取锁，支持超时。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
-        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public IDisposable Lock(int millisecondsTimeout)
         {
             ThrowIfDisposed();
@@ -57,13 +47,10 @@ namespace Xbc.DbAccess
             throw new TimeoutException($"等待锁超时，超时时间：{millisecondsTimeout} 毫秒。");
         }
 
-        /// <summary>
-        /// 获取锁，支持超时和取消。
-        /// </summary>
+        /// <summary>获取锁，支持超时和取消。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
-        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public IDisposable Lock(int millisecondsTimeout, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -74,10 +61,7 @@ namespace Xbc.DbAccess
             throw new TimeoutException($"等待锁超时，超时时间：{millisecondsTimeout} 毫秒。");
         }
 
-        /// <summary>
-        /// 获取锁。
-        /// </summary>
-        /// <returns>异步任务，结果为锁释放器。</returns>
+        /// <summary>获取锁。</summary>
         public Task<IDisposable> LockAsync()
         {
             ThrowIfDisposed();
@@ -105,9 +89,7 @@ namespace Xbc.DbAccess
                 TaskScheduler.Default);
         }
 
-        /// <summary>
-        /// 获取锁，支持取消。
-        /// </summary>
+        /// <summary>获取锁，支持取消。</summary>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>异步任务，结果为锁释放器。</returns>
         public Task<IDisposable> LockAsync(CancellationToken cancellationToken)
@@ -137,12 +119,9 @@ namespace Xbc.DbAccess
                 TaskScheduler.Default);
         }
 
-        /// <summary>
-        /// 获取锁，支持超时。
-        /// </summary>
+        /// <summary>获取锁，支持超时。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <returns>异步任务，结果为锁释放器。</returns>
-        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public async Task<IDisposable> LockAsync(int millisecondsTimeout)
         {
             ThrowIfDisposed();
@@ -153,13 +132,10 @@ namespace Xbc.DbAccess
             throw new TimeoutException($"等待锁超时，超时时间：{millisecondsTimeout} 毫秒。");
         }
 
-        /// <summary>
-        /// 获取锁，支持超时和取消。
-        /// </summary>
+        /// <summary>获取锁，支持超时和取消。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>异步任务，结果为锁释放器。</returns>
-        /// <exception cref="TimeoutException">等待超时时抛出。</exception>
         public async Task<IDisposable> LockAsync(int millisecondsTimeout, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -170,9 +146,7 @@ namespace Xbc.DbAccess
             throw new TimeoutException($"等待锁超时，超时时间：{millisecondsTimeout} 毫秒。");
         }
 
-        /// <summary>
-        /// 释放信号量资源。
-        /// </summary>
+        /// <summary>释放信号量资源。</summary>
         /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
@@ -188,18 +162,14 @@ namespace Xbc.DbAccess
             private readonly SemaphoreSlim semaphore;
             private int disposeState;
 
-            /// <summary>
-            /// 初始化锁释放器。
-            /// </summary>
+            /// <summary>初始化锁释放器。</summary>
             /// <param name="semaphore">信号量。</param>
             public LockReleaser(SemaphoreSlim semaphore)
             {
                 this.semaphore = semaphore;
             }
 
-            /// <summary>
-            /// 释放锁（归还信号量），重复调用无副作用。
-            /// </summary>
+            /// <summary>释放锁（归还信号量），重复调用无副作用。</summary>
             public void Dispose()
             {
                 // Interlocked 保证只释放一次

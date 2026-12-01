@@ -1,7 +1,6 @@
 using System.Data;
 using System.Data.Common;
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.Oracle;
 using Xbc.DbAccess.Sqlite;

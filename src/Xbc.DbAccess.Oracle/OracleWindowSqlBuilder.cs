@@ -12,9 +12,6 @@ namespace Xbc.DbAccess.Oracle
         /// </summary>
         public static readonly OracleWindowSqlBuilder Instance = new OracleWindowSqlBuilder();
 
-        /// <summary>
-        ///
-        /// </summary>
         private OracleWindowSqlBuilder() : base(OracleDialect.Instance)
         {
         }
@@ -29,7 +26,6 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="orderBy">ORDER BY 子句。</param>
         /// <param name="appendRowOrder">是否保证输出行序。</param>
         /// <param name="serverInfo">服务器信息。</param>
-        /// <returns></returns>
         protected override string BuildWindowSqlCore(string querySql,
             int offset,
             int fetch,
@@ -53,11 +49,12 @@ namespace Xbc.DbAccess.Oracle
             }
             else
             {
-                long endRow = offset + fetch;// 计算结束行号
+                // 先放宽到 long 再相加，offset 接近 int.MaxValue 时 int 域相加会回绕为负（窗口静默为空）
+                long endRow = (long)offset + fetch;// 计算结束行号
 
                 // 使用 ROWNUM 实现，兼容 Oracle 11g 及以下版本
                 // querySql 由调用方保证不带顶层 ORDER BY，排序在此处唯一追加
-                // 内层别名与行号别名带随机段防撞：实体列名恰为 t/rn（Oracle 未引用别名折叠为大写 T/RN，
+                // 内层别名与行号别名带随机段避让重名：实体列名恰为 t/rn（Oracle 未引用别名折叠为大写 T/RN，
                 // 声明为精确 "T"/"RN" 时相撞）时固定别名会产生内联视图列名重复（ORA-00918）
                 var innerAlias = SqlIdentifierHelper.Generate("t");
                 var rowNumberAlias = SqlIdentifierHelper.Generate("rn");
@@ -87,7 +84,6 @@ namespace Xbc.DbAccess.Oracle
         /// 是否支持 OFFSET 和 FETCH 语句。
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息。</param>
-        /// <returns></returns>
         private bool IsOffsetAndFetchSupported(DbServerInfo serverInfo)
         {
             // 如果没有版本信息，默认使用兼容语法

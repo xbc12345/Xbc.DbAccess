@@ -31,7 +31,6 @@ namespace Xbc.DbAccess
         /// 引用标识符（表名、列名等）。
         /// </summary>
         /// <param name="identifier">要引用的标识符。</param>
-        /// <returns></returns>
         string QuoteIdentifier(string identifier);
 
         /// <summary>
@@ -39,7 +38,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="schema">架构名，可为 null 或空。</param>
         /// <param name="tableName">表名。</param>
-        /// <returns></returns>
         string QuoteTableName(string schema, string tableName);
 
         /// <summary>
@@ -65,7 +63,6 @@ namespace Xbc.DbAccess
         /// <para>版本未知时返回 false，降级为 ROW_NUMBER 兼容语法；LIMIT/OFFSET 方言（MySQL/PostgreSQL/SQLite）返回 false 并重写分页构建。</para>
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息，可能为 null 或版本未解析。</param>
-        /// <returns>支持返回 true。</returns>
         bool SupportsOffsetFetch(DbServerInfo serverInfo);
 
         /// <summary>
@@ -87,7 +84,6 @@ namespace Xbc.DbAccess
         /// <para>SQL Server 的 AVG 继承参数整数类型（AVG(int) 返回 int），重写为 <c>AVG(CAST(... AS DECIMAL(38,6)))</c> 以保持各方言结果语义一致。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
-        /// <returns>AVG 聚合函数调用文本。</returns>
         string GetAverageFunction(string quotedColumn);
 
         /// <summary>
@@ -108,7 +104,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分提取函数调用文本。</returns>
         string GetDatePartFunction(string quotedColumn, DatePart part);
 
         /// <summary>
@@ -119,7 +114,6 @@ namespace Xbc.DbAccess
         /// <param name="function">Math 函数种类。</param>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
         /// <param name="exponentParameter">Pow 的指数参数占位名（含前缀）；其余函数传 null。</param>
-        /// <returns>Math 函数调用文本。</returns>
         string GetMathFunction(MathFunction function, string quotedColumn, string exponentParameter);
 
         /// <summary>
@@ -127,7 +121,6 @@ namespace Xbc.DbAccess
         /// <para>SQL Server 无 LENGTH 函数，重写为 <c>LEN</c>（已知边缘差异：LEN 会去除尾随空格，C# Length 不去）。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
-        /// <returns>长度函数调用文本。</returns>
         string GetStringLengthFunction(string quotedColumn);
     }
 }

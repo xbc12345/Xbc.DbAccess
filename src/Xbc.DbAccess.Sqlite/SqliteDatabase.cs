@@ -13,7 +13,6 @@ namespace Xbc.DbAccess.Sqlite
         /// </summary>
         /// <param name="dbPath">数据库文件路径。</param>
         /// <param name="sql">初始化脚本。</param>
-        /// <exception cref="ArgumentException"></exception>
         public static async Task CreateDataBaseAsync(string dbPath, string sql)
         {
             Guard.ThrowIfNullOrWhiteSpace(dbPath, nameof(dbPath));

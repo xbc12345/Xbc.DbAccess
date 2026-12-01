@@ -46,22 +46,33 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNullOrWhiteSpace(sql, nameof(sql));
 
             var command = connection.CreateCommand();
-            command.CommandText = sql;
-            command.CommandType = commandType;
-
-            if (parameters != null && parameters.Length > 0)
-                command.Parameters.AddRange(parameters);
-
-            if (transaction != null)
+            try
             {
-                // 包装事务需解包为内部事务再绑定
-                if (transaction is NestedDbTransaction transactionWrapper)
-                    command.Transaction = transactionWrapper.InnerTransaction;
-                else
-                    command.Transaction = transaction;
-            }
+                command.CommandText = sql;
+                command.CommandType = commandType;
 
-            return command;
+                if (parameters != null && parameters.Length > 0)
+                    command.Parameters.AddRange(parameters);
+
+                if (transaction != null)
+                {
+                    // 包装事务需解包为内部事务再绑定
+                    if (transaction is NestedDbTransaction transactionWrapper)
+                        command.Transaction = transactionWrapper.InnerTransaction;
+                    else
+                        command.Transaction = transaction;
+                }
+
+                return command;
+            }
+            catch
+            {
+                // 装配中断（如驱动拒绝绑定部分参数）的命令已持有已加入的参数，清空集合解除归属后释放，
+                // 调用方参数数组可再次提交；不加此清理时命令对象随异常失联，参数归属永久卡死
+                command.Parameters.Clear();
+                command.Dispose();
+                throw;
+            }
         }
     }
 }

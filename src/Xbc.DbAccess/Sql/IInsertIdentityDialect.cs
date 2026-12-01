@@ -13,14 +13,12 @@ namespace Xbc.DbAccess
         /// 版本未知时各方言按既定策略返回（如保守降级到 <see cref="InsertIdentityMode.SelectLastInsertId"/>）。</para>
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息，可能为 null 或版本未解析。</param>
-        /// <returns>自增 ID 取回方式。</returns>
         InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo);
 
         /// <summary>
         /// 生成查询最后插入的自增 ID 的 SQL 语句，用于不支持 OUTPUT/RETURNING 子句的数据库。
         /// </summary>
         /// <param name="quotedColumn">自增 ID 列名。</param>
-        /// <returns></returns>
         string SelectLastInsertId(string quotedColumn);
     }
 }

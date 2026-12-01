@@ -53,6 +53,7 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">目标类型。</param>
         /// <param name="parser">解析函数。</param>
+        /// <exception cref="ArgumentException"><paramref name="type"/> 实现了 <see cref="IConvertible"/> 且无内置解析器时抛出。</exception>
         public static void AddParser(Type type, Func<object, object> parser)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -79,7 +80,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
-        /// <returns>转换后的值。</returns>
         /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static T ChangeType<T>(object value)
         {
@@ -93,7 +93,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
         /// <param name="provider">格式提供程序。</param>
-        /// <returns>转换后的值。</returns>
         /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static T ChangeType<T>(object value, IFormatProvider provider)
         {
@@ -106,7 +105,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="value">要转换的值。</param>
         /// <param name="targetType">目标类型。</param>
-        /// <returns>转换后的值。</returns>
         /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static object ChangeType(object value, Type targetType)
         {
@@ -120,7 +118,6 @@ namespace Xbc.DbAccess
         /// <param name="value">要转换的值。</param>
         /// <param name="targetType">目标类型。</param>
         /// <param name="provider">格式提供程序。</param>
-        /// <returns>转换后的值。</returns>
         /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static object ChangeType(object value, Type targetType, IFormatProvider provider)
         {

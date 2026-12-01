@@ -95,7 +95,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">元素类型（引用类型）。</typeparam>
         /// <param name="items">集合参数。</param>
         /// <param name="paramName">参数名（通常传 <c>nameof(...)</c>）。</param>
-        /// <returns>物化后的列表。</returns>
         internal static List<T> ToValidatedList<T>(IEnumerable<T> items, string paramName) where T : class
         {
             ThrowIfNull(items, paramName);

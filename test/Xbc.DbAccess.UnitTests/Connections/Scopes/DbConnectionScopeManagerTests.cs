@@ -5,19 +5,19 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 {
     /// <summary>
-    /// NestedDbConnectionScopeManager 的单元测试。
+    /// DbConnectionScopeManager 的单元测试。
     /// </summary>
-    public class NestedDbConnectionScopeManagerTests : IDisposable
+    public class DbConnectionScopeManagerTests : IDisposable
     {
         private readonly Mock<IDbConnectionManager> _mockConnectionManager;
         private readonly Mock<DbConnection> _mockConnection;
-        private readonly NestedDbConnectionScopeManager _manager;
+        private readonly DbConnectionScopeManager _manager;
 
-        public NestedDbConnectionScopeManagerTests()
+        public DbConnectionScopeManagerTests()
         {
             _mockConnectionManager = new Mock<IDbConnectionManager>();
             _mockConnection = new Mock<DbConnection>();
-            _manager = new NestedDbConnectionScopeManager(_mockConnectionManager.Object);
+            _manager = new DbConnectionScopeManager(_mockConnectionManager.Object);
         }
 
         public void Dispose()
@@ -27,12 +27,12 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         }
 
         // 便捷方法：模拟非 async 入口生成作用域 ID
-        private static Task<IDbConnectionScope> CreateScopeAsync(NestedDbConnectionScopeManager manager)
+        private static Task<IDbConnectionScope> CreateScopeAsync(DbConnectionScopeManager manager)
         {
             return manager.CreateScopeAsync(Guid.NewGuid());
         }
 
-        private static Task<IDbConnectionScope> CreateScopeAsync(NestedDbConnectionScopeManager manager, DbConnection connection)
+        private static Task<IDbConnectionScope> CreateScopeAsync(DbConnectionScopeManager manager, DbConnection connection)
         {
             return manager.CreateScopeAsync(connection, Guid.NewGuid());
         }
@@ -43,13 +43,13 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Constructor_NullConnectionManager_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>(() =>
-                new NestedDbConnectionScopeManager(null));
+                new DbConnectionScopeManager(null));
         }
 
         [Fact]
         public void Constructor_ValidConnectionManager_CreatesManager()
         {
-            var manager = new NestedDbConnectionScopeManager(_mockConnectionManager.Object);
+            var manager = new DbConnectionScopeManager(_mockConnectionManager.Object);
 
             Assert.NotNull(manager);
             Assert.Null(manager.CurrentScope);
@@ -68,11 +68,11 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var scope = await _manager.CreateScopeAsync(Guid.NewGuid());
 
             Assert.NotNull(scope);
-            Assert.IsType<NestedDbConnectionScope>(scope);
+            Assert.IsType<DbConnectionScope>(scope);
             Assert.Same(scope, _manager.CurrentScope);
             Assert.True(_manager.HasActiveConnection);
-            Assert.True(((NestedDbConnectionScope)scope).IsRootScope);
-            Assert.Equal(0, ((NestedDbConnectionScope)scope).NestedLevel);
+            Assert.True(((DbConnectionScope)scope).IsRootScope);
+            Assert.Equal(0, ((DbConnectionScope)scope).NestedLevel);
         }
 
         [Fact]
@@ -97,9 +97,9 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 
             Assert.NotNull(childScope);
             Assert.Same(childScope, _manager.CurrentScope);
-            Assert.False(((NestedDbConnectionScope)childScope).IsRootScope);
-            Assert.Equal(1, ((NestedDbConnectionScope)childScope).NestedLevel);
-            Assert.Same(rootScope, ((NestedDbConnectionScope)childScope).ParentScope);
+            Assert.False(((DbConnectionScope)childScope).IsRootScope);
+            Assert.Equal(1, ((DbConnectionScope)childScope).NestedLevel);
+            Assert.Same(rootScope, ((DbConnectionScope)childScope).ParentScope);
         }
 
         [Fact]
@@ -110,10 +110,10 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var level1 = await _manager.CreateScopeAsync(Guid.NewGuid());
             var level2 = await _manager.CreateScopeAsync(Guid.NewGuid());
 
-            Assert.Equal(0, ((NestedDbConnectionScope)level0).NestedLevel);
-            Assert.Equal(1, ((NestedDbConnectionScope)level1).NestedLevel);
-            Assert.Equal(2, ((NestedDbConnectionScope)level2).NestedLevel);
-            Assert.Same(level1, ((NestedDbConnectionScope)level2).ParentScope);
+            Assert.Equal(0, ((DbConnectionScope)level0).NestedLevel);
+            Assert.Equal(1, ((DbConnectionScope)level1).NestedLevel);
+            Assert.Equal(2, ((DbConnectionScope)level2).NestedLevel);
+            Assert.Same(level1, ((DbConnectionScope)level2).ParentScope);
         }
 
         #endregion
@@ -129,7 +129,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var scope = await _manager.CreateScopeAsync(Guid.NewGuid());
 
             Assert.NotNull(scope);
-            Assert.True(((NestedDbConnectionScope)scope).IsRootScope);
+            Assert.True(((DbConnectionScope)scope).IsRootScope);
         }
 
         [Fact]
@@ -141,8 +141,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 
             var childScope = await _manager.CreateScopeAsync(Guid.NewGuid());
 
-            Assert.False(((NestedDbConnectionScope)childScope).IsRootScope);
-            Assert.Equal(1, ((NestedDbConnectionScope)childScope).NestedLevel);
+            Assert.False(((DbConnectionScope)childScope).IsRootScope);
+            Assert.Equal(1, ((DbConnectionScope)childScope).NestedLevel);
         }
 
         [Fact]
@@ -163,7 +163,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var scope = await CreateScopeAsync(_manager, _mockConnection.Object);
 
             Assert.NotNull(scope);
-            Assert.True(((NestedDbConnectionScope)scope).IsRootScope);
+            Assert.True(((DbConnectionScope)scope).IsRootScope);
             Assert.False(scope.ManageConnection);
         }
 
@@ -181,8 +181,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 
             var childScope = await CreateScopeAsync(_manager, _mockConnection.Object);
 
-            Assert.False(((NestedDbConnectionScope)childScope).IsRootScope);
-            Assert.Equal(1, ((NestedDbConnectionScope)childScope).NestedLevel);
+            Assert.False(((DbConnectionScope)childScope).IsRootScope);
+            Assert.Equal(1, ((DbConnectionScope)childScope).NestedLevel);
         }
 
         [Fact]
@@ -204,8 +204,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public async Task Scope_DisposeInLifoOrder_WorksCorrectly()
         {
             _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
-            var rootScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
-            var childScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var rootScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var childScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
 
             // 先释放子作用域
             childScope.Dispose();
@@ -222,8 +222,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public async Task Scope_DisposeOutOfOrder_RemovesScopeFromStackWithoutThrowing()
         {
             _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
-            var rootScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
-            var childScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var rootScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var childScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
 
             // 先释放根作用域（错误的顺序）：不抛出异常（异常会从 Dispose 的完成通知中逃逸）；
             // 根作用域及其栈中之上的子作用域（Connection 引用归根作用域管理，已随其释放
@@ -237,9 +237,9 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public async Task Scope_DisposeMiddleOutOfOrder_CascadesAboveAndKeepsBelow()
         {
             _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
-            var rootScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
-            var middleScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
-            var childScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var rootScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var middleScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var childScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
 
             // 释放中间作用域（错误的顺序）：其上更晚开启的子作用域级联清理，
             // 其下更早开启的根作用域（连接的管理者）完整保留，栈顶恢复为根作用域
@@ -306,9 +306,9 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public async Task Dispose_WithNestedScopes_DisposesAllScopes()
         {
             _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
-            var rootScope = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
-            var childScope1 = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
-            var childScope2 = (NestedDbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var rootScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var childScope1 = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
+            var childScope2 = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
 
             _manager.Dispose();
 
@@ -337,7 +337,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var scope = await _manager.CreateScopeAsync(Guid.NewGuid());
             var eventRaised = false;
 
-            ((DbConnectionScopeBase)scope).LifecycleEnded += (sender, e) =>
+            ((DbConnectionScope)scope).LifecycleEnded += (sender, e) =>
             {
                 eventRaised = true;
             };

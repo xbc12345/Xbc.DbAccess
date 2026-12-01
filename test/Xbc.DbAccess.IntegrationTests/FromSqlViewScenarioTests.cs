@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 「复杂手写 SQL 视图 + 实体查询映射」的真库用户场景回归：JOIN/LEFT JOIN/GROUP BY/COALESCE/CASE WHEN
-    /// 组成的报表视图经 CREATE VIEW 落库，FromSql 以视图为源创建实体查询，再叠加查询链算子
+    /// 组成的报表视图经 CREATE VIEW 落库，FromSql 以视图为源创建实体查询，再叠加查询链方法
     /// （Where 过滤 / 排序窗口 / 聚合终结 / 投影），以及 CASE 派生列 + IN 子查询的手写复杂 SQL 直接映射。
     /// <para>报表实体为只读映射载体（视图不进 DdlGenerator 建表清单）。</para>
     /// </summary>

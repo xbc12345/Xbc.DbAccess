@@ -225,6 +225,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 创建并完成配置的数据库命令，先按通用扩展方法装配 SQL、命令类型、参数与事务，再应用提供程序级配置（如 Oracle 的 BindByName）。
+        /// <para>配置失败时先解除参数归属并释放命令再抛出，调用方参数数组可再次提交。</para>
         /// </summary>
         /// <param name="connection">数据库连接。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
@@ -234,8 +235,17 @@ namespace Xbc.DbAccess
         internal DbCommand CreateConfiguredCommand(DbConnection connection, string sql, CommandType commandType, DbTransaction transaction, DbParameter[] parameters)
         {
             var command = connection.CreateCommand(sql, commandType, transaction, parameters);
-            ProviderFactory.ConfigureCommand(command);
-            return command;
+            try
+            {
+                ProviderFactory.ConfigureCommand(command);
+                return command;
+            }
+            catch
+            {
+                // 配置中断的命令已持有参数，先解除归属再释放，避免命令对象随异常失联导致归属永久卡死
+                DisposeCommand(command);
+                throw;
+            }
         }
 
         /// <summary>

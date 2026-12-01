@@ -34,9 +34,6 @@ namespace Xbc.DbAccess.Sqlite
         public override ISqlDialect SqlDialect => SqliteDialect.Instance;
 
 
-        /// <summary>
-        /// 
-        /// </summary>
         private SqliteAccessProviderFactory()
         {
         }

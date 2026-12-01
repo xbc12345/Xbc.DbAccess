@@ -24,7 +24,6 @@ namespace Xbc.DbAccess
         /// <param name="whereClause">WHERE 子句。</param>
         /// <param name="orderBy">ORDER BY 子句，直接拼接进 SQL，禁止包含用户输入（防注入）。</param>
         /// <param name="distinct">是否使用 DISTINCT 关键字。</param>
-        /// <returns></returns>
         string BuildSelectSql(string tableName,
             List<string> columns = null,
             string whereClause = null,

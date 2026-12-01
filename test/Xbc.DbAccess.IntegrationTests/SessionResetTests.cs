@@ -1,5 +1,3 @@
-using Xbc.DbAccess;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;
 using Xbc.DbAccess.MySql;
 using Xbc.DbAccess.Npgsql;
@@ -72,35 +70,35 @@ namespace Xbc.DbAccess.IntegrationTests
             switch (Dialect)
             {
                 case RealDbDialect.PgSql:
-                {
-                    // 上一借用者修改会话变量后归还（回池执行 DISCARD ALL），下一借用者看到的是服务器默认值。
-                    // 基准动态探测而非硬编码：服务器默认 DateStyle 随 initdb 的 locale 变化（中文 locale 为 ISO, YMD，英文为 ISO, MDY）
-                    var defaultDateStyle = await dbAccess.ExecuteScalarAsync<string>("SHOW DateStyle");
-                    await dbAccess.ExecuteNonQueryAsync("SET datestyle = 'ISO, DMY'");
-                    var dateStyle = await dbAccess.ExecuteScalarAsync<string>("SHOW DateStyle");
+                    {
+                        // 上一借用者修改会话变量后归还（回池执行 DISCARD ALL），下一借用者看到的是服务器默认值。
+                        // 基准动态探测而非硬编码：服务器默认 DateStyle 随 initdb 的 locale 变化（中文 locale 为 ISO, YMD，英文为 ISO, MDY）
+                        var defaultDateStyle = await dbAccess.ExecuteScalarAsync<string>("SHOW DateStyle");
+                        await dbAccess.ExecuteNonQueryAsync("SET datestyle = 'ISO, DMY'");
+                        var dateStyle = await dbAccess.ExecuteScalarAsync<string>("SHOW DateStyle");
 
-                    Assert.Equal(defaultDateStyle, dateStyle);
-                    break;
-                }
+                        Assert.Equal(defaultDateStyle, dateStyle);
+                        break;
+                    }
                 case RealDbDialect.MySql:
-                {
-                    // 上一借用者修改 sql_mode 后归还（回池执行会话变量复位），下一借用者看到的是服务器默认值
-                    await dbAccess.ExecuteNonQueryAsync("SET SESSION sql_mode = 'ANSI'");
-                    var isDefault = await dbAccess.ExecuteScalarAsync<long>("SELECT @@SESSION.sql_mode = @@GLOBAL.sql_mode");
+                    {
+                        // 上一借用者修改 sql_mode 后归还（回池执行会话变量复位），下一借用者看到的是服务器默认值
+                        await dbAccess.ExecuteNonQueryAsync("SET SESSION sql_mode = 'ANSI'");
+                        var isDefault = await dbAccess.ExecuteScalarAsync<long>("SELECT @@SESSION.sql_mode = @@GLOBAL.sql_mode");
 
-                    Assert.Equal(1, isDefault);
-                    break;
-                }
+                        Assert.Equal(1, isDefault);
+                        break;
+                    }
                 case RealDbDialect.SqlServer:
-                {
-                    // 方言契约：SqlServer 无用户级重置命令（sp_reset_connection 不可显式 EXEC），回池不复位、
-                    // 连接真实复用：上一借用者的临时表透传给下一借用者（如有隔离需求请改用内置池的 sp_reset_connection）
-                    await dbAccess.ExecuteNonQueryAsync("CREATE TABLE #it_session_reset (Id INT)");
-                    var objectId = await dbAccess.ExecuteScalarAsync<int>("SELECT ISNULL(OBJECT_ID('tempdb..#it_session_reset'), -1)");
+                    {
+                        // 方言契约：SqlServer 无用户级重置命令（sp_reset_connection 不可显式 EXEC），回池不复位、
+                        // 连接真实复用：上一借用者的临时表透传给下一借用者（如有隔离需求请改用内置池的 sp_reset_connection）
+                        await dbAccess.ExecuteNonQueryAsync("CREATE TABLE #it_session_reset (Id INT)");
+                        var objectId = await dbAccess.ExecuteScalarAsync<int>("SELECT ISNULL(OBJECT_ID('tempdb..#it_session_reset'), -1)");
 
-                    Assert.NotEqual(-1, objectId);
-                    break;
-                }
+                        Assert.NotEqual(-1, objectId);
+                        break;
+                    }
                 default:
                     throw new ArgumentOutOfRangeException(nameof(Dialect), $"未知的真库方言 '{Dialect}'。");
             }

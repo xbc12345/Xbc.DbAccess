@@ -43,9 +43,6 @@ namespace Xbc.DbAccess.SqlServer
         /// </summary>
         public override IDbBulkInserter BulkInserter => SqlServerBulkInserter.Instance;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private SqlAccessProviderFactory()
         {
         }

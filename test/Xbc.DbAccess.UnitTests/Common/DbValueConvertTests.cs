@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using Xbc.DbAccess.Common;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Common

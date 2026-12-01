@@ -4,25 +4,22 @@ using System.Text;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供 bulk 插入扩展方法：不经实体层，直接按 <see cref="BulkInsertContext"/> 描述的目标表、列集与行数据批量写入。
+    /// 为 <see cref="IDbAccess"/> 提供 bulk 插入扩展方法，不经实体层，直接按 <see cref="BulkInsertContext"/> 描述的目标表、列集与行数据批量写入。
     /// </summary>
     public static class DbAccessBulkInsertExtensions
     {
         /// <summary>
-        /// bulk 插入行数据。方言有原生批量写入 API 时走原生路径，否则回退批量 INSERT（多值 INSERT 自动分批，或事务内逐条 + 命令复用）。
-        /// <para>自增列不回填生成的 ID。</para>
-        /// <para>行值须已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与列集一一对应。</para>
-        /// <para>整批在事务中执行（已有活动事务时嵌套为保存点子事务）；<paramref name="options"/> 仅原生路径生效。</para>
-        /// <para>原生路径行为边界随方言不同：如 SQL Server 的 SqlBulkCopy 默认不校验 CHECK/FK 约束、不触发触发器，
+        /// bulk 插入行数据，返回已插入的行数。
+        /// <para>方言有原生批量写入 API 时走原生路径，否则回退批量 INSERT（多值 INSERT 自动分批，或事务内逐条 + 命令复用）。
+        /// 行值须已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与列集一一对应；自增列不回填生成的 ID；
+        /// 整批在事务中执行（已有活动事务时嵌套为保存点子事务），<paramref name="options"/> 仅原生路径生效。</para>
+        /// <para>原生路径行为边界随方言不同，如 SQL Server 的 SqlBulkCopy 默认不校验 CHECK/FK 约束、不触发触发器，
         /// PostgreSQL 的 COPY 强制校验约束，跨方言迁移须留意。</para>
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="context">bulk 插入上下文（目标表、列集与行数据）。</param>
         /// <param name="options">bulk 插入选项，null 时使用方言默认值。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>已插入的行数。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="dbAccess"/> 或 <paramref name="context"/> 为 null。</exception>
-        /// <exception cref="ArgumentException"><paramref name="options"/> 的值非法，或行数据的数组长度与目标列数不一致。</exception>
         public static Task<long> BulkInsertAsync(
             this IDbAccess dbAccess,
             BulkInsertContext context,
@@ -33,7 +30,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(context, nameof(context));
             ValidateBulkInsertOptions(options);
 
-            // 统一行长度校验（惰性，保持流式枚举，带行号）：三条路径共用此单点契约，
+            // 统一行长度校验（惰性，保持流式枚举，带行号）：三条路径共用此契约，
             // 原生 SqlBulkCopy/COPY 不物化行数据、下游无行校验，短行/长行只会以驱动级隐晦错误暴露
             context = new BulkInsertContext(
                 context.Schema,
@@ -93,7 +90,6 @@ namespace Xbc.DbAccess
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="options">bulk 插入选项。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>已写入的行数。</returns>
         private static async Task<long> InsertWithNativeInserterAsync(
             IDbAccess dbAccess,
             IDbBulkInserter inserter,
@@ -133,7 +129,6 @@ namespace Xbc.DbAccess
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>已插入的行数。</returns>
         private static async Task<long> InsertRowByRowAsync(
             IDbAccess dbAccess,
             BulkInsertContext context,
@@ -172,7 +167,7 @@ namespace Xbc.DbAccess
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    // 行值已是数据库值，重绑时兜底 null → DBNull（与实体层逐条路径一致）
+                    // 行值已是数据库值，重绑时 null 转为 DBNull（与实体层逐条路径一致）
                     for (int c = 0; c < row.Length; c++)
                     {
                         parameters[c].Value = row[c] ?? DBNull.Value;
@@ -196,7 +191,6 @@ namespace Xbc.DbAccess
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>已插入的行数。</returns>
         private static async Task<long> InsertWithMultiValueAsync(
             IDbAccess dbAccess,
             BulkInsertContext context,
@@ -243,14 +237,13 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行单个批次的多值 INSERT：参数名带批内行索引避免冲突（形如 <c>@列_0</c>、<c>@列_1</c>），经分配器防撞名。
+        /// 执行单个批次的多值 INSERT，参数名带批内行索引（形如 <c>@列_0</c>、<c>@列_1</c>），重名经分配器避让。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="quotedColumns">引用列名列表（调用方构建一次复用）。</param>
         /// <param name="batchRows">批次行数据。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>本批次受影响的行数。</returns>
         private static Task<int> ExecuteMultiValueBatchAsync(
             IDbAccess dbAccess,
             BulkInsertContext context,
@@ -273,7 +266,7 @@ namespace Xbc.DbAccess
 
                 for (int c = 0; c < context.Columns.Count; c++)
                 {
-                    // 带批内行索引的参数名经分配器防撞（如恰好存在名为 Name_0 的列时自动让位）
+                    // 带批内行索引的参数名经分配器避让重名（如恰好存在名为 Name_0 的列时自动让位）
                     var dbParameter = parameterBuilder.CreateParameter(allocator.Allocate(context.Columns[c].ColumnName, i), row[c]);
                     values.Add(dbParameter.ParameterName);
                     parametersList.Add(dbParameter);

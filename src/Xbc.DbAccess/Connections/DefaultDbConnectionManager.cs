@@ -115,7 +115,7 @@ namespace Xbc.DbAccess
             if (!activeConnections.ContainsKey(wrapper.ConnectionId))
                 return;
 
-            // 释放触发生命周期结束事件完成归还记账，关闭与释放异常由连接包装器内部兜底（DisposeInternal），不向调用方传播
+            // 释放触发生命周期结束事件完成归还记账，关闭与释放异常由连接包装器内部处理（DisposeInternal），不向调用方传播
             connection.Dispose();
         }
 
@@ -156,7 +156,7 @@ namespace Xbc.DbAccess
             // 事件已退订，需显式结束追踪，否则追踪记录会永久滞留在追踪器中
             connectionTracker.EndTracking(connection.ConnectionId);
 
-            // 关闭与释放异常由连接包装器内部兜底（DisposeInternal），排空循环不因单个连接中断
+            // 关闭与释放异常由连接包装器内部处理（DisposeInternal），排空循环不因单个连接中断
             connection.Dispose();
         }
 

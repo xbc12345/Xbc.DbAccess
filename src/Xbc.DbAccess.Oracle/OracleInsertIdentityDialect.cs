@@ -10,16 +10,13 @@ namespace Xbc.DbAccess.Oracle
         /// </summary>
         public static readonly OracleInsertIdentityDialect Instance = new OracleInsertIdentityDialect();
 
-        /// <summary>
-        ///
-        /// </summary>
         private OracleInsertIdentityDialect()
         {
         }
 
         /// <summary>
         /// 获取 INSERT 语句自增 ID 的取回方式：Oracle 使用 RETURNING INTO 输出参数方式。
-        /// <para>Oracle 的自增列（12c IDENTITY 或序列填充列）可通过 <c>RETURNING "Id" INTO :out_Id</c> 单语句取回：
+        /// <para>Oracle 的自增列（12c IDENTITY 或序列填充列）可通过 <c>RETURNING "Id" INTO :out_Id</c> 单语句取回，
         /// 自增 ID 由提供程序在执行后写回输出参数，不产生结果集。RETURNING INTO 适用于所有受支持版本。</para>
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息（未使用）。</param>

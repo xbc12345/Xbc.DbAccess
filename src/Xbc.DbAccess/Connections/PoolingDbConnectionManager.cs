@@ -134,7 +134,6 @@ namespace Xbc.DbAccess
         /// <para>池满载时阻塞等待连接归还或销毁唤醒；超过等待超时仍无名额则抛 <see cref="DbConnectionExhaustedException"/>。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <exception cref="DbConnectionExhaustedException">等待超时仍无可用的连接名额。</exception>
         public override async Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();

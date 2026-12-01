@@ -50,7 +50,6 @@ namespace Xbc.DbAccess.MySql
         /// 引用标识符（表名、列名等）。标识符中的反引号会被双写转义，避免提前闭合。
         /// </summary>
         /// <param name="identifier">要引用的标识符。</param>
-        /// <returns>引用后的标识符。</returns>
         public override string QuoteIdentifier(string identifier)
         {
             return $"`{identifier.Replace("`", "``")}`";
@@ -66,7 +65,6 @@ namespace Xbc.DbAccess.MySql
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分提取的 SQL 表达式。</returns>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

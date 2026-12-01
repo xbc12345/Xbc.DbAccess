@@ -39,9 +39,6 @@ namespace Xbc.DbAccess.MySql
         /// </summary>
         public override IDbBulkInserter BulkInserter => MySqlBulkInserter.Instance;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private MySqlAccessProviderFactory()
         {
         }

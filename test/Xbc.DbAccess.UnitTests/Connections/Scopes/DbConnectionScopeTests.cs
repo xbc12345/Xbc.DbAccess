@@ -5,9 +5,9 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 {
     /// <summary>
-    /// NestedDbConnectionScope 的单元测试。
+    /// DbConnectionScope 的单元测试。
     /// </summary>
-    public class NestedDbConnectionScopeTests
+    public class DbConnectionScopeTests
     {
         #region 构造函数测试 - 根作用域
 
@@ -15,7 +15,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Constructor_RootScope_SetsProperties()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
 
             Assert.NotEqual(Guid.Empty, scope.ScopeId);
             Assert.True(scope.ManageConnection);
@@ -32,8 +32,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Constructor_ChildScope_SetsProperties()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parentScope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var childScope = new NestedDbConnectionScope(parentScope, Guid.NewGuid());
+            var parentScope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var childScope = new DbConnectionScope(parentScope, Guid.NewGuid());
 
             Assert.NotEqual(Guid.Empty, childScope.ScopeId);
             Assert.False(childScope.ManageConnection); // 子作用域不管理连接
@@ -46,8 +46,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Constructor_ChildScope_SharesConnectionWithParent()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parentScope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var childScope = new NestedDbConnectionScope(parentScope, Guid.NewGuid());
+            var parentScope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var childScope = new DbConnectionScope(parentScope, Guid.NewGuid());
 
             // 子作用域共享父作用域的连接
             // 通过 ManageConnection 属性验证（子作用域不管理连接）
@@ -62,7 +62,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void NestedLevel_RootScope_ReturnsZero()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
 
             Assert.Equal(0, scope.NestedLevel);
         }
@@ -71,10 +71,10 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void NestedLevel_ChildScope_ReturnsParentLevelPlusOne()
         {
             var mockConnection = new Mock<DbConnection>();
-            var root = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var level1 = new NestedDbConnectionScope(root, Guid.NewGuid());
-            var level2 = new NestedDbConnectionScope(level1, Guid.NewGuid());
-            var level3 = new NestedDbConnectionScope(level2, Guid.NewGuid());
+            var root = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var level1 = new DbConnectionScope(root, Guid.NewGuid());
+            var level2 = new DbConnectionScope(level1, Guid.NewGuid());
+            var level3 = new DbConnectionScope(level2, Guid.NewGuid());
 
             Assert.Equal(1, level1.NestedLevel);
             Assert.Equal(2, level2.NestedLevel);
@@ -85,7 +85,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void NestedLevel_WhenDisposed_ThrowsObjectDisposedException()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
             scope.Dispose();
 
             Assert.Throws<ObjectDisposedException>(() => scope.NestedLevel);
@@ -99,7 +99,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void IsRootScope_RootScope_ReturnsTrue()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
 
             Assert.True(scope.IsRootScope);
         }
@@ -108,8 +108,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void IsRootScope_ChildScope_ReturnsFalse()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parent = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var child = new NestedDbConnectionScope(parent, Guid.NewGuid());
+            var parent = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var child = new DbConnectionScope(parent, Guid.NewGuid());
 
             Assert.False(child.IsRootScope);
         }
@@ -118,7 +118,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void IsRootScope_WhenDisposed_ThrowsObjectDisposedException()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
             scope.Dispose();
 
             Assert.Throws<ObjectDisposedException>(() => scope.IsRootScope);
@@ -132,7 +132,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void ParentScope_RootScope_ReturnsNull()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
 
             Assert.Null(scope.ParentScope);
         }
@@ -141,8 +141,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void ParentScope_ChildScope_ReturnsParent()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parent = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var child = new NestedDbConnectionScope(parent, Guid.NewGuid());
+            var parent = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var child = new DbConnectionScope(parent, Guid.NewGuid());
 
             Assert.Same(parent, child.ParentScope);
         }
@@ -151,8 +151,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void ParentScope_WhenDisposed_ThrowsObjectDisposedException()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parent = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var child = new NestedDbConnectionScope(parent, Guid.NewGuid());
+            var parent = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var child = new DbConnectionScope(parent, Guid.NewGuid());
             child.Dispose();
 
             Assert.Throws<ObjectDisposedException>(() => child.ParentScope);
@@ -166,7 +166,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Dispose_RootScope_WhenManageConnectionTrue_DisposesConnection()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
 
             scope.Dispose();
 
@@ -178,7 +178,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Dispose_RootScope_WhenManageConnectionFalse_DoesNotDisposeConnection()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, false, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, false, Guid.NewGuid());
 
             scope.Dispose();
 
@@ -194,8 +194,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Dispose_ChildScope_NeverDisposesConnection()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parent = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var child = new NestedDbConnectionScope(parent, Guid.NewGuid());
+            var parent = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var child = new DbConnectionScope(parent, Guid.NewGuid());
 
             child.Dispose();
 
@@ -207,8 +207,8 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void Dispose_ChildScope_ThenParent_DisposesConnectionOnce()
         {
             var mockConnection = new Mock<DbConnection>();
-            var parent = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
-            var child = new NestedDbConnectionScope(parent, Guid.NewGuid());
+            var parent = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var child = new DbConnectionScope(parent, Guid.NewGuid());
 
             child.Dispose();
             parent.Dispose();
@@ -226,7 +226,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         public void LifecycleEnded_WhenDisposed_RaisesEvent()
         {
             var mockConnection = new Mock<DbConnection>();
-            var scope = new NestedDbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
+            var scope = new DbConnectionScope(mockConnection.Object, true, Guid.NewGuid());
             var eventRaised = false;
 
             scope.LifecycleEnded += (sender, e) =>

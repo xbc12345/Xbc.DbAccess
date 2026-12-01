@@ -24,7 +24,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="startTicks">起始刻度。</param>
         /// <param name="endTicks">结束刻度。</param>
-        /// <returns>时长。</returns>
         public static TimeSpan GetDuration(long startTicks, long endTicks)
         {
             var delta = endTicks - startTicks;
@@ -36,7 +35,6 @@ namespace Xbc.DbAccess
         /// 计算从指定起始刻度到当前的时长。
         /// </summary>
         /// <param name="startTicks">起始刻度。</param>
-        /// <returns>时长。</returns>
         public static TimeSpan GetDurationFrom(long startTicks)
         {
             return GetDuration(startTicks, stopwatch.ElapsedTicks);

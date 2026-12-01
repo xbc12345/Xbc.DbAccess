@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.Npgsql
     /// 返回的行数由本实现按写入行数计数（与服务端实际写入行数一致）。</para>
     /// <para>列值按运行时类型映射为 <see cref="NpgsqlDbType"/> 写入；二进制 COPY 要求值类型与目标列类型精确匹配，
     /// DateTime 按值的 Kind 分流（Kind=Utc 写 timestamptz、Kind=Local/Unspecified 写 timestamp，与单条参数化路径
-    /// 由提供程序按 Kind 推断的语义对齐），DateTimeOffset 按带时区的 timestamptz 映射。</para>
+    /// 由提供程序按 Kind 推断的语义一致），DateTimeOffset 按带时区的 timestamptz 映射。</para>
     /// </summary>
     public sealed class NpgsqlBulkInserter : IDbBulkInserter
     {
@@ -143,7 +143,6 @@ namespace Xbc.DbAccess.Npgsql
         /// <param name="schema">架构名，null 或空时只引用表名。</param>
         /// <param name="tableName">表名。</param>
         /// <param name="columns">列集。</param>
-        /// <returns>COPY 语句。</returns>
         internal static string BuildCopySql(string schema, string tableName, IReadOnlyList<BulkInsertColumn> columns)
         {
             var dialect = NpgsqlDialect.Instance;
@@ -164,8 +163,6 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 获取 CLR 类型对应的 <see cref="NpgsqlDbType"/>（带缓存）；未映射的类型抛出异常。
         /// </summary>
-        /// <param name="clrType">值的运行时类型。</param>
-        /// <returns>对应的 <see cref="NpgsqlDbType"/>。</returns>
         private static NpgsqlDbType GetNpgsqlDbType(Type clrType)
         {
             var npgsqlDbType = clrTypeMapCache.GetOrAdd(clrType, MapClrType);
@@ -178,12 +175,10 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 获取值写入用的 <see cref="NpgsqlDbType"/>：DateTime 按值的 Kind 在写入处分流，
         /// Kind=Utc 写 timestamptz、Kind=Local/Unspecified 写不带时区的 timestamp（与单条参数化路径
-        /// 由提供程序按 Kind 推断参数类型的语义对齐），其余类型按 CLR 类型映射。
+        /// 由提供程序按 Kind 推断参数类型的语义一致），其余类型按 CLR 类型映射。
         /// <para>同批混写不同 Kind 的 DateTime 仍会被 Npgsql 拒绝（同一列的写入类型必须一致，既有 Npgsql 限制），
         /// 批内 Kind 一致性由调用方保证。</para>
         /// </summary>
-        /// <param name="value">待写入的值。</param>
-        /// <returns>对应的 <see cref="NpgsqlDbType"/>。</returns>
         private static NpgsqlDbType GetWriteNpgsqlDbType(object value)
         {
             if (value is DateTime dateTime && dateTime.Kind == DateTimeKind.Utc)
@@ -194,7 +189,7 @@ namespace Xbc.DbAccess.Npgsql
 
         /// <summary>
         /// CLR 类型到 <see cref="NpgsqlDbType"/> 的映射（未映射返回 null，作为缓存负值）。
-        /// <para>DateTime 按不带时区的 timestamp 映射，为 Kind=Local/Unspecified 的默认落点；
+        /// <para>DateTime 按不带时区的 timestamp 映射，是 Kind=Local/Unspecified 的默认映射目标；
         /// Kind=Utc 的分流在值写入处按运行时 Kind 选择（见 <see cref="GetWriteNpgsqlDbType"/>），
         /// DateTimeOffset 按带时区的 timestamptz 映射。</para>
         /// </summary>

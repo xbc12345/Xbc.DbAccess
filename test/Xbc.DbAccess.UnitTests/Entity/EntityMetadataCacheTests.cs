@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.Data;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 using Xunit;
 using XbcDbEntity = Xbc.DbAccess.Entity;
 

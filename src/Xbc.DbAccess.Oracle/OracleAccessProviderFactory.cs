@@ -16,7 +16,7 @@ namespace Xbc.DbAccess.Oracle
         /// <summary>
         /// 类型初始化时将 ODP.NET 全局默认设为按名称绑定参数。
         /// <para>ODP.NET 默认按占位符出现顺序绑定（<c>BindByName</c> 为 false），与本框架的命名参数语义不符。
-        /// 此处全局兜底覆盖进程内所有 OracleCommand（含使用方手工创建的命令），
+        /// 此处全局设置覆盖进程内所有 OracleCommand（含使用方手工创建的命令），
         /// 与 <see cref="ConfigureCommand"/> 的实例级配置互为双保险。</para>
         /// </summary>
         static OracleAccessProviderFactory()
@@ -63,9 +63,6 @@ namespace Xbc.DbAccess.Oracle
                 oracleCommand.BindByName = true;
         }
 
-        /// <summary>
-        ///
-        /// </summary>
         private OracleAccessProviderFactory()
         {
         }

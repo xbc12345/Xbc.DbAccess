@@ -49,9 +49,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将列集与行数据构建为 <see cref="DataTable"/>（列类型取列描述的对齐后的 CLR 类型），供以 DataTable 为数据源的原生 bulk API 使用。行数据此时物化。
+        /// 将列集与行数据构建为 <see cref="DataTable"/>（列类型取列描述统一后的 CLR 类型），供以 DataTable 为数据源的原生 bulk API 使用。行数据此时物化。
         /// </summary>
-        /// <returns>数据表（列与行数据已物化）。</returns>
         /// <exception cref="ArgumentException">行数据的数组长度与目标列数不一致。</exception>
         public DataTable BuildDataTable()
         {

@@ -112,7 +112,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             var childTransaction = (NestedDbTransaction)await _manager.BeginTransactionAsync(Guid.NewGuid());
 
             Assert.NotNull(childTransaction);
-            Assert.NotEqual(rootTransaction.TransactionId, childTransaction.TransactionId);
+            Assert.NotEqual(rootTransaction.ScopeId, childTransaction.ScopeId);
             Assert.Equal(childTransaction, _manager.CurrentTransaction);
 
             childTransaction.Dispose();

@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Xbc.DbAccess
 {
     /// <summary>
@@ -33,7 +35,6 @@ namespace Xbc.DbAccess
         /// <param name="orderBy">ORDER BY 子句，直接拼接进 SQL，禁止包含用户输入（防注入）。</param>
         /// <param name="appendRowOrder">是否保证输出行序：true 为终结查询，false 供聚合与投影等包裹场景。</param>
         /// <param name="serverInfo">服务器信息。</param>
-        /// <returns></returns>
         public string BuildWindowSql(string querySql,
             int skip,
             int take,
@@ -68,7 +69,6 @@ namespace Xbc.DbAccess
         /// <param name="appendRowOrder">是否保证输出行序：true 时实现须兑现行序契约（如追加尾部 ORDER BY）；false 为包裹场景，
         /// 实现须保证产物可被派生表/EXISTS 安全包裹（如 SQL Server 的 CTE 形态不可包裹，应回退嵌套形态）。</param>
         /// <param name="serverInfo">服务器信息。</param>
-        /// <returns></returns>
         protected virtual string BuildWindowSqlCore(string querySql,
             int offset,
             int fetch,
@@ -88,7 +88,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private string BuildOffsetFetchWindowSql(string querySql, int offset, int fetch, string orderBy)
         {
-            var sqlBuilder = new System.Text.StringBuilder();
+            var sqlBuilder = new StringBuilder();
             sqlBuilder.AppendLine("SELECT * FROM (");
             sqlBuilder.AppendLine(SqlFormatter.IndentLines(querySql));
             sqlBuilder.AppendLine($") {SqlIdentifierHelper.Generate("q")}");
@@ -104,14 +104,15 @@ namespace Xbc.DbAccess
         /// </summary>
         private string BuildRowNumberWindowSql(string querySql, int offset, int fetch, string orderBy, bool appendRowOrder)
         {
-            long endRow = offset + fetch;// 计算结束行号
+            // 先放宽到 long 再相加，offset 接近 int.MaxValue 时 int 域相加会回绕为负（窗口静默为空）
+            long endRow = (long)offset + fetch;// 计算结束行号
 
-            // 别名带随机段防撞：实体列名恰为 q/rn 时固定别名会与派生表列名重复
+            // 别名带随机段避让重名：实体列名恰为 q/rn 时固定别名会与派生表列名重复
             var innerAlias = SqlIdentifierHelper.Generate("q");
             var outerAlias = SqlIdentifierHelper.Generate("q");
             var rowNumberAlias = SqlIdentifierHelper.Generate("rn");
 
-            var sqlBuilder = new System.Text.StringBuilder();
+            var sqlBuilder = new StringBuilder();
             sqlBuilder.AppendLine("SELECT * FROM (");
             sqlBuilder.AppendLine($"    SELECT {innerAlias}.*, ROW_NUMBER() OVER (ORDER BY {orderBy}) AS {rowNumberAlias}");
             sqlBuilder.AppendLine($"    FROM (");

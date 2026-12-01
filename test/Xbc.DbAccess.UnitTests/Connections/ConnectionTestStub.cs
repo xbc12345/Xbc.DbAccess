@@ -260,7 +260,8 @@ namespace Xbc.DbAccess.UnitTests.Connections
             TimeSpan? maxIdleTime = null,
             TimeSpan? maxLifetime = null,
             bool enableSessionStateReset = true,
-            bool enableStatistics = true)
+            bool enableStatistics = true,
+            TimeSpan? cleanupInterval = null)
         {
             return new DbConnectionOptions
             {
@@ -271,7 +272,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
                     MinPoolSize = minPoolSize,
                     MaxPoolSize = maxPoolSize,
                     ConnectionWaitTimeout = TimeSpan.FromSeconds(5),
-                    CleanupInterval = TimeSpan.FromMinutes(10),
+                    CleanupInterval = cleanupInterval ?? TimeSpan.FromMinutes(10),
                     MaxIdleTime = maxIdleTime ?? TimeSpan.FromMinutes(15),
                     MaxLifetime = maxLifetime ?? TimeSpan.FromMinutes(30),
                     EnableSessionStateReset = enableSessionStateReset

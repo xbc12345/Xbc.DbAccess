@@ -1,4 +1,3 @@
-using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;
@@ -135,7 +134,7 @@ namespace Xbc.DbAccess.IntegrationTests
             using (var scope = await DbAccess.BeginConnectionScopeAsync())
             {
                 // 场景 A：原生 ADO.NET 连接执行临时表操作（用户自持 DbCommand 的批处理形态）
-                var rawConnection = ((DbConnectionScopeBase)scope).Connection;
+                var rawConnection = ((DbConnectionScope)scope).Connection;
                 Assert.NotNull(rawConnection);
 
                 using (var createCmd = rawConnection.CreateCommand())

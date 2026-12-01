@@ -18,7 +18,6 @@ namespace Xbc.DbAccess
         /// <param name="i">当前扫描位置。</param>
         /// <param name="c">当前字符（sql[i]）。</param>
         /// <param name="quote">引用状态由调用方跨循环持有，'\0' 表示引用外，否则为当前所处的引号字符。</param>
-        /// <returns>本次消耗的字符数，引用内为 1（双写转义对为 2），引用外为 0。</returns>
         public static int ConsumeQuoteChar(string sql, int i, char c, ref char quote)
         {
             if (quote != '\0')
@@ -51,7 +50,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="sql">SQL 语句，可多行。</param>
         /// <param name="levels">缩进层数，小于 1 时不缩进、原样返回。</param>
-        /// <returns>缩进后的 SQL。</returns>
         public static string IndentLines(string sql, int levels = 1)
         {
             if (levels < 1)
@@ -100,7 +98,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="removeSemicolon">是否连同尾部空白一并移除末尾分号。</param>
-        /// <returns>剪裁后的 SQL。</returns>
         public static string TrimSql(string sql, bool removeSemicolon = true)
         {
             // 尾部空白与分号可能交错出现（如 "; \t ; \r"），空白字符集合无法穷举传入 TrimEnd，用 char.IsWhiteSpace 从尾部回扫一次完成

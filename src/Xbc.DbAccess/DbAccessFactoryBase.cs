@@ -179,6 +179,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建数据库访问实例（访问实现无方言分支，方言差异由 <see cref="ProviderFactory"/> 承载）。
         /// </summary>
+        /// <exception cref="ObjectDisposedException">工厂已释放或正在释放时抛出。</exception>
         public IDbAccess Create()
         {
             ThrowIfDisposed();

@@ -52,7 +52,6 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分：年/月/日/时/分使用标准 EXTRACT，秒包裹 FLOOR，日期截断 CAST(col AS date)。</returns>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

@@ -1,6 +1,7 @@
 using Moq;
 using System.Data;
 using System.Data.Common;
+using Xbc.DbAccess.Diagnostics;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Connections
@@ -93,20 +94,18 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public void LifecycleEndedWhenDisposedRaisesEvent()
         {
             bool eventRaised = false;
-            DbResourceLifecycleEndedEventArgs eventArgs = null;
+            Guid resourceId = Guid.Empty;
 
             _connection.LifecycleEnded += (sender, e) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                resourceId = e;
             };
 
             _connection.Dispose();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
-            Assert.Equal(_connection.ConnectionId, eventArgs.ResourceId);
-            Assert.Equal(DbResourceType.Connection, eventArgs.ResourceType);
+            Assert.Equal(_connection.ConnectionId, resourceId);
         }
 
         [Fact]
@@ -291,6 +290,37 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             _mockInnerConnection.Verify(c => c.Close(), Times.Once);
             Assert.False(eventRaised);
+        }
+
+        [Fact]
+        public void DisposeInternal_InnerDisposeThrows_LogsAndDoesNotEscape()
+        {
+            var stub = new StubDbConnection { DisposeException = new InvalidOperationException("模拟销毁失败") };
+            using var wrapper = new DefaultDbConnection(stub);
+
+            // 销毁路径的异常在包装器内部兜底，不向调用方传播
+            wrapper.Dispose();
+
+            Assert.True(wrapper.IsDisposed);
+        }
+
+        [Fact]
+        public async Task ManagerGetOrCreate_OpenFailedWithDisposeError_PreservesOriginalException()
+        {
+            var stub = new StubDbConnection
+            {
+                OpenException = new InvalidOperationException("模拟打开失败"),
+                DisposeException = new InvalidOperationException("模拟销毁失败")
+            };
+            var factory = new Mock<DbProviderFactory>();
+            factory.Setup(f => f.CreateConnection()).Returns(stub);
+            var tracker = new Mock<IDbConnectionTracker>();
+            using var manager = new DefaultDbConnectionManager(ConnectionTestHelper.CreatePoolOptions(), factory.Object, tracker.Object);
+
+            // 打开失败进入静默销毁分支，销毁异常不得替换原始打开异常
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => manager.GetOrCreateAsync());
+
+            Assert.Equal("模拟打开失败", exception.Message);
         }
 
         #endregion

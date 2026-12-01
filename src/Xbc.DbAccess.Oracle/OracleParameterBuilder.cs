@@ -28,10 +28,9 @@ namespace Xbc.DbAccess.Oracle
 
         /// <summary>
         /// Oracle 参数值域转换：bool 转换为 decimal 的 1/0（Oracle 无原生布尔类型）；Guid 转换为 16 字节数组
-        /// （ODP.NET 拒绝 Guid 直接绑定，RAW(16) 列语义按字节绑定），单条与 bulk 两条写入路径共用。
+        /// （ODP.NET 拒绝 Guid 直接绑定，RAW(16) 列语义按字节绑定），其余值原样返回，单条与 bulk 两条写入路径共用。
         /// </summary>
         /// <param name="value">参数值。</param>
-        /// <returns>转换后的值，非 bool/Guid 原样返回。</returns>
         internal static object NormalizeValue(object value)
         {
             if (value is bool b)
@@ -51,7 +50,6 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
         /// <param name="size">参数长度（字符/字节数），null 时沿用基类的输出参数默认长度策略。</param>
-        /// <returns></returns>
         public override DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             // bool → 1/0 转为 decimal（与 NUMBER 列域一致）；显式配置的 DbType.Boolean 同步剥离，

@@ -116,7 +116,6 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="schema">架构名，null 或空时只引用表名。</param>
         /// <param name="tableName">表名。</param>
         /// <param name="columns">列集。</param>
-        /// <returns>INSERT 语句。</returns>
         internal static string BuildInsertSql(string schema, string tableName, IReadOnlyList<BulkInsertColumn> columns)
         {
             var dialect = OracleDialect.Instance;

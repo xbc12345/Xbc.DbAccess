@@ -21,8 +21,6 @@ namespace Xbc.DbAccess
         /// <param name="columns">列名列表。</param>
         /// <param name="values">值列表。</param>
         /// <param name="identity">自增列参与方式，null 表示无自增列参与；默认值时由数据库生成并取回（基类仅处理取回形态），显式值时进入列清单并生成 IDENTITY_INSERT 类包裹语句。</param>
-        /// <returns></returns>
-        /// <exception cref="NotSupportedException"><paramref name="identity"/> 为取回形态且派生类未重写任何输出子句钩子时抛出。</exception>
         public virtual string BuildInsertSql(string tableName, List<string> columns, List<string> values, InsertIdentityContext identity = null)
         {
             Guard.ThrowIfNullOrWhiteSpace(tableName, nameof(tableName));
@@ -76,7 +74,6 @@ namespace Xbc.DbAccess
         /// <para>默认抛出 <see cref="NotSupportedException"/>。</para>
         /// </summary>
         /// <param name="identity">自增 ID 取回上下文。</param>
-        /// <returns>输出子句 SQL（不含前后空白）。</returns>
         protected virtual string BuildInsertOutputClauseAfterValues(InsertIdentityContext identity)
         {
             throw new NotSupportedException(
@@ -93,7 +90,6 @@ namespace Xbc.DbAccess
         /// <param name="insertValues">插入值列表（参数占位符，与 insertColumns 平行）。</param>
         /// <param name="conflictKey">冲突键列名（已引用，主键列名）。不在 insertColumns 中时，MERGE 类方言以 NULL 作为源列值以走插入路径。</param>
         /// <param name="identity">自增列参与方式，null 表示无自增列参与；取回形态仅对支持 OUTPUT/RETURNING 的方言构造，无法配合的方言（如 Oracle 的 MERGE）由调用方传 null，显式值时生成 IDENTITY_INSERT 类包裹语句。</param>
-        /// <returns></returns>
         public string BuildUpsertSql(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, InsertIdentityContext identity = null)
         {
             Guard.ThrowIfNullOrWhiteSpace(tableName, nameof(tableName));
@@ -115,8 +111,6 @@ namespace Xbc.DbAccess
         /// <param name="insertColumns">插入列名列表（已引用）。</param>
         /// <param name="conflictKey">冲突键列名（已引用）。</param>
         /// <param name="identity">自增列参与方式，null 或取回形态时无自增列进入排除集。</param>
-        /// <returns>更新列名列表（已引用）。</returns>
-        /// <exception cref="ArgumentException">除冲突键与显式写入的自增列外没有可更新的列时抛出。</exception>
         private static List<string> GetUpsertUpdateColumns(List<string> insertColumns, string conflictKey, InsertIdentityContext identity)
         {
             // 显式写入的自增列参与插入但不参与更新：SQL Server 的 MERGE 更新标识列会报错（IDENTITY_INSERT 只放开插入）
@@ -145,8 +139,6 @@ namespace Xbc.DbAccess
         /// <param name="conflictKey">冲突键列名（已引用，主键列名）。不在 insertColumns 中时，以 NULL 作为源列值以走插入路径。</param>
         /// <param name="updateColumns">更新列名列表（已引用，由入口统一推导传入）。</param>
         /// <param name="identity">自增列参与方式，null 表示无自增列参与；取回形态仅对支持 OUTPUT/RETURNING 的方言构造，无法配合的方言（如 Oracle 的 MERGE）由调用方传 null，显式值时生成 IDENTITY_INSERT 类包裹语句。</param>
-        /// <returns></returns>
-        /// <exception cref="NotSupportedException">派生类未重写本钩子时抛出。</exception>
         protected virtual string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, InsertIdentityContext identity = null)
         {
             throw new NotSupportedException($"SQL 构建器 '{GetType()}' 未实现 Upsert 语句的构建，请重写 {nameof(BuildUpsertSqlCore)}。");

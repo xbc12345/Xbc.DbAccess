@@ -3,7 +3,7 @@ namespace Xbc.DbAccess.Diagnostics
     /// <summary>
     /// 数据库连接追踪状态，表示连接在生命周期中的不同阶段。
     /// <para>
-    /// 状态转换顺序：Acquired → Active → Recycled → Acquired（复用）→ ... → Released
+    /// 状态机转换顺序：Acquired → Active → Recycled → Acquired（复用）→ ... → Released
     /// </para>
     /// </summary>
     public enum DbConnectionTrackingState

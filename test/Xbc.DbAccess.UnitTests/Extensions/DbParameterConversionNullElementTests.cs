@@ -1,6 +1,4 @@
-using System.Data;
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.Sqlite;
 using Xunit;

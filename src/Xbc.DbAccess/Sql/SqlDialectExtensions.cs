@@ -11,8 +11,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="sqlDialect">SQL 方言。</param>
         /// <param name="parameterCountPerRow">每行参数数（多值插入的列数）。</param>
-        /// <returns>每批最大行数。</returns>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="parameterCountPerRow"/> 为负数。</exception>
         internal static int GetMaxRowsPerInsertBatch(this ISqlDialect sqlDialect, int parameterCountPerRow)
         {
             Guard.ThrowIfNull(sqlDialect, nameof(sqlDialect));
@@ -36,12 +34,11 @@ namespace Xbc.DbAccess
         /// 计算 IN 子句（每个键值占一个参数）每批可容纳的最大键数，即参数数量上限，至少为 1。
         /// </summary>
         /// <param name="sqlDialect">SQL 方言。</param>
-        /// <returns>每批最大键数。</returns>
         internal static int GetMaxKeysPerInClauseBatch(this ISqlDialect sqlDialect)
         {
             Guard.ThrowIfNull(sqlDialect, nameof(sqlDialect));
 
-            // IN 子句每个键值仅占 1 个参数：分批上限即参数数量上限；钳制到至少 1，方言实现错误时兜底
+            // IN 子句每个键值仅占 1 个参数：分批上限即参数数量上限；钳制到至少 1，方言实现错误时保证分批仍能推进
             return Math.Max(1, sqlDialect.MaxParameterCount);
         }
     }

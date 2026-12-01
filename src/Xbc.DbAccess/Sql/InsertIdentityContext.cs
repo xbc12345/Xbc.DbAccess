@@ -18,7 +18,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="identityColumn">标识列名（已引用，如 <c>"Id"</c>）。</param>
         /// <param name="outputParameterName">自增 ID 输出参数名（含前缀，如 <c>:out_Id</c>），仅 RETURNING INTO 方言（Oracle）需要，其余方言可为 null。</param>
-        /// <returns></returns>
         public static InsertIdentityContext ForRetrieval(string identityColumn, string outputParameterName = null)
             => new InsertIdentityContext(identityColumn, outputParameterName, isExplicit: false);
 
@@ -26,7 +25,6 @@ namespace Xbc.DbAccess
         /// 构建显式写入上下文：自增列带显式值进入列清单，方言据此生成 IDENTITY_INSERT 类包裹语句。
         /// </summary>
         /// <param name="identityColumn">标识列名（已引用，且在列清单中）。</param>
-        /// <returns></returns>
         public static InsertIdentityContext ForExplicit(string identityColumn)
             => new InsertIdentityContext(identityColumn, null, isExplicit: true);
 

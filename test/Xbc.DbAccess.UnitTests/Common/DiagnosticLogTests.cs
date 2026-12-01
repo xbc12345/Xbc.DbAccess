@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Common

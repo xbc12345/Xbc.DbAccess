@@ -39,7 +39,7 @@ namespace Xbc.DbAccess
         /// 按执行需要配置租约。首次执行时创建（含提供程序级配置）。
         /// <para>此后 SQL 文本变化或含非输入方向参数（如 Oracle RETURNING INTO 输出参数，须全量重建以保证输出值写回调用方持有的参数对象）
         /// 时全量重建参数，事务变化时同步命令绑定的事务。</para>
-        /// <para>SQL 文本不变且参数全为输入方向时仅重绑参数值。</para>
+        /// <para>SQL 文本不变且参数名一致、全为输入方向时仅重绑参数值。</para>
         /// </summary>
         /// <param name="connection">数据库连接（由执行核心解析）。</param>
         /// <param name="sql">SQL 语句。</param>
@@ -95,17 +95,15 @@ namespace Xbc.DbAccess
                 return command;
             }
 
-            // 含非输入方向参数（如 Oracle RETURNING INTO 输出参数）或参数数量变化（列集变化）：
-            // 全量重建参数集合，保证输出值写回调用方持有的参数对象（值重绑的复制目标会成为陈旧引用）
-            if (parameters.Any(parameter => parameter.Direction != ParameterDirection.Input)
-                || command.Parameters.Count != parameters.Length)
+            // 含非输入方向参数、参数数量变化或参数名与既有命令不一致时全量重建参数集合，否则走值重绑热路径
+            if (NeedsParameterRebuild(command.Parameters, parameters))
             {
                 command.Parameters.Clear();
                 command.Parameters.AddRange(parameters);
                 return command;
             }
 
-            // SQL 文本相同且参数全为输入方向（列集一致，参数顺序不变）：仅重绑参数值，
+            // SQL 文本相同且参数名一致、全为输入方向（列集一致，参数顺序不变）：仅重绑参数值，
             // 避免参数集合重建与重新绑定的开销（逐条批量插入的热路径）
             for (int i = 0; i < parameters.Length; i++)
             {
@@ -113,6 +111,32 @@ namespace Xbc.DbAccess
             }
 
             return command;
+        }
+
+        /// <summary>
+        /// 判断是否需要全量重建参数集合，满足其一即重建，否则可仅重绑参数值（SQL 相同且参数非空的前提下调用）。
+        /// </summary>
+        /// <param name="boundParameters">命令上已绑定的参数集合。</param>
+        /// <param name="parameters">调用方提交的参数数组。</param>
+        private static bool NeedsParameterRebuild(System.Data.Common.DbParameterCollection boundParameters, DbParameter[] parameters)
+        {
+            // 含非输入方向参数（如 Oracle RETURNING INTO 输出参数）：值重绑的复制目标会成为陈旧引用，
+            // 全量重建保证输出值写回调用方持有的参数对象
+            if (parameters.Any(parameter => parameter.Direction != ParameterDirection.Input))
+                return true;
+
+            // 参数数量变化
+            if (boundParameters.Count != parameters.Length)
+                return true;
+
+            // 同数量的异构列集，按下标重绑会把值错绑进旧参数名，全量重建交由驱动判定
+            for (int i = 0; i < parameters.Length; i++)
+            {
+                if (!string.Equals(boundParameters[i].ParameterName, parameters[i].ParameterName, StringComparison.Ordinal))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>

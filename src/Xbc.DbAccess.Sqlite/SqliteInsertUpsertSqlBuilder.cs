@@ -12,9 +12,6 @@ namespace Xbc.DbAccess.Sqlite
         /// </summary>
         public static readonly SqliteInsertUpsertSqlBuilder Instance = new SqliteInsertUpsertSqlBuilder();
 
-        /// <summary>
-        ///
-        /// </summary>
         private SqliteInsertUpsertSqlBuilder()
         {
         }
@@ -24,7 +21,6 @@ namespace Xbc.DbAccess.Sqlite
         /// <para>引擎版本门槛由 <see cref="SqliteInsertIdentityDialect.GetInsertIdentityMode"/> 判定，仅 SQLite 3.35.0+ 会走到此路径。</para>
         /// </summary>
         /// <param name="identity">自增 ID 取回上下文。</param>
-        /// <returns>RETURNING 子句。</returns>
         protected override string BuildInsertOutputClauseAfterValues(InsertIdentityContext identity)
         {
             return $"RETURNING {identity.IdentityColumn}";
@@ -40,7 +36,6 @@ namespace Xbc.DbAccess.Sqlite
         /// <param name="conflictKey">冲突键列名（已引用，主键列名）。</param>
         /// <param name="updateColumns">更新列名列表（已引用，由入口统一推导传入）。</param>
         /// <param name="identity">自增列参与方式上下文，null 表示无自增列参与；显式写入形态本方言直接按列清单写入（SQLite 允许显式插入自增列值）。</param>
-        /// <returns></returns>
         protected override string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, InsertIdentityContext identity = null)
         {
             // 更新赋值清单：列 = excluded.列，string.Join 单行拼接（与 EntitySet 的 SET 风格一致）

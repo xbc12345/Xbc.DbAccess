@@ -106,7 +106,6 @@ namespace Xbc.DbAccess
         /// <param name="connection">已有的数据库连接。</param>
         /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <exception cref="InvalidOperationException">指定的连接与父作用域的连接不同时抛出。</exception>
         public async Task<IDbConnectionScope> CreateScopeAsync(DbConnection connection, Guid scopeId, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(connection, nameof(connection));

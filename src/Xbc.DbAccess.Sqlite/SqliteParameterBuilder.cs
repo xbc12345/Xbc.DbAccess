@@ -35,7 +35,6 @@ namespace Xbc.DbAccess.Sqlite
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
         /// <param name="size">参数长度（字符/字节数），null 时沿用基类的输出参数默认长度策略。</param>
-        /// <returns></returns>
         public override DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             // DateTimeOffset → UTC ISO 文本转换：TEXT 字典序即 UTC 时间序，混合偏移下范围谓词/ORDER BY/keyset 不再错序；

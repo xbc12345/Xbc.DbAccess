@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Diagnostics;
 using Xbc.DbAccess.UnitTests.Infrastructure;
 using Xunit;

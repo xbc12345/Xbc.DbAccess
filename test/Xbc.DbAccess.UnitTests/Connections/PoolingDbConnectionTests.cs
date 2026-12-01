@@ -303,17 +303,15 @@ namespace Xbc.DbAccess.UnitTests.Connections
             _ = _mockInnerConnection.Setup(c => c.Open());
             _connection.Open();
 
-            DbConnectionRecycledEventArgs eventArgs = null;
+            Guid connectionId = Guid.Empty;
             _connection.Recycled += (sender, e) =>
             {
-                eventArgs = e;
+                connectionId = e;
             };
 
             _connection.Close();
 
-            Assert.NotNull(eventArgs);
-            Assert.Equal(_connection.ConnectionId, eventArgs.ConnectionId);
-            Assert.True(eventArgs.RecycledAt > DateTime.MinValue);
+            Assert.Equal(_connection.ConnectionId, connectionId);
         }
 
         #endregion
@@ -324,20 +322,18 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public void LifecycleEnded_WhenActualDisposed_RaisesEvent()
         {
             bool eventRaised = false;
-            DbResourceLifecycleEndedEventArgs eventArgs = null;
+            Guid resourceId = Guid.Empty;
 
             _connection.LifecycleEnded += (sender, e) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                resourceId = e;
             };
 
             _connection.ActualDispose();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
-            Assert.Equal(_connection.ConnectionId, eventArgs.ResourceId);
-            Assert.Equal(DbResourceType.Connection, eventArgs.ResourceType);
+            Assert.Equal(_connection.ConnectionId, resourceId);
         }
 
         #endregion

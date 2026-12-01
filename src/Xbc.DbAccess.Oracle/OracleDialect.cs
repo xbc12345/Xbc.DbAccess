@@ -42,7 +42,6 @@ namespace Xbc.DbAccess.Oracle
         /// 由 SQL 构建器基类的分页模板降级为 ROW_NUMBER 兼容语法。</para>
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息。</param>
-        /// <returns>引擎版本 >= 12.0 时返回 true。</returns>
         public override bool SupportsOffsetFetch(DbServerInfo serverInfo)
         {
             // 版本未知（null 或未解析）时保守降级
@@ -75,7 +74,6 @@ namespace Xbc.DbAccess.Oracle
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分提取的 SQL 表达式。</returns>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

@@ -65,7 +65,6 @@ namespace Xbc.DbAccess.Sqlite
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分提取的 SQL 表达式。</returns>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

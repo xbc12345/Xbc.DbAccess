@@ -12,9 +12,6 @@ namespace Xbc.DbAccess.MySql
         /// </summary>
         public static readonly MySqlWindowSqlBuilder Instance = new MySqlWindowSqlBuilder();
 
-        /// <summary>
-        ///
-        /// </summary>
         private MySqlWindowSqlBuilder() : base(MySqlDialect.Instance)
         {
         }
@@ -29,7 +26,6 @@ namespace Xbc.DbAccess.MySql
         /// <param name="appendRowOrder">是否保证输出行序；LIMIT/OFFSET 形态与该模式无关，
         /// ORDER BY 与 LIMIT/OFFSET 是窗口语义的必需单元（无排序的窗口取任意行无意义），派生表内 ORDER BY 合法。</param>
         /// <param name="serverInfo">服务器信息。</param>
-        /// <returns></returns>
         protected override string BuildWindowSqlCore(string querySql,
             int offset,
             int fetch,

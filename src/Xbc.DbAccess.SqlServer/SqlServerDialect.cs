@@ -45,7 +45,6 @@ namespace Xbc.DbAccess.SqlServer
         /// 引用标识符（表名、列名等）。标识符中的 <c>]</c> 会被转义为 <c>]]</c>，避免提前闭合。
         /// </summary>
         /// <param name="identifier">要引用的标识符。</param>
-        /// <returns>引用后的标识符。</returns>
         public override string QuoteIdentifier(string identifier)
         {
             return $"[{identifier.Replace("]", "]]")}]";
@@ -57,7 +56,6 @@ namespace Xbc.DbAccess.SqlServer
         /// 由 SQL 构建器基类的分页模板降级为 ROW_NUMBER 兼容语法。</para>
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息。</param>
-        /// <returns>引擎版本 >= 11.0 时返回 true。</returns>
         public override bool SupportsOffsetFetch(DbServerInfo serverInfo)
         {
             // 版本未知（null 或未解析）时保守降级
@@ -82,10 +80,9 @@ namespace Xbc.DbAccess.SqlServer
         /// 生成数值列的 AVG 聚合表达式。
         /// <para>SQL Server 的 AVG 继承参数的整数类型（引擎行为：AVG(int) 返回 int，1 与 2 的均值为 1 而非 1.5），
         /// 无条件 CAST 为 DECIMAL(38,6) 恢复精确均值语义：decimal 列升位 DECIMAL(38,6) 无损（默认精度低于 38），
-        /// 与其余方言（AVG 恒返回精确数值）的结果语义对齐。</para>
+        /// 与其余方言（AVG 恒返回精确数值）的结果语义一致。</para>
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
-        /// <returns>AVG 聚合表达式。</returns>
         public override string GetAverageFunction(string quotedColumn)
         {
             return $"AVG(CAST({quotedColumn} AS DECIMAL(38,6)))";
@@ -97,7 +94,6 @@ namespace Xbc.DbAccess.SqlServer
         /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
-        /// <returns>日期部分提取的 SQL 表达式。</returns>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

@@ -1,6 +1,5 @@
-using System.Diagnostics;
-using System.Diagnostics.Metrics;
 using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using Xbc.DbAccess.Diagnostics;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;

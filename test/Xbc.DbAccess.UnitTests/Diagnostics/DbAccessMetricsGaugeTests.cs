@@ -1,5 +1,4 @@
 using Moq;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Diagnostics;
 using Xunit;
 

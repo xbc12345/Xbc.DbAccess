@@ -12,7 +12,6 @@ namespace Xbc.DbAccess.Oracle
         /// </summary>
         /// <param name="services">服务集合。</param>
         /// <param name="configure">连接选项配置委托。</param>
-        /// <returns></returns>
         public static IServiceCollection AddOracleDbAccess(
             this IServiceCollection services,
             Action<DbConnectionOptions> configure)
@@ -25,7 +24,6 @@ namespace Xbc.DbAccess.Oracle
         /// </summary>
         /// <param name="services">服务集合。</param>
         /// <param name="connectionString">连接字符串。</param>
-        /// <returns></returns>
         public static IServiceCollection AddOracleDbAccess(
             this IServiceCollection services,
             string connectionString)
@@ -39,7 +37,6 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="services">服务集合。</param>
         /// <param name="name">数据库工厂名称（唯一标识）。</param>
         /// <param name="configure">连接选项配置委托。</param>
-        /// <returns></returns>
         public static IServiceCollection AddOracleDbAccess(
             this IServiceCollection services,
             string name,
@@ -54,7 +51,6 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="services">服务集合。</param>
         /// <param name="name">数据库工厂名称（唯一标识）。</param>
         /// <param name="connectionString">连接字符串。</param>
-        /// <returns></returns>
         public static IServiceCollection AddOracleDbAccess(
             this IServiceCollection services,
             string name,

@@ -20,9 +20,6 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         public bool IsReleaseSavepointSupported => true;
 
-        /// <summary>
-        /// 
-        /// </summary>
         private NpgsqlSavepointSqlDialect()
         {
         }
@@ -30,8 +27,7 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 构建保存点 SQL 语句。
         /// </summary>
-        /// <param name="savepointName"></param>
-        /// <returns></returns>
+        /// <param name="savepointName">保存点名称。</param>
         public string CreateSavepoint(string savepointName)
         {
             return $"SAVEPOINT {savepointName}";
@@ -40,8 +36,7 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 构建回滚保存点 SQL 语句。
         /// </summary>
-        /// <param name="savepointName"></param>
-        /// <returns></returns>
+        /// <param name="savepointName">保存点名称。</param>
         public string RollbackToSavepoint(string savepointName)
         {
             return $"ROLLBACK TO SAVEPOINT {savepointName}";
@@ -50,8 +45,7 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 构建释放保存点 SQL 语句。
         /// </summary>
-        /// <param name="savepointName"></param>
-        /// <returns></returns>
+        /// <param name="savepointName">保存点名称。</param>
         public string ReleaseSavepoint(string savepointName)
         {
             return $"RELEASE SAVEPOINT {savepointName}";

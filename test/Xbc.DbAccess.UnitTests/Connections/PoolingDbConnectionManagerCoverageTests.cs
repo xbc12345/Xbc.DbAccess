@@ -1,6 +1,7 @@
 using Moq;
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Reflection;
 using Xbc.DbAccess.Diagnostics;
 using Xunit;
@@ -522,7 +523,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var method = typeof(PoolingDbConnectionManager).GetMethod(
                 "Connection_LifecycleEnded", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.NotNull(method);
-            method.Invoke(manager, new object?[] { connection, new DbResourceLifecycleEndedEventArgs { ResourceId = connection.ConnectionId } });
+            method.Invoke(manager, new object?[] { connection, connection.ConnectionId });
 
             tracker.Verify(t => t.EndTracking(connection.ConnectionId), Times.Exactly(1));
         }
@@ -764,6 +765,66 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(2, statistics.TotalCreated);
             Assert.Equal(0, statistics.TotalRecycled);
             Assert.Equal(2, statistics.TotalReleased);
+        }
+
+        #endregion
+
+        #region 空闲清理与管理器释放的竞态测试
+
+        /// <summary>
+        /// 将池化连接的创建时间戳改为指定秒龄，使连接按最大寿命判定过期（readonly 字段经反射改写）。
+        /// </summary>
+        private static void MakeExpiredByLifetime(PoolingDbConnection connection, double ageSeconds)
+        {
+            var field = typeof(PoolingDbConnection).GetField(
+                "createdAtTimestamp", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.NotNull(field);
+
+            field.SetValue(connection, StopwatchClock.ElapsedTicks - (long)(ageSeconds * StopwatchClock.Frequency));
+        }
+
+        /// <summary>
+        /// 管理器释放与清理回调并发时，回调恢复后保留入队的连接由回调末尾补排空销毁，不滞留在已释放的池中。
+        /// </summary>
+        [Fact]
+        public async Task Dispose_ConcurrentWithCleanup_DrainsIdleConnectionsAtCallbackTail()
+        {
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            using var manager = new PoolingDbConnectionManager(
+                ConnectionTestHelper.CreatePoolOptions(
+                    minPoolSize: 0,
+                    maxPoolSize: 10,
+                    maxLifetime: TimeSpan.FromSeconds(10),
+                    cleanupInterval: TimeSpan.FromMilliseconds(50)),
+                factory.Object, tracker.Object);
+
+            var a = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            var b = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            var c = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            a.Close();
+            b.Close();
+            c.Close();
+
+            // A 改为寿命过期并拉长其销毁耗时，清理回调卡在 A 的 ActualDispose 里；B、C 保持健康由回调保留入队
+            MakeExpiredByLifetime(a, 100);
+            InnerOf(a).DisposeDelay = TimeSpan.FromSeconds(2);
+
+            // 等待定时器回调启动并进入 A 的销毁耗时（ActualDispose 先 Exchange 置终态），建立确定性交错前提
+            var stopwatch = Stopwatch.StartNew();
+            while (!a.IsDisposed && stopwatch.ElapsedMilliseconds < 5000)
+                Thread.Sleep(5);
+
+            Assert.True(a.IsDisposed, "清理回调未接管 A，竞态测试前提不成立。");
+
+            // 回调卡在 A 的销毁耗时时并发释放管理器；回调恢复后保留 B、C 入队，末尾补排空负责销毁，
+            // 主线程 Dispose 的单次排空发生在补排空之后，仅做空转收尾
+            manager.Dispose();
+
+            Assert.True(a.IsDisposed);
+            Assert.True(b.IsDisposed);
+            Assert.True(c.IsDisposed);
         }
 
         #endregion

@@ -137,7 +137,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 提交事务。根事务执行真正的事务提交，子事务释放对应的保存点。
         /// </summary>
-        /// <exception cref="InvalidOperationException">事务已完成时重复提交抛出。</exception>
         public override void Commit()
         {
             ThrowIfDisposed();
@@ -224,7 +223,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 回滚事务。根事务执行真正的事务回滚，子事务回滚到对应的保存点。
         /// </summary>
-        /// <exception cref="InvalidOperationException">事务已完成时重复回滚抛出。</exception>
         public override void Rollback()
         {
             ThrowIfDisposed();

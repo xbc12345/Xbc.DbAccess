@@ -129,7 +129,6 @@ namespace Xbc.DbAccess
         /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <exception cref="InvalidOperationException">指定的连接与父事务的连接不同时抛出。</exception>
         public async Task<DbTransaction> BeginTransactionAsync(DbConnection connection, Guid scopeId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(connection, nameof(connection));

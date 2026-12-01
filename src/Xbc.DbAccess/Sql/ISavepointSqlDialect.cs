@@ -21,21 +21,18 @@ namespace Xbc.DbAccess
         /// 构建创建保存点的 SQL 语句。
         /// </summary>
         /// <param name="savepointName">保存点名称。</param>
-        /// <returns></returns>
         string CreateSavepoint(string savepointName);
 
         /// <summary>
         /// 构建回滚到保存点的 SQL 语句。
         /// </summary>
         /// <param name="savepointName">保存点名称。</param>
-        /// <returns></returns>
         string RollbackToSavepoint(string savepointName);
 
         /// <summary>
         /// 构建释放保存点的 SQL 语句。
         /// </summary>
         /// <param name="savepointName">保存点名称。</param>
-        /// <returns></returns>
         string ReleaseSavepoint(string savepointName);
     }
 }
