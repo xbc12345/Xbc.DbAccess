@@ -15,13 +15,12 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 连接池选项。
         /// <para>此处为 DbAccess 内建的进程内连接池（借用/归还，归还时连接保持打开），与 ADO.NET 提供程序的原生连接池（连接串 Pooling 开关）是相互独立的两层。</para>
-        /// <para>同时启用会导致物理连接数放大，应二选一：启用内建池时在连接串中关闭原生池（如 SqlClient 的 <c>Pooling=false</c>、Npgsql 的 <c>No Pooling=true</c>）。</para>
+        /// <para>同时启用会导致物理连接数放大，应二选一，启用内建池时在连接串中关闭原生池（如 SqlClient 的 <c>Pooling=false</c>、Npgsql 的 <c>No Pooling=true</c>）。</para>
         /// </summary>
         public DbConnectionPoolOptions PoolOptions { get; set; } = new DbConnectionPoolOptions();
 
         /// <summary>
-        /// 连接追踪选项。
-        /// <para>通过 <see cref="DbConnectionTrackingOptions.Enabled"/> 控制是否启用连接追踪。</para>
+        /// 连接追踪选项，是否启用经 <see cref="DbConnectionTrackingOptions.Enabled"/> 控制。
         /// </summary>
         public DbConnectionTrackingOptions ConnectionTrackingOptions { get; set; } = new DbConnectionTrackingOptions();
 

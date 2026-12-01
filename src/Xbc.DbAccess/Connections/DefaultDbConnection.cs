@@ -10,14 +10,14 @@ namespace Xbc.DbAccess
         private readonly DisposableState disposableState = new DisposableState();
 
         /// <summary>
-        /// 是否已释放资源。
-        /// </summary>
-        public override bool IsDisposed => disposableState.IsDisposed;
-
-        /// <summary>
         /// 是否正在释放资源。
         /// </summary>
         public override bool IsDisposing => disposableState.IsDisposing;
+
+        /// <summary>
+        /// 是否已释放资源。
+        /// </summary>
+        public override bool IsDisposed => disposableState.IsDisposed;
 
         /// <summary>
         /// 初始化默认数据库连接。

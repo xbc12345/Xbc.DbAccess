@@ -8,7 +8,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 获取数据库连接统计信息。
         /// </summary>
-        /// <returns></returns>
         IDbConnectionStatistics GetStatistics();
     }
 }

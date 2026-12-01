@@ -345,7 +345,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private void ThrowIfDisposed()
         {
-            if (IsDisposed || IsDisposing)
+            if (IsDisposing || IsDisposed)
                 throw new ObjectDisposedException(GetType().ToString());
         }
     }

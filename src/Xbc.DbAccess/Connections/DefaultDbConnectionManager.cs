@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess
@@ -12,7 +11,7 @@ namespace Xbc.DbAccess
     /// </summary>
     internal sealed class DefaultDbConnectionManager : DbConnectionManagerBase
     {
-        // 活动的数据库连接字典：ConnectionId -> DefaultDbConnection
+        // 活动的数据库连接字典，键为 ConnectionId，值为 DefaultDbConnection
         private readonly ConcurrentDictionary<Guid, DefaultDbConnection> activeConnections
             = new ConcurrentDictionary<Guid, DefaultDbConnection>();
         private readonly Statistics statistics;
@@ -30,10 +29,9 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步获取或创建数据库连接。
+        /// 获取或创建数据库连接。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public override async Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
@@ -53,7 +51,7 @@ namespace Xbc.DbAccess
                 throw;
             }
 
-            // 登记与记账环节不进 catch：吞掉异常会在 Created 与 CreateFailed 各计一次，破坏互斥恒等式
+            // 登记与记账环节不进 catch，吞掉异常会在 Created 与 CreateFailed 各计一次，破坏互斥恒等式
             activeConnections.TryAdd(newConnection.ConnectionId, newConnection);
             statistics.RecordCreated();
 
@@ -64,7 +62,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建 <see cref="DefaultDbConnection"/> 包装器实例。
         /// </summary>
-        /// <returns></returns>
         protected override DbConnectionWrapper CreateDbConnectionWrapper()
         {
             var innerConnection = providerFactory.CreateConnection();
@@ -80,18 +77,18 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 连接生命周期结束事件处理。
         /// </summary>
-        private void Connection_LifecycleEnded(object sender, DbResourceLifecycleEndedEventArgs e)
+        private void Connection_LifecycleEnded(object sender, Guid connectionId)
         {
-            if (sender is not DefaultDbConnection connection || connection == null)
+            if (sender is not DefaultDbConnection)
                 return;
 
-            // 已释放时跳过：Dispose 流程会兜底清理，飞行事件无需处理
-            if (IsDisposed || IsDisposing)
+            // 管理器已释放时跳过，Dispose 流程会统一清理各连接，迟到的释放事件无需处理
+            if (IsDisposing || IsDisposed)
                 return;
 
-            if (activeConnections.TryRemove(connection.ConnectionId, out _))
+            if (activeConnections.TryRemove(connectionId, out _))
             {
-                connectionTracker.EndTracking(connection.ConnectionId);
+                connectionTracker.EndTracking(connectionId);
                 statistics.RecordReleased();
             }
         }
@@ -140,12 +137,9 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 获取当前连接管理器的统计信息。
         /// </summary>
-        /// <returns></returns>
         public override IDbConnectionStatistics GetStatistics()
         {
             ThrowIfDisposed();
-
-            // 活动数快照时从活动集合测量
             return statistics.GetSnapshot(activeConnections.Count);
         }
 
@@ -166,7 +160,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放单个连接：退订事件、结束追踪并关闭释放资源。
+        /// 释放单个连接，退订事件、结束追踪并关闭释放资源。
         /// </summary>
         /// <param name="connection">要释放的连接。</param>
         private void DisposeConnection(DefaultDbConnection connection)
@@ -260,7 +254,6 @@ namespace Xbc.DbAccess
             /// 获取统计信息快照。
             /// </summary>
             /// <param name="activeCount">活动集合实时计数（调用方测量传入）。</param>
-            /// <returns></returns>
             public IDbConnectionStatistics GetSnapshot(int activeCount)
             {
                 if (!isEnabled)

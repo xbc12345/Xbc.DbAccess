@@ -167,7 +167,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步在父事务上创建保存点。
+        /// 在父事务上创建保存点。
         /// </summary>
         /// <param name="savepointName">保存点名称。</param>
         /// <param name="parentTransaction">父级事务。</param>
@@ -197,7 +197,7 @@ namespace Xbc.DbAccess
                 return;
 
             // 正在释放时跳过，此时锁可能已销毁，Lock() 会抛 ObjectDisposedException
-            if (IsDisposed || IsDisposing)
+            if (IsDisposing || IsDisposed)
                 return;
 
             try

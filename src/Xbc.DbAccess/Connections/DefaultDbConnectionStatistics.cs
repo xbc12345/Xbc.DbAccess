@@ -1,51 +1,19 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 默认的数据库连接统计信息。
-    /// <para>每次请求都需要新建连接，使用完毕后直接释放。</para>
-    /// <para>
-    /// 指标分两类：<b>累计器</b>（Total* 系列）单调递增、只计事件发生的次数；
-    /// <b>仪表</b>（<see cref="ActiveConnections"/> 及其派生值）在快照瞬间从活动集合实时测量。
-    /// </para>
-    /// <para>
-    /// 生命周期与仪表：创建成功 → 入活动集合（Active + 1）；连接释放/销毁 → 出活动集合（Active − 1）。
-    /// </para>
-    /// <para>
-    /// 请求流程与指标关系：
-    /// <list type="table">
-    /// <listheader><term>路径</term><description>描述</description></listheader>
-    /// <item><term>A</term><description>创建成功 → TotalRequests+1, TotalCreated+1</description></item>
-    /// <item><term>B</term><description>创建失败 → TotalRequests+1, TotalCreateFailed+1</description></item>
-    /// </list>
-    /// </para>
-    /// <para>
-    /// 互斥关系（每个请求恰好一种结局）：<see cref="TotalRequests"/> = <see cref="TotalCreated"/> + <see cref="TotalCreateFailed"/>。
-    /// </para>
-    /// <para>
-    /// 生命周期关系（结构保证的恒等式）：<see cref="ActiveConnections"/> = <see cref="TotalCreated"/> − <see cref="TotalReleased"/>
-    /// （活动集合条目的移除与 <see cref="TotalReleased"/> 递增总是成对发生，管理器销毁路径两者同时静止）；
-    /// 若此差值持续增长且不随业务量下降而减少，说明存在连接未正确释放（可能泄漏）。
-    /// </para>
-    /// <para>
-    /// 派生指标：
-    /// <list type="bullet">
-    /// <item>创建失败率 = <see cref="CreateFailureRate"/>（已提供）</item>
-    /// <item>创建成功率 = 100 - <see cref="CreateFailureRate"/></item>
-    /// <item>未释放率 = (<see cref="TotalCreated"/> - <see cref="TotalReleased"/>) / <see cref="TotalCreated"/> × 100（已创建但未释放的占比）</item>
-    /// </list>
-    /// </para>
+    /// 非池化模式的数据库连接统计信息，每次请求都新建连接，使用完毕后直接释放。
+    /// <para>Total* 系列为累计值，单调递增，只计事件发生次数；<see cref="ActiveConnections"/> 为快照值，在快照瞬间从活动连接集合实时测量。</para>
+    /// <para>每个请求恰好一种结局，<see cref="TotalRequests"/> 恒等于 <see cref="TotalCreated"/> 与 <see cref="TotalCreateFailed"/> 之和。</para>
+    /// <para><see cref="ActiveConnections"/> 恒等于 <see cref="TotalCreated"/> 与 <see cref="TotalReleased"/> 之差，活动集合条目的移除与 <see cref="TotalReleased"/> 递增总是成对发生（管理器销毁路径两者同时静止）；若该差值持续增长且不随业务量下降而减少，说明存在连接未正确释放（可能泄漏）。</para>
     /// </summary>
     public class DefaultDbConnectionStatistics : IDbConnectionStatistics
     {
         /// <inheritdoc/>
-        /// <remarks>
-        /// 等于 <see cref="TotalCreated"/> + <see cref="TotalCreateFailed"/>。
-        /// </remarks>
         public long TotalRequests { get; internal set; }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// 每次请求都需要新建连接，新建连接占比 = 1 - <see cref="CreateFailureRate"/>。
+        /// 新建连接成功占比（百分比）= 100 - <see cref="CreateFailureRate"/>。
         /// </remarks>
         public long TotalCreated { get; internal set; }
 
@@ -53,14 +21,12 @@ namespace Xbc.DbAccess
         public long TotalCreateFailed { get; internal set; }
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// 等于 <see cref="TotalCreateFailed"/> / <see cref="TotalRequests"/> × 100。
-        /// </remarks>
         public double CreateFailureRate => TotalRequests > 0 ? (double)TotalCreateFailed / TotalRequests * 100 : 0;
 
         /// <inheritdoc/>
         /// <remarks>
-        /// 连接释放/销毁时递增（与活动集合条目的移除成对发生），与 <see cref="TotalCreated"/> 的关系见类摘要的恒等式。
+        /// 连接释放/销毁时递增（与活动集合条目的移除成对发生），与 <see cref="TotalCreated"/> 的关系见类摘要的恒等式；
+        /// 未释放率 = (<see cref="TotalCreated"/> - <see cref="TotalReleased"/>) / <see cref="TotalCreated"/> × 100。
         /// </remarks>
         public long TotalReleased { get; internal set; }
 
@@ -77,9 +43,6 @@ namespace Xbc.DbAccess
         public int ActiveConnections { get; internal set; }
 
         /// <inheritdoc/>
-        /// <remarks>
-        /// 非连接池模式不存在排队等待，恒为 0。
-        /// </remarks>
         public long TotalCancelled => 0;
     }
 }

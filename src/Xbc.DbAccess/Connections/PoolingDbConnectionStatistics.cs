@@ -1,59 +1,14 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 连接池模式下的数据库连接统计信息。
-    /// <para>连接可以被复用（命中）而非每次都新建，使用完毕后归还到池中。</para>
-    /// <para>
-    /// 指标分两类：<b>累计器</b>（Total* 系列）单调递增、只计事件发生的次数；
-    /// <b>仪表</b>（<see cref="ActiveConnections"/>/<see cref="IdleConnections"/> 及其派生率）在快照瞬间
-    /// 从连接池的活动集合与空闲队列实时测量，任一时刻都与集合真实状态一致。
-    /// </para>
-    /// <para>
-    /// 连接生命周期与仪表（测量式，值随连接的集合归属自动变化）：
-    /// <list type="table">
-    /// <listheader><term>生命周期事件</term><description>集合归属变化 → 仪表变化</description></listheader>
-    /// <item><term>预创建 / 回收</term><description>入空闲队列 → Idle + 1</description></item>
-    /// <item><term>命中借出</term><description>出空闲队列、入活动集合 → Idle − 1, Active + 1</description></item>
-    /// <item><term>活动连接销毁（如挂起事务的归还）</term><description>出活动集合 → Active − 1</description></item>
-    /// <item><term>空闲连接销毁（超时清理 / 激活失败淘汰）</term><description>出空闲队列 → Idle − 1</description></item>
-    /// </list>
-    /// </para>
-    /// <para>
-    /// 请求流程与指标关系：
-    /// <list type="table">
-    /// <listheader><term>路径</term><description>描述</description></listheader>
-    /// <item><term>A</term><description>直接命中空闲 → TotalRequests+1, TotalHits+1</description></item>
-    /// <item><term>B</term><description>排队后命中空闲 → TotalRequests+1, TotalHits+1, Queued+1</description></item>
-    /// <item><term>C</term><description>排队后创建新连接 → TotalRequests+1, TotalCreated+1, Queued+1</description></item>
-    /// <item><term>D</term><description>排队后耗尽 → TotalRequests+1, TotalExhausted+1, Queued+1</description></item>
-    /// <item><term>E</term><description>排队后创建失败 → TotalRequests+1, TotalCreateFailed+1, Queued+1</description></item>
-    /// <item><term>F</term><description>排队期间取消 → TotalRequests+1, TotalCancelled+1, Queued+1</description></item>
-    /// </list>
-    /// </para>
-    /// <para>
-    /// 互斥关系（每个请求恰好一种结局）：<see cref="TotalRequests"/> = <see cref="TotalHits"/> + <see cref="TotalCreated"/> + <see cref="TotalExhausted"/> + <see cref="TotalCreateFailed"/> + <see cref="TotalCancelled"/>
-    /// （例外：池释放窗口期的飞行请求可能无结局计数，入口检查与信号量销毁存在竞态，恒等式允许个位数偏差）。
-    /// </para>
-    /// <para>
-    /// 交叉关系（<see cref="TotalQueued"/> 是过程指标，与 <see cref="TotalHits"/> 在路径 B 重叠）：
-    /// <see cref="TotalQueued"/> = B + C + D + E + F = <see cref="TotalRequests"/> - 直接命中数。
-    /// </para>
-    /// <para>
-    /// 派生指标：
-    /// <list type="bullet">
-    /// <item>命中率 = <see cref="HitRate"/>（已提供）</item>
-    /// <item>排队率 = <see cref="QueueRate"/>（已提供）</item>
-    /// <item>即时命中率 = 100 - <see cref="QueueRate"/>（无需排队直接获取的占比）</item>
-    /// <item>排队后命中率 = (<see cref="TotalHits"/> + <see cref="TotalQueued"/> - <see cref="TotalRequests"/>) / <see cref="TotalQueued"/> × 100（排队请求中最终命中空闲的占比）</item>
-    /// </list>
-    /// </para>
+    /// 池化模式的数据库连接统计信息，连接可复用（命中）而非每次都新建，使用完毕后归还到池中。
+    /// <para>Total* 系列为累计值，单调递增，只计事件发生次数；<see cref="ActiveConnections"/>、<see cref="IdleConnections"/> 及其派生率为快照值，在快照瞬间从连接池的活动集合与空闲队列实时测量，任一时刻都与集合真实状态一致。</para>
+    /// <para>每个请求恰好一种结局，<see cref="TotalRequests"/> 恒等于 <see cref="TotalHits"/>、<see cref="TotalCreated"/>、<see cref="TotalExhausted"/>、<see cref="TotalCreateFailed"/> 与 <see cref="TotalCancelled"/> 之和；池销毁窗口期尚未完成的请求可能没有结局计数，恒等式允许个位数偏差。</para>
+    /// <para><see cref="TotalQueued"/> 是过程指标而非结局，与 <see cref="TotalHits"/> 在排队后命中场景重叠，恒等于总请求数减去未经等待直接取得名额的请求数。</para>
     /// </summary>
     public class PoolingDbConnectionStatistics : IDbConnectionStatistics
     {
         /// <inheritdoc/>
-        /// <remarks>
-        /// 等于 <see cref="TotalHits"/> + <see cref="TotalCreated"/> + <see cref="TotalExhausted"/> + <see cref="TotalCreateFailed"/> + <see cref="TotalCancelled"/>。
-        /// </remarks>
         public long TotalRequests { get; internal set; }
 
         /// <inheritdoc/>
@@ -64,19 +19,19 @@ namespace Xbc.DbAccess
 
         /// <inheritdoc/>
         /// <remarks>
-        /// 此指标仅统计创建异常，不包含连接池耗尽等其他失败情况。
+        /// 仅统计创建失败（打开连接失败或借用者取消中断创建），不含池耗尽与排队取消等其他失败结局。
         /// </remarks>
         public long TotalCreateFailed { get; internal set; }
 
         /// <inheritdoc/>
         /// <remarks>
-        /// 仅统计创建异常的失败率，不包含连接池耗尽等其他失败情况。
+        /// 仅以创建失败为分子，不含池耗尽与排队取消等其他失败结局。
         /// </remarks>
         public double CreateFailureRate => TotalRequests > 0 ? (double)TotalCreateFailed / TotalRequests * 100 : 0;
 
         /// <inheritdoc/>
         /// <remarks>
-        /// 仅统计空闲连接的实际销毁（定时清理、激活失败淘汰），不含归还到池与活动连接销毁；连接池销毁时因事件已退订不计数。
+        /// 仅统计不在活动集合中的连接实际销毁（定时清理、激活失败淘汰、回收时超龄或会话重置失败销毁），归还到池与活动连接销毁不计；连接池销毁时因事件已退订不计数。
         /// </remarks>
         public long TotalReleased { get; internal set; }
 
@@ -144,7 +99,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 排队请求数（累计值）。
-        /// <para>请求未能直接命中空闲连接、进入等待状态时递增；与 <see cref="TotalHits"/> 在"排队后命中"场景重叠，不是互斥关系。</para>
+        /// <para>请求未立即取得名额、进入等待状态时递增；排队请求中最终命中空闲的占比 = (<see cref="TotalHits"/> + <see cref="TotalQueued"/> - <see cref="TotalRequests"/>) / <see cref="TotalQueued"/> × 100。</para>
         /// </summary>
         public long TotalQueued { get; internal set; }
 
@@ -168,8 +123,8 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 因借用者取消而销毁的连接数（累计值）。
-        /// <para>激活阶段借用者取消会销毁健康的空闲连接、创建阶段取消会中断新建连接，两者均计入此指标；
-        /// 行为保守安全（销毁重建），此指标用于评估取消频率对连接创建量的影响，与请求结局的 <see cref="TotalCancelled"/> 互不影响。</para>
+        /// <para>激活阶段借用者取消会销毁健康的空闲连接，创建阶段取消会中断新建连接，两者均计入此指标；
+        /// 销毁重建是偏保守的处理，此指标用于评估取消频率对连接创建量的影响，与请求结局的 <see cref="TotalCancelled"/> 互不影响。</para>
         /// </summary>
         public long TotalDestroyedByCancellation { get; internal set; }
         #endregion

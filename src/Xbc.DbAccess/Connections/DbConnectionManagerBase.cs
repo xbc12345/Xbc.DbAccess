@@ -54,17 +54,15 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步获取或创建数据库连接。
+        /// 获取或创建数据库连接。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public abstract Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 异步创建并打开一个连接（不开始追踪，由子类在获取耗时后调用 <see cref="IDbConnectionTracker.StartTracking"/>）。
+        /// 创建并打开一个连接（不开始追踪，由子类在获取耗时后调用 <see cref="IDbConnectionTracker.StartTracking"/>）。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         protected async Task<DbConnectionWrapper> CreateActiveConnectionAsync(CancellationToken cancellationToken)
         {
             var connection = CreateDbConnectionWrapper();
@@ -74,8 +72,8 @@ namespace Xbc.DbAccess
             }
             catch
             {
-                OnConnectionCreationFailed(connection);
-                connection.DisposeInternal();// 释放内部连接资源，不触发生命周期结束事件
+                // 打开失败的连接静默销毁，不回池、不触发生命周期结束事件；失败连接未消耗名额、未开始追踪，无需回收收尾
+                connection.DisposeInternal();
                 throw;
             }
 
@@ -83,17 +81,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 连接创建后打开失败的回调，供子类清理事件订阅等附加资源（在连接释放前调用）。
-        /// </summary>
-        /// <param name="connection">打开失败的连接包装器。</param>
-        protected virtual void OnConnectionCreationFailed(DbConnectionWrapper connection)
-        {
-        }
-
-        /// <summary>
         /// 创建数据库连接包装器实例。
         /// </summary>
-        /// <returns></returns>
         protected abstract DbConnectionWrapper CreateDbConnectionWrapper();
 
         /// <summary>
@@ -105,7 +94,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 获取连接管理器的统计信息。
         /// </summary>
-        /// <returns></returns>
         public abstract IDbConnectionStatistics GetStatistics();
     }
 }

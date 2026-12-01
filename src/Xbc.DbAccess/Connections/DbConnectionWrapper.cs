@@ -5,9 +5,6 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库连接包装器基类，封装内部数据库连接并提供生命周期管理。
-    /// <para>
-    /// 派生类包括 <see cref="DefaultDbConnection"/>（简单连接）和 <see cref="PoolingDbConnection"/>（连接池连接）。
-    /// </para>
     /// </summary>
     internal abstract class DbConnectionWrapper : DbConnection
     {
@@ -19,6 +16,9 @@ namespace Xbc.DbAccess
         // 当前挂起的根事务（未完成），用于池化连接的回收/复用防护
         private volatile DbTransaction pendingTransaction;
 
+        // 连接上是否挂有未解除的 System.Transactions enlist，用于池化连接的回收/复用防护
+        private volatile bool hasPendingEnlistment;
+
         /// <summary>
         /// 连接唯一标识。
         /// </summary>
@@ -27,7 +27,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 内部的原生提供程序连接（如 SqlConnection/NpgsqlConnection）。
         /// <para>供需要驱动专属 API 的调用方（如原生 bulk 插入）解包获取真实连接；常规命令执行走本包装器即可。</para>
-        /// <para>禁止在此连接上直接调用 <c>BeginTransaction</c> 开启事务：挂起事务防护（<see cref="HasPendingTransaction"/>）
+        /// <para>禁止在此连接上直接调用 <c>BeginTransaction</c> 开启事务，挂起事务防护（<see cref="HasPendingTransaction"/>）
         /// 依赖包装器记录事务，绕过记录会导致带活事务的连接被回池复用；需要事务时一律经框架事务包装器获取内部事务。</para>
         /// </summary>
         internal DbConnection UnderlyingConnection => innerConnection;
@@ -39,20 +39,27 @@ namespace Xbc.DbAccess
         internal bool HasPendingTransaction => pendingTransaction != null;
 
         /// <summary>
+        /// 连接上是否挂有未解除的 System.Transactions enlist。
+        /// <para>ambient 事务没有 DbTransaction 包装对象可跟踪，重 enlist 直接覆盖、传 null 解除时置空。</para>
+        /// </summary>
+        internal bool HasPendingEnlistment => hasPendingEnlistment;
+
+        /// <summary>
         /// 连接生命周期结束事件，当连接资源被释放时触发。
         /// </summary>
-        internal event EventHandler<DbResourceLifecycleEndedEventArgs> LifecycleEnded;
+        internal event EventHandler<Guid> LifecycleEnded;
+
+        /// <summary>
+        /// 是否正在释放资源（Dispose() 已开始但尚未完成）。
+        /// <para>守卫检查需与 <see cref="IsDisposed"/> 同时判断；
+        /// 先进入终态再清理的实现（如池化连接）重写为与 <see cref="IsDisposed"/> 同值。</para>
+        /// </summary>
+        public abstract bool IsDisposing { get; }
 
         /// <summary>
         /// 是否已释放资源。
         /// </summary>
         public abstract bool IsDisposed { get; }
-
-        /// <summary>
-        /// 是否正在释放资源（Dispose() 已开始但尚未完成）。
-        /// <para>守卫检查需与 <see cref="IsDisposed"/> 同时判断；无释放窗口期的实现（先进入终态再清理）重写为恒 false。</para>
-        /// </summary>
-        public abstract bool IsDisposing { get; }
 
         /// <summary>
         /// 连接字符串。
@@ -116,10 +123,9 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步打开连接。
+        /// 打开连接。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public async override Task OpenAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -127,11 +133,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 关闭连接。已释放的连接视为已关闭，直接返回（ADO.NET 惯例：Close 可安全重复调用）。
+        /// 关闭连接。已释放的连接视为已关闭，直接返回（ADO.NET 惯例允许 Close 安全重复调用）。
         /// </summary>
         public override void Close()
         {
-            if (IsDisposed || IsDisposing)
+            if (IsDisposing || IsDisposed)
                 return;
 
             innerConnection.Close();
@@ -140,28 +146,32 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 若已释放或正在释放则抛出 <see cref="ObjectDisposedException"/>。
         /// </summary>
-        /// <exception cref="ObjectDisposedException"></exception>
         protected virtual void ThrowIfDisposed()
         {
-            if (IsDisposed || IsDisposing)
+            if (IsDisposing || IsDisposed)
                 throw new ObjectDisposedException(GetType().ToString());
         }
 
         /// <summary>
-        /// 关闭并释放内部连接，不触发生命周期结束事件。
+        /// 静默销毁连接，关闭并释放内部连接资源，不触发生命周期结束事件。
+        /// <para>先置子类终态再释放，base.Dispose(bool) 虚调 Close() 时池化连接的 ReturnToPool 状态转换全部落空，销毁不会转成回池。</para>
         /// </summary>
         internal void DisposeInternal()
         {
-            // 关闭并释放内部连接
+            MarkDisposed();
+
             if (innerConnection.State != ConnectionState.Closed)
                 innerConnection.Close();
 
             innerConnection.Dispose();
-            // 注意：base.Dispose(bool) 会虚调用 Close()，池化连接的 Close 被重写为 ReturnToPool。
-            // 此处安全依赖两点：①ActualDispose 已先 Exchange 进 Disposed 终态，ReturnToPool 的 CAS 全部落空；
-            // ②Open 失败路径中基类保证 OnConnectionCreationFailed（退订回收/生命周期事件）先于本方法执行。
-            // 改动状态机转换或该调用顺序时需重估此链条
             base.Dispose(true);
+        }
+
+        /// <summary>
+        /// 销毁前置子类终态，默认无操作，池化连接重写为置 Disposed 状态。
+        /// </summary>
+        protected virtual void MarkDisposed()
+        {
         }
 
         /// <summary>
@@ -169,18 +179,12 @@ namespace Xbc.DbAccess
         /// </summary>
         protected virtual void OnLifecycleEnded()
         {
-            LifecycleEnded?.Invoke(this, new DbResourceLifecycleEndedEventArgs()
-            {
-                ResourceId = ConnectionId,
-                ResourceType = DbResourceType.Connection,
-                EndTime = DateTime.Now,
-            });
+            LifecycleEnded?.Invoke(this, ConnectionId);
         }
 
         /// <summary>
         /// 获取数据库架构。
         /// </summary>
-        /// <returns></returns>
         public override DataTable GetSchema()
         {
             ThrowIfDisposed();
@@ -191,7 +195,6 @@ namespace Xbc.DbAccess
         /// 获取数据库架构。
         /// </summary>
         /// <param name="collectionName">架构集合名称。</param>
-        /// <returns></returns>
         public override DataTable GetSchema(string collectionName)
         {
             ThrowIfDisposed();
@@ -203,7 +206,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="collectionName">架构集合名称。</param>
         /// <param name="restrictionValues">限制值。</param>
-        /// <returns></returns>
         public override DataTable GetSchema(string collectionName, string[] restrictionValues)
         {
             ThrowIfDisposed();
@@ -213,7 +215,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建数据库命令。
         /// </summary>
-        /// <returns></returns>
         protected override DbCommand CreateDbCommand()
         {
             ThrowIfDisposed();
@@ -224,12 +225,11 @@ namespace Xbc.DbAccess
         /// 开始数据库事务。
         /// </summary>
         /// <param name="isolationLevel">事务隔离级别。</param>
-        /// <returns></returns>
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
         {
             ThrowIfDisposed();
             var transaction = innerConnection.BeginTransaction(isolationLevel);
-            pendingTransaction = transaction;// 记录挂起事务，用于回收/复用防护
+            pendingTransaction = transaction;
             return transaction;
         }
 
@@ -251,6 +251,18 @@ namespace Xbc.DbAccess
         {
             ThrowIfDisposed();
             innerConnection.ChangeDatabase(databaseName);
+        }
+
+        /// <summary>
+        /// 将连接 enlist 到 System.Transactions 事务，传 null 解除 enlist。
+        /// <para>enlist 状态记录在包装器上供池化回收/复用防护；Open 期间存在的 ambient 事务由提供程序自动 enlist，不经本方法记录，此类连接不应在事务完成前归还。</para>
+        /// </summary>
+        /// <param name="transaction">要 enlist 的 System.Transactions 事务，null 表示解除 enlist。</param>
+        public override void EnlistTransaction(System.Transactions.Transaction transaction)
+        {
+            ThrowIfDisposed();
+            innerConnection.EnlistTransaction(transaction);
+            hasPendingEnlistment = transaction != null;
         }
     }
 }

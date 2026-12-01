@@ -2,8 +2,6 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库连接池选项。
-    /// <para>会话状态重置：连接回池时按方言执行复位命令，可经 <see cref="EnableSessionStateReset"/> 关闭。</para>
-    /// <para>需要完整会话隔离时请经 <see cref="DbAccessFactoryExtensions.CreateNativeConnection(IDbAccessFactory)"/> 创建独立的非池化连接。</para>
     /// </summary>
     public sealed class DbConnectionPoolOptions
     {
@@ -13,7 +11,7 @@ namespace Xbc.DbAccess
         public bool Enabled { get; set; }
 
         /// <summary>
-        /// 连接池最小连接数。连接池首次获取连接时懒预热创建指定数量的连接（不阻塞构造），默认值为 5，也是空闲连接清理的下限。
+        /// 连接池最小连接数，连接池首次获取连接时懒预热创建指定数量的连接（不阻塞构造），也是空闲连接清理的下限，默认值为 5。
         /// </summary>
         public int MinPoolSize { get; set; } = 5;
 
@@ -28,26 +26,30 @@ namespace Xbc.DbAccess
         public TimeSpan MaxIdleTime { get; set; } = TimeSpan.FromMinutes(15);
 
         /// <summary>
-        /// 连接最大寿命。超过该寿命的连接在回收时销毁换新、激活与定时清理时淘汰，默认值为 30 分钟。
-        /// <para>防止 NAT、负载均衡器或数据库侧静默断链产生的僵尸连接流入借用者；一直被借用的长寿命连接也会在归还池时被换新。</para>
-        /// <para><see cref="TimeSpan.Zero"/> 表示不限制寿命。超龄连接的清理不受 <see cref="MinPoolSize"/> 下限保护（寿命为安全上限，优先于保温下限）。</para>
+        /// 连接最大寿命，超过该寿命的连接在回收时销毁换新、激活与定时清理时淘汰，默认值为 30 分钟。
+        /// <para>防止 NAT、负载均衡器或数据库侧静默断链产生的僵尸连接流入借用者，一直被借用的长寿命连接也会在归还池时被换新。</para>
+        /// <para><see cref="TimeSpan.Zero"/> 表示不限制寿命，清理超龄连接时不受 <see cref="MinPoolSize"/> 下限保护，寿命上限优先。</para>
         /// </summary>
         public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
         /// <summary>
-        /// 是否在连接归还连接池时执行会话状态重置（重置命令由方言 <c>ISqlDialect.SessionStateResetCommand</c> 提供），默认开启。
-        /// <para>对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>：临时表、SET 选项等会话残留不再透传给下一个借用者。</para>
-        /// <para>重置在归还线程同步执行（每条命令一个往返），对归还延迟敏感且确认无会话残留风险的应用可关闭。</para>
+        /// 是否在连接归还连接池时执行会话状态重置，默认开启。
+        /// <para>概念对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>（该过程仅能由驱动在 TDS 层自动执行，
+        /// 应用代码不可调用），清理临时表、SET 选项等会话残留。重置命令由方言提供
+        /// （<see cref="ISqlDialect.SessionStateResetCommand"/>），内置方言当前均未提供，
+        /// 该选项仅在自定义方言给出重置命令时生效。</para>
+        /// <para>重置在归还线程同步执行（多语句以分号批合并为单往返），失败视同连接失效销毁换新；
+        /// 对归还延迟敏感且确认无会话残留风险的应用可关闭。</para>
         /// </summary>
         public bool EnableSessionStateReset { get; set; } = true;
 
         /// <summary>
-        /// 连接池清理间隔，默认值为 5 分钟。
+        /// 连接池清理间隔时间，默认值为 5 分钟。
         /// </summary>
         public TimeSpan CleanupInterval { get; set; } = TimeSpan.FromMinutes(5);
 
         /// <summary>
-        /// 连接等待超时时间。在超时时间内没有获取到连接时会抛出异常，默认值为 3 秒。
+        /// 连接等待超时时间，在超时时间内没有获取到连接时会抛出异常，默认值为 3 秒。
         /// </summary>
         public TimeSpan ConnectionWaitTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -58,7 +60,7 @@ namespace Xbc.DbAccess
         public TimeSpan ValidationSkipInterval { get; set; } = TimeSpan.FromSeconds(10);
 
         /// <summary>
-        /// 激活连接时执行健康检查命令的超时时间（秒），默认值为 3。
+        /// 激活连接时执行健康检查命令的超时时间（秒），默认值为 3 秒。
         /// <para>连接归还时会话状态重置命令的单条超时同样使用该值（两者均为池内维护命令）。
         /// 健康检查命令按方言生成（SELECT 1，Oracle 为 SELECT 1 FROM DUAL）。</para>
         /// </summary>

@@ -142,11 +142,11 @@ namespace Xbc.DbAccess
         /// </summary>
         private void ConnectionScope_LifecycleEnded(object sender, Guid scopeId)
         {
-            if (sender is not DbConnectionScope connectionScope || connectionScope == null)
+            if (sender is not DbConnectionScope connectionScope)
                 return;
 
             // 已释放时跳过，Dispose 流程会清空作用域栈，期间到达的释放事件无需再处理
-            if (IsDisposed || IsDisposing)
+            if (IsDisposing || IsDisposed)
                 return;
 
             try
@@ -183,7 +183,7 @@ namespace Xbc.DbAccess
             }
             catch (ObjectDisposedException)
             {
-                // 忽略 asyncLock 已被释放的异常
+                // 上方守卫通过后、Lock() 前，管理器可能已在另一线程完成 Dispose，事件在此窗口到达
             }
         }
 
@@ -223,9 +223,9 @@ namespace Xbc.DbAccess
                         DiagnosticLog.Error(nameof(DbConnectionScopeManager), "释放数据库连接作用域时发生异常：{Exception}。", ex);
                     }
                 }
-            }
 
-            asyncLock.Dispose();
+                asyncLock.Dispose();
+            }
         }
     }
 }
