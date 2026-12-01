@@ -1,4 +1,4 @@
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 类型判断工具。

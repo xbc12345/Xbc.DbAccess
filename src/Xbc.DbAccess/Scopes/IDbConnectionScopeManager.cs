@@ -5,7 +5,7 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 连接作用域管理器，负责创建连接作用域并跟踪当前活动作用域。
     /// </summary>
-    public interface IDbConnectionScopeManager : IDbConnectionAccessor, IDisposable
+    internal interface IDbConnectionScopeManager : IDbConnectionAccessor, IDisposable
     {
         /// <summary>
         /// 当前活动的连接作用域，若无则返回 null。

@@ -72,7 +72,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 作用域生命周期结束事件。
         /// </summary>
-        internal event EventHandler<DbResourceLifecycleEndedEventArgs> LifecycleEnded;
+        internal event EventHandler<Guid> LifecycleEnded;
 
         /// <summary>
         /// 初始化根作用域。
@@ -128,12 +128,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private void OnLifecycleEnded()
         {
-            LifecycleEnded?.Invoke(this, new DbResourceLifecycleEndedEventArgs()
-            {
-                ResourceId = ScopeId,
-                ResourceType = DbResourceType.ConnectionScope,
-                EndTime = DateTime.Now,
-            });
+            LifecycleEnded?.Invoke(this, ScopeId);
         }
     }
 }

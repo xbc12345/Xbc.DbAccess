@@ -1,6 +1,5 @@
-using System.Data.Common;
 using MySqlConnector;
-using Xbc.DbAccess.Common;
+using System.Data.Common;
 
 namespace Xbc.DbAccess.MySql
 {

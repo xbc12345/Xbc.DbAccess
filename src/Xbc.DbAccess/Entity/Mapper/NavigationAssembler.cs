@@ -1,7 +1,7 @@
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess.Entity
 {

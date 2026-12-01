@@ -3,7 +3,6 @@ using System.Data;
 using System.Data.Common;
 using System.Linq.Expressions;
 using System.Reflection;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {

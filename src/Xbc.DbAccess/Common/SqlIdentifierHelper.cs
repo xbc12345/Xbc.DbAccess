@@ -1,4 +1,4 @@
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// SQL 标识符工具，提供标识符字符判定（关键词检测、参数占位符匹配等场景共用的词边界约定）

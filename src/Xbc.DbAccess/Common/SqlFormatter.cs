@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// SQL 文本工具，提供整体缩进、首尾空白与分号清理以及引号上下文的词法判定。
@@ -103,7 +103,7 @@ namespace Xbc.DbAccess.Common
         /// <returns>剪裁后的 SQL。</returns>
         public static string TrimSql(string sql, bool removeSemicolon = true)
         {
-            // 尾部空白与分号可能交错出现（如 "; \t ; \r"），单趟 TrimEnd 剪不干净，从尾部回扫一次完成
+            // 尾部空白与分号可能交错出现（如 "; \t ; \r"），空白字符集合无法穷举传入 TrimEnd，用 char.IsWhiteSpace 从尾部回扫一次完成
             var start = 0;
             var end = sql.Length - 1;
 

@@ -62,7 +62,7 @@ namespace Xbc.DbAccess
             // 事务变化（如进入新的嵌套事务）：同步命令绑定的事务（框架事务为包装器，解包后绑定）
             if (!ReferenceEquals(appliedTransaction, transaction))
             {
-                command.Transaction = transaction is DbTransactionWrapper transactionWrapper
+                command.Transaction = transaction is NestedDbTransaction transactionWrapper
                     ? transactionWrapper.InnerTransaction
                     : transaction;
                 appliedTransaction = transaction;

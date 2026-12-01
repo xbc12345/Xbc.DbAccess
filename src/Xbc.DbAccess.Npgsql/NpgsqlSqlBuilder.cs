@@ -1,6 +1,3 @@
-using System.Text;
-using Xbc.DbAccess.Common;
-
 namespace Xbc.DbAccess.Npgsql
 {
     /// <summary>

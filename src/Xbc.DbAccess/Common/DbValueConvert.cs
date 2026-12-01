@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Net;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库值转换工具，在 <see cref="Convert.ChangeType(object,Type)"/> 基础上内置常用类型解析器并支持注册自定义解析器，适合手写 SQL 标量结果的类型转换。

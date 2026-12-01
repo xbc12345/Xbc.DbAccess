@@ -6,9 +6,9 @@ namespace Xbc.DbAccess
     internal sealed class DbTransactionCompletedEventArgs : EventArgs
     {
         /// <summary>
-        /// 事务唯一标识。
+        /// 作用域唯一标识。
         /// </summary>
-        public Guid TransactionId { get; internal set; }
+        public Guid ScopeId { get; internal set; }
 
         /// <summary>
         /// 完成事务的时间。

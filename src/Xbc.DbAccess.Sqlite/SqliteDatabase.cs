@@ -1,5 +1,4 @@
 using System.Data.SQLite;
-using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess.Sqlite
 {

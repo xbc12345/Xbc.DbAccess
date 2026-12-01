@@ -1,8 +1,8 @@
+using Npgsql;
+using NpgsqlTypes;
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Text;
-using Npgsql;
-using NpgsqlTypes;
 
 namespace Xbc.DbAccess.Npgsql
 {

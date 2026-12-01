@@ -1,6 +1,5 @@
 using System.Data;
 using System.Data.Common;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess
 {

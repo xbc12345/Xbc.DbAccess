@@ -2,7 +2,7 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Data;
 using System.Data.Common;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess
 {

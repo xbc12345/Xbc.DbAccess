@@ -3,7 +3,7 @@ using System.Data.Common;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess.Entity
 {

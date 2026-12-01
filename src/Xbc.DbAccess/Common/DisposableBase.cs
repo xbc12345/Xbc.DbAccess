@@ -21,7 +21,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查资源是否已释放或正在释放，若是则抛出 <see cref="ObjectDisposedException"/> 异常。
         /// </summary>
-        /// <exception cref="ObjectDisposedException"></exception>
+        /// <exception cref="ObjectDisposedException">已释放或正在释放时抛出。</exception>
         protected virtual void ThrowIfDisposed()
         {
             disposeState.ThrowIfDisposed(GetType().ToString());
@@ -34,7 +34,7 @@ namespace Xbc.DbAccess
         protected abstract void Dispose(bool disposing);
 
         /// <summary>
-        /// 释放资源。
+        /// 释放资源，仅首次调用执行释放逻辑，重复调用为无操作。
         /// </summary>
         public void Dispose()
         {

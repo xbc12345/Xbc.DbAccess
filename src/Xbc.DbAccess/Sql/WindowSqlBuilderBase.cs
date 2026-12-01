@@ -1,5 +1,3 @@
-using Xbc.DbAccess.Common;
-
 namespace Xbc.DbAccess
 {
     /// <summary>

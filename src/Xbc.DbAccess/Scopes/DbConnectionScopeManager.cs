@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess
 {
@@ -140,7 +140,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 作用域生命周期结束事件处理，弹出栈顶作用域。
         /// </summary>
-        private void ConnectionScope_LifecycleEnded(object sender, DbResourceLifecycleEndedEventArgs e)
+        private void ConnectionScope_LifecycleEnded(object sender, Guid scopeId)
         {
             if (sender is not DbConnectionScope connectionScope || connectionScope == null)
                 return;
@@ -167,7 +167,7 @@ namespace Xbc.DbAccess
                     // 栈也会滞留已结束的作用域，这里记录日志并移除，尽力恢复栈的一致性
                     DiagnosticLog.Error(nameof(DbConnectionScopeManager), "连接作用域 '{ScopeId}' 未按照后进先出（LIFO）的顺序释放，已从作用域栈中移除。", connectionScope.ScopeId);
 
-                    // 级联弹出违例作用域之上的子作用域，连接由根作用域负责释放，滞留栈顶会让后续操作落在已释放的连接上，
+                    // 级联弹出违例作用域之上的子作用域，保持栈与真实嵌套顺序一致，
                     // 持锁时不调用子作用域的 Dispose，其生命周期结束事件会再次请求本管理器的锁，asyncLock 不可重入，会造成死锁，
                     // 子作用域不拥有物理连接，用户随后释放它们时不会有副作用
                     while (scopeStack.Count > 0)

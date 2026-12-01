@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 参数名清理器，将列名、字典键等基名转换为各提供程序公认的合法参数名基名。
@@ -11,7 +11,7 @@ namespace Xbc.DbAccess.Common
     internal static class ParameterNameSanitizer
     {
         /// <summary>
-        /// 生成合法的参数名基名，非法字符替换为 Unicode 码点转义（如中文 U+540D → u540d），
+        /// 生成合法的参数名基名，非法字符替换为 Unicode 码点转义（如中文 U+540D → u540D），
         /// 首字符不是 ASCII 字母时补 p_ 前缀（如 "1Price" → "p_1Price"）。
         /// </summary>
         /// <param name="baseName">参数名基名（通常是列名或字典键）。</param>
@@ -31,7 +31,7 @@ namespace Xbc.DbAccess.Common
                 }
                 else
                 {
-                    // 其余字符转义为 u + 4 位十六进制码点（「名」→ u540d），结果必为 ASCII 且互不相同
+                    // 其余字符转义为 u + 4 位十六进制码点（「名」→ u540D），结果必为 ASCII 且互不相同
                     sb.Append('u').Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
                 }
             }

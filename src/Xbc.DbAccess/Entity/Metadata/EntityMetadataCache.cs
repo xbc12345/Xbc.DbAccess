@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Reflection;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess.Entity
 {

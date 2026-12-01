@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {

@@ -1,4 +1,4 @@
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 异步锁，提供同步和异步的互斥锁定功能，支持取消和超时。

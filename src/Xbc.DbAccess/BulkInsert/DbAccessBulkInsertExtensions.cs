@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Text;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess
 {
@@ -106,7 +105,7 @@ namespace Xbc.DbAccess
             {
                 // 原生 API 需要真实提供程序的连接与事务（框架事务为包装器），从包装器取内部实例；
                 // 连接是框架的连接包装器时还需再解一层拿到原生提供程序连接（如 SqlConnection/NpgsqlConnection）
-                var transactionWrapper = transaction as DbTransactionWrapper;
+                var transactionWrapper = transaction as NestedDbTransaction;
                 if (transactionWrapper == null)
                     throw new NotSupportedException($"bulk 插入需要框架事务包装器以获取内部连接与事务，实际类型为 '{transaction.GetType()}'。");
 

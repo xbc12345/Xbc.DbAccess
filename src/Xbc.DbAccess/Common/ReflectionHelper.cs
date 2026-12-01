@@ -1,6 +1,6 @@
 using System.Reflection;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 反射工具，提供成员查找等基础方法。

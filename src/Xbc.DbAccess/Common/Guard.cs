@@ -74,7 +74,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 校验集合参数非 null 且包含至少一个元素：null 抛 <see cref="ArgumentNullException"/>，空集合抛 <see cref="ArgumentException"/>。
+        /// 校验集合参数非 null 且包含至少一个元素，null 抛 <see cref="ArgumentNullException"/>，空集合抛 <see cref="ArgumentException"/>。
         /// <para>参数类型为 <see cref="IReadOnlyCollection{T}"/>：同时覆盖 List 等可变集合与 IReadOnlyList 等只读集合。</para>
         /// </summary>
         /// <typeparam name="T">元素类型。</typeparam>
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 物化集合并校验：非 null、非空集合、不含 null 元素，返回物化后的列表。
+        /// 物化集合并校验，要求非 null、非空且不含 null 元素，返回物化后的列表。
         /// <para>用于需要先物化延迟执行的 IEnumerable 再校验的调用方，避免多次枚举；传入的已是 List 时直接复用，不复制。</para>
         /// </summary>
         /// <typeparam name="T">元素类型（引用类型）。</typeparam>
@@ -100,7 +100,6 @@ namespace Xbc.DbAccess
         {
             ThrowIfNull(items, paramName);
 
-            // 已是 List 时直接复用不复制；先物化再校验，避免延迟集合被多次枚举
             var list = items as List<T> ?? items.ToList();
             if (list.Count == 0)
                 throw new ArgumentException($"参数 '{paramName}' 不能为空集合。", paramName);

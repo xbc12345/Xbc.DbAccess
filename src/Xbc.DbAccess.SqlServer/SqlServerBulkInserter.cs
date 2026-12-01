@@ -1,5 +1,4 @@
 using System.Data.Common;
-using Xbc.DbAccess.Common;
 
 #if NETFRAMEWORK
 using System.Data.SqlClient;

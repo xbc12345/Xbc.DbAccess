@@ -1,5 +1,4 @@
 using System.Data.Common;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {

@@ -1,8 +1,7 @@
+using Oracle.ManagedDataAccess.Client;
 using System.Data;
 using System.Data.Common;
 using System.Text;
-using Oracle.ManagedDataAccess.Client;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Oracle
 {

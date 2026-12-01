@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
-using Xbc.DbAccess.Common;
 using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess

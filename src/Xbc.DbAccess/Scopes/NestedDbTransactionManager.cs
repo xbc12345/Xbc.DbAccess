@@ -1,6 +1,6 @@
 using System.Data;
 using System.Data.Common;
-using Xbc.DbAccess.Common;
+using Xbc.DbAccess.Diagnostics;
 
 namespace Xbc.DbAccess
 {
@@ -76,10 +76,10 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 开启事务，若无活动事务则创建根事务，否则创建子事务（通过保存点实现）。
         /// </summary>
-        /// <param name="transactionId">事务唯一标识，由调用者在非 async 入口生成。</param>
+        /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        public async Task<DbTransaction> BeginTransactionAsync(Guid transactionId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
+        public async Task<DbTransaction> BeginTransactionAsync(Guid scopeId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
 
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess
                         var innerTransaction = innerConnection.BeginTransaction(isolationLevel);
 
                         // 创建根事务，该事务负责管理连接的释放
-                        newTransaction = new NestedDbTransaction(innerTransaction, innerConnection, true, transactionId);
+                        newTransaction = new NestedDbTransaction(innerTransaction, innerConnection, true, scopeId);
                         newTransaction.Completed += Transaction_Completed;
                     }
                     catch
@@ -113,7 +113,7 @@ namespace Xbc.DbAccess
                     await BeginSavepointAsync(savepointName, parentTransaction, cancellationToken).ConfigureAwait(false);
 
                     // 创建子事务，复用父事务的连接和事务对象，不管理连接的释放
-                    newTransaction = new NestedDbTransaction(parentTransaction, savepointName, savepointSqlDialect, transactionId);
+                    newTransaction = new NestedDbTransaction(parentTransaction, savepointName, savepointSqlDialect, scopeId);
                     newTransaction.Completed += Transaction_Completed;
                 }
 
@@ -126,11 +126,11 @@ namespace Xbc.DbAccess
         /// 使用指定的连接开启事务，已存在活动事务时创建子事务（通过保存点实现），且该连接必须与父事务的连接一致。
         /// </summary>
         /// <param name="connection">数据库连接。</param>
-        /// <param name="transactionId">事务唯一标识，由调用者在非 async 入口生成。</param>
+        /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <exception cref="InvalidOperationException">指定的连接与父事务的连接不同时抛出。</exception>
-        public async Task<DbTransaction> BeginTransactionAsync(DbConnection connection, Guid transactionId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
+        public async Task<DbTransaction> BeginTransactionAsync(DbConnection connection, Guid scopeId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(connection, nameof(connection));
             ThrowIfDisposed();
@@ -143,7 +143,7 @@ namespace Xbc.DbAccess
                     var innerTransaction = connection.BeginTransaction(isolationLevel);
 
                     // 创建根事务，该事务不负责管理连接的释放
-                    newTransaction = new NestedDbTransaction(innerTransaction, connection, false, transactionId);
+                    newTransaction = new NestedDbTransaction(innerTransaction, connection, false, scopeId);
                     newTransaction.Completed += Transaction_Completed;
                 }
                 else
@@ -157,7 +157,7 @@ namespace Xbc.DbAccess
                     await BeginSavepointAsync(savepointName, parentTransaction, cancellationToken).ConfigureAwait(false);
 
                     // 创建子事务，复用父事务的连接和事务对象，不管理连接的释放
-                    newTransaction = new NestedDbTransaction(parentTransaction, savepointName, savepointSqlDialect, transactionId);
+                    newTransaction = new NestedDbTransaction(parentTransaction, savepointName, savepointSqlDialect, scopeId);
                     newTransaction.Completed += Transaction_Completed;
                 }
 
@@ -208,7 +208,7 @@ namespace Xbc.DbAccess
                         return;
 
                     // 正常路径，栈顶即已完成的事务，直接弹出
-                    if (transactionStack.Peek().TransactionId == nestedTransaction.TransactionId)
+                    if (transactionStack.Peek().ScopeId == nestedTransaction.ScopeId)
                     {
                         transactionStack.Pop();
                         return;
@@ -216,9 +216,9 @@ namespace Xbc.DbAccess
 
                     // 事务未按后进先出顺序完成（如根事务先于子事务完成）时不抛异常，否则异常会从 Dispose 完成通知中逃逸，
                     // 跳过内部事务与连接的后续释放造成泄漏，这里记录日志并移除，尽力恢复栈的一致性
-                    DiagnosticLog.Error(nameof(NestedDbTransactionManager), "事务 '{TransactionId}' 未按照后进先出（LIFO）的顺序完成，已从事务栈中移除。", nestedTransaction.TransactionId);
+                    DiagnosticLog.Error(nameof(NestedDbTransactionManager), "事务 '{ScopeId}' 未按照后进先出（LIFO）的顺序完成，已从事务栈中移除。", nestedTransaction.ScopeId);
 
-                    // 级联弹出违例事务之上的子事务，它们在物理上已随根事务回滚或提交失效，滞留栈顶会让后续操作在已释放的连接上创建保存点，
+                    // 级联弹出违例事务之上的子事务，保持栈与真实嵌套顺序一致，
                     // 持锁时不调用子事务的 Dispose，其完成事件会再次请求本管理器的锁，syncLock 不可重入，会造成死锁，
                     // 子事务不持有物理资源，用户随后释放时回滚保存点的失败只记录日志
                     while (transactionStack.Count > 0)
@@ -227,7 +227,7 @@ namespace Xbc.DbAccess
                         transaction.Completed -= Transaction_Completed;
 
                         // 弹到违例事务自身为止，其下更早开启的事务不受影响
-                        if (transaction.TransactionId == nestedTransaction.TransactionId)
+                        if (transaction.ScopeId == nestedTransaction.ScopeId)
                             break;
                     }
                 }

@@ -57,7 +57,7 @@ namespace Xbc.DbAccess
             if (transaction != null)
             {
                 // 包装事务需解包为内部事务再绑定
-                if (transaction is DbTransactionWrapper transactionWrapper)
+                if (transaction is NestedDbTransaction transactionWrapper)
                     command.Transaction = transactionWrapper.InnerTransaction;
                 else
                     command.Transaction = transaction;

@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 基于 <see cref="Stopwatch"/> 的高精度时钟，不受系统时间调整影响。各组件共用同一时钟源，时间戳可相互比较。

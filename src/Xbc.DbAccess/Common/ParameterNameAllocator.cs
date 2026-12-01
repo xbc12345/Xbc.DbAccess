@@ -1,6 +1,6 @@
 using System.Data.Common;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 参数名分配器（不带方言前缀），将基名清理后分配唯一参数名，重名时自动追加 _2、_3 等数字后缀。

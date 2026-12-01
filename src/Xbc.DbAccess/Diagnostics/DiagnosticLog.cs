@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 
-namespace Xbc.DbAccess.Common
+namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
     /// 框架内部诊断日志，消息格式统一为 "[类名] 消息"，级别由 <see cref="Warn"/> / <see cref="Error"/> 决定。
