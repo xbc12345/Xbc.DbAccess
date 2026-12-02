@@ -45,6 +45,7 @@ namespace Xbc.DbAccess
         protected DbAccessFactoryBase(DbConnectionOptions connectionOptions)
         {
             this.connectionOptions = connectionOptions ?? throw new ArgumentNullException(nameof(connectionOptions));
+            Guard.ThrowIfNullOrWhiteSpace(connectionOptions.ConnectionString, nameof(DbConnectionOptions.ConnectionString));
 
             // 创建连接追踪器
             connectionTracker = CreateConnectionTracker(connectionOptions.ConnectionTrackingOptions);
@@ -52,12 +53,29 @@ namespace Xbc.DbAccess
             // 创建连接管理器
             connectionManager = CreateConnectionManager(connectionOptions);
 
-            // 注册连接管理器到指标采集器（池账本与泄漏指标需要统计和连接追踪数据）
-            if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions.Enabled)
+            // 注册连接管理器到指标采集器（池账本与泄漏指标需要统计和连接追踪数据），
+            // 泄漏阈值在注册前校验，非法配置于工厂构造期抛出而非首次查询泄漏时才暴露
+            if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions?.Enabled == true)
+            {
+                ValidateLeakThresholds(connectionOptions);
                 DbAccessMetrics.RegisterManager(connectionManager,
                     DbAccessMetrics.GetProviderName(ProviderFactory.DbProviderFactory),
                     connectionOptions.PossibleLeakHoldTimeThreshold,
                     connectionOptions.CriticalLeakHoldTimeThreshold);
+            }
+        }
+
+        // 泄漏指标启用时才校验阈值，未启用时非法阈值不阻断工厂创建，与池选项仅池启用时校验的做法一致
+        private static void ValidateLeakThresholds(DbConnectionOptions options)
+        {
+            if (options.PossibleLeakHoldTimeThreshold <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(DbConnectionOptions.PossibleLeakHoldTimeThreshold), options.PossibleLeakHoldTimeThreshold, "可能连接泄漏的持有时间阈值必须为正数。");
+
+            if (options.CriticalLeakHoldTimeThreshold <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(DbConnectionOptions.CriticalLeakHoldTimeThreshold), options.CriticalLeakHoldTimeThreshold, "严重连接泄漏的持有时间阈值必须为正数。");
+
+            if (options.CriticalLeakHoldTimeThreshold < options.PossibleLeakHoldTimeThreshold)
+                throw new ArgumentOutOfRangeException(nameof(DbConnectionOptions.CriticalLeakHoldTimeThreshold), options.CriticalLeakHoldTimeThreshold, $"严重泄漏阈值 {options.CriticalLeakHoldTimeThreshold} 不能小于可能泄漏阈值 {options.PossibleLeakHoldTimeThreshold}，否则泄漏分级失效。");
         }
 
         /// <summary>
@@ -66,7 +84,8 @@ namespace Xbc.DbAccess
         /// <param name="options">连接选项。</param>
         protected virtual IDbConnectionManager CreateConnectionManager(DbConnectionOptions options)
         {
-            if (options.PoolOptions.Enabled)
+            // PoolOptions 为 null 时按未配置池处理，与池化管理器内的同款防御一致
+            if (options.PoolOptions?.Enabled == true)
                 return new PoolingDbConnectionManager(options, ProviderFactory.DbProviderFactory, connectionTracker, ProviderFactory.SqlDialect);
             else
                 return new DefaultDbConnectionManager(options, ProviderFactory.DbProviderFactory, connectionTracker);
@@ -194,8 +213,8 @@ namespace Xbc.DbAccess
         {
             if (disposing)
             {
-                // 注销连接管理器的指标采集注册
-                if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions.Enabled)
+                // 注销连接管理器的指标采集注册，注册与注销使用相同的启用条件
+                if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions?.Enabled == true)
                     DbAccessMetrics.UnregisterManager(connectionManager.ManagerId);
 
                 // 释放连接管理器

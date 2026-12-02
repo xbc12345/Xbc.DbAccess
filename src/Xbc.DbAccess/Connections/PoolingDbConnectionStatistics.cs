@@ -2,12 +2,10 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 池化模式的数据库连接统计信息，连接可复用（命中）而非每次都新建，使用完毕后归还到池中。
-    /// </summary>
-    /// <remarks>
     /// <para>Total* 系列为累计值，单调递增，只计事件发生次数；<see cref="ActiveConnections"/>、<see cref="IdleConnections"/> 及其派生率为快照值，在快照瞬间从连接池的活动集合与空闲队列实时测量，任一时刻都与集合真实状态一致。</para>
     /// <para>每个请求恰好一种结局，<see cref="TotalRequests"/> 恒等于 <see cref="TotalHits"/>、<see cref="TotalCreated"/>、<see cref="TotalExhausted"/>、<see cref="TotalCreateFailed"/> 与 <see cref="TotalCancelled"/> 之和；池销毁窗口期尚未完成的请求可能没有结局计数，恒等式允许个位数偏差。</para>
     /// <para><see cref="TotalQueued"/> 是过程指标而非结局，与 <see cref="TotalHits"/> 在排队后命中场景重叠，恒等于总请求数减去未经等待直接取得名额的请求数。</para>
-    /// </remarks>
+    /// </summary>
     public class PoolingDbConnectionStatistics : IDbConnectionStatistics
     {
         /// <inheritdoc/>

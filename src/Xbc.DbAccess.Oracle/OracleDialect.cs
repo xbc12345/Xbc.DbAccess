@@ -65,15 +65,13 @@ namespace Xbc.DbAccess.Oracle
 
         /// <summary>
         /// 生成日期部分提取表达式：年/月/日/时/分/秒使用标准的 EXTRACT(YEAR FROM col) 等，日期截断使用 TRUNC(col)（截断到当日零时刻）。
-        /// </summary>
-        /// <remarks>
         /// <para>时/分/秒的 EXTRACT 要求来源为 TIMESTAMP 类型，.NET 的 DateTime 在 Oracle 中映射为 DATE 类型，
         /// 须先 CAST(col AS TIMESTAMP) 再提取（ORA-30076：对 DATE 类型的 HOUR 提取非法）。</para>
         /// <para>Second 部分的 EXTRACT(SECOND FROM ...) 返回含小数秒的值（如 30.5），
         /// 与 C# <see cref="DateTime.Second"/> 的整秒语义分裂（含小数秒的行会命中错误的整秒值），
         /// 包裹 <c>TRUNC(...)</c> 截断为整秒（秒域非负，向零截断与取整等价），
         /// 保持与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。</para>
-        /// </remarks>
+        /// </summary>
         /// <param name="quotedColumn">已引用的列名。</param>
         /// <param name="part">日期部分种类。</param>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)

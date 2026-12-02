@@ -27,12 +27,10 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 内部的原生提供程序连接（如 SqlConnection/NpgsqlConnection）。
-        /// </summary>
-        /// <remarks>
         /// <para>供需要驱动专属 API 的调用方（如原生 bulk 插入）解包获取真实连接；常规命令执行走本包装器即可。</para>
         /// <para>禁止在此连接上直接调用 <c>BeginTransaction</c> 开启事务，挂起事务防护（<see cref="HasPendingTransaction"/>）
         /// 依赖包装器记录事务，绕过记录会导致带活事务的连接被回池复用；需要事务时一律经框架事务包装器获取内部事务。</para>
-        /// </remarks>
+        /// </summary>
         internal DbConnection UnderlyingConnection => innerConnection;
 
         /// <summary>

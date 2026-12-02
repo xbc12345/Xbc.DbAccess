@@ -6,6 +6,7 @@ namespace Xbc.DbAccess.UnitTests
     /// <summary>
     /// DbAccess.ExecuteScalar 的单元测试（使用 SQLite 内存数据库）。
     /// </summary>
+    [Collection("DbValueConvertStaticState")]
     public class DbAccessExecuteScalarTests : SqliteTestBase
     {
         #region ExecuteScalar 同步方法测试

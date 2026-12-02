@@ -173,6 +173,28 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
+        public async Task GetFieldValue_ObjectTarget_PassesDbNullThrough()
+        {
+            // object 目标为透传形态，DBNull 原样返回，与 DataRow.GetFieldValue<object>（引擎 object 直通）及 GetValue 语义一致
+            using var reader = await ReadAsync();
+
+            Assert.Equal(4000L, reader.GetFieldValue<object>("Int32Val"));
+            Assert.Equal(DBNull.Value, reader.GetFieldValue<object>("NullVal"));
+        }
+
+        [Fact]
+        public async Task GetXxx_MatchesEngineNullSemantics()
+        {
+            // DBNull 行为矩阵横切，原始出口透传、类型化出口按目标类型分派
+            using var reader = await ReadAsync();
+
+            Assert.IsType<DBNull>(reader.GetValue("NullVal"));
+            Assert.Null(reader.GetFieldValue<string>("NullVal"));
+            Assert.Null(reader.GetFieldValue<int?>("NullVal"));
+            Assert.Throws<InvalidCastException>(() => reader.GetFieldValue<int>("NullVal"));
+        }
+
+        [Fact]
         public async Task Guards_ThrowForNullArguments()
         {
             using var reader = await ReadAsync();

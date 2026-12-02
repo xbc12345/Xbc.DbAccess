@@ -22,6 +22,10 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(services, nameof(services));
             Guard.ThrowIfNull(factory, nameof(factory));
 
+            // 工厂实例携带连接池定时器与指标注册，静默丢弃会滞留资源并污染泄漏指标，重复注册直接抛出
+            if (services.Any(d => d.ServiceType == typeof(IDbAccessFactory)))
+                throw new InvalidOperationException("默认数据库工厂已注册，重复注册会静默丢弃后续工厂并滞留其连接池与指标资源；多数据库场景请使用命名注册 AddDbAccess(name, factory)。");
+
             // 首次解析工厂时从容器自动应用诊断配置（日志接入与慢查询阈值，幂等，显式配置优先）
             services.TryAddSingleton(sp =>
             {

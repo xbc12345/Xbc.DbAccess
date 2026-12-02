@@ -13,12 +13,10 @@ namespace Xbc.DbAccess
     {
         /// <summary>
         /// 构建插入语句。
-        /// </summary>
-        /// <remarks>
         /// <para>基类负责参数校验与 INSERT 主体拼接，自增 ID 输出子句由派生类按位置重写。</para>
         /// <para>列清单与 VALUES 之间的（SQL Server 的 OUTPUT）重写 <see cref="BuildInsertOutputClauseBeforeValues"/>，
         /// 语句尾部的（RETURNING/RETURNING INTO）重写 <see cref="BuildInsertOutputClauseAfterValues"/>。</para>
-        /// </remarks>
+        /// </summary>
         /// <param name="tableName">表名。</param>
         /// <param name="columns">列名列表。</param>
         /// <param name="values">值列表。</param>

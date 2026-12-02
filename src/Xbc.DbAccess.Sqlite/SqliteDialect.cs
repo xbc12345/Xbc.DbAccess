@@ -28,13 +28,11 @@ namespace Xbc.DbAccess.Sqlite
 
         /// <summary>
         /// 单条 SQL 语句允许的最大参数数量。
-        /// </summary>
-        /// <remarks>
         /// <para>SQLite 3.32.0 起 SQLITE_MAX_VARIABLE_NUMBER 默认值已提升至 32766，
         /// 本库捆绑的 System.Data.SQLite（>= 1.0.116）自带 SQLite 3.39+，
         /// 引擎版本随包依赖锁定而非运行环境决定，故直接取 32766。</para>
         /// <para>仅当自行替换为 3.32 之前的原生引擎时需注意该上限会降回 999。</para>
-        /// </remarks>
+        /// </summary>
         public override int MaxParameterCount => 32766;
 
         /// <summary>

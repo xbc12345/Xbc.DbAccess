@@ -4,6 +4,9 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 为 <see cref="DbDataReader"/> 提供按列名获取值的扩展方法。
+    /// <para>强类型 GetXxx 与 GetFieldValue 走提供程序原生读取，列类型不符即抛、不做宽松转换，
+    /// 目标类型支持驱动专属类型（如 SqlBytes）；与 <see cref="DataRowExtensions"/> 的引擎宽松转换是两套语义，
+    /// 差异源于 reader 有原生按序号强类型 API 而 DataRow 没有，两侧按各载体的本质取用。</para>
     /// </summary>
     public static class DbDataReaderExtensions
     {
@@ -210,7 +213,9 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 获取指定列的值并转为指定类型。
-        /// <para>DBNull 语义与 <see cref="GetString"/> 等同族方法一致：可空/引用类型返回 null，非可空值类型抛异常。</para>
+        /// <para>经提供程序原生 <c>GetFieldValue</c> 读取，目标类型支持驱动专属类型，不经过 <see cref="DbValueConvert"/> 引擎。</para>
+        /// <para>DBNull 语义与 <see cref="GetString"/> 等同族方法一致，可空与引用类型返回 null，非可空值类型抛异常；
+        /// object 目标为透传形态，DBNull 原样返回，与引擎的 object 直通分支一致。</para>
         /// </summary>
         /// <typeparam name="T">值的类型。</typeparam>
         /// <param name="reader">数据读取器。</param>
@@ -220,14 +225,19 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(reader, nameof(reader));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
+            var targetType = typeof(T);
             var ordinal = reader.GetOrdinal(columnName);
+
+            // object 目标为透传形态，与引擎的 object 直通分支一致，DBNull 原样返回而非转 null
+            if (targetType == typeof(object))
+                return (T)reader.GetValue(ordinal);
+
             if (reader.IsDBNull(ordinal))
             {
-                var returnType = typeof(T);
-                if (Nullable.GetUnderlyingType(returnType) != null || !returnType.IsValueType)
+                if (Nullable.GetUnderlyingType(targetType) != null || !targetType.IsValueType)
                     return default;
 
-                throw new InvalidCastException($"无法将列 '{columnName}' 的 DBNull.Value 转换为 '{returnType}' 类型。");
+                throw new InvalidCastException($"无法将列 '{columnName}' 的 DBNull 转换为类型 '{targetType}'。");
             }
 
             return reader.GetFieldValue<T>(ordinal);

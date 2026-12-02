@@ -5,8 +5,18 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Common
 {
     /// <summary>
+    /// DbValueConvert 解析器字典是进程级静态状态，RemoveParser 测试存在无解析器的窗口期，
+    /// 依赖引擎做值转换的测试类统一纳入本集合与 DbValueConvertTests 串行执行，避免并行撞窗。
+    /// </summary>
+    [CollectionDefinition("DbValueConvertStaticState")]
+    public class DbValueConvertStaticStateCollection
+    {
+    }
+
+    /// <summary>
     /// DbValueConvert 的单元测试。
     /// </summary>
+    [Collection("DbValueConvertStaticState")]
     public class DbValueConvertTests
     {
         #region ChangeType<T> 测试
@@ -90,6 +100,44 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             var result = DbValueConvert.ChangeType<TimeSpan>("01:30:45");
             Assert.Equal(new TimeSpan(1, 30, 45), result);
+        }
+
+        #endregion
+
+        #region format 重载测试
+
+        [Fact]
+        public void ToDateTime_WithFormat_ParsesExactByFormat()
+        {
+            // format 是强类型时间类方法的专属参数，泛型 ChangeType 不提供 format 入口
+            Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5), DbValueConvert.ToDateTime("2026/01/02 03:04:05", "yyyy/MM/dd HH:mm:ss"));
+            Assert.Equal(new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.FromHours(8)), DbValueConvert.ToDateTimeOffset("2026-01-02T03:04:05+08:00", "yyyy-MM-dd'T'HH:mm:sszzz"));
+            Assert.Equal(new TimeSpan(1, 2, 3), DbValueConvert.ToTimeSpan("01:02:03", @"hh\:mm\:ss"));
+        }
+
+        [Fact]
+        public void ToDateTime_WithFormat_DbNull_ReturnsNull()
+        {
+            // format 不参与 null 判定，同轨语义与无 format 重载一致
+            Assert.Null(DbValueConvert.ToDateTime(DBNull.Value, "yyyy-MM-dd"));
+            Assert.Null(DbValueConvert.ToDateTime(null, "yyyy-MM-dd"));
+        }
+
+        [Fact]
+        public void ToDateTime_WithFormat_ValueAlreadyTargetType_ReturnsAsIs()
+        {
+            // 值已是目标类型时原样返回，format 不参与
+            var dateTime = new DateTime(2026, 1, 2, 3, 4, 5);
+            Assert.Equal(dateTime, DbValueConvert.ToDateTime(dateTime, "yyyy-MM-dd"));
+        }
+
+        [Fact]
+        public void ToDateTime_WithFormat_NullOrBlankFormat_Throws()
+        {
+            // To 方法是格式解析专用入口，format 必填，null 与空白都是调用方错误
+            Assert.Throws<ArgumentNullException>(() => DbValueConvert.ToDateTime("2026-01-02", (string)null));
+            Assert.Throws<ArgumentException>(() => DbValueConvert.ToDateTime("2026-01-02", " "));
+            Assert.Throws<ArgumentException>(() => DbValueConvert.ToDateTime("2026-01-02", ""));
         }
 
         #endregion
@@ -263,7 +311,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Fact]
         public void AddParser_CustomType_UsesCustomParser()
         {
-            DbValueConvert.AddParser(typeof(CustomType), v => new CustomType { Value = v.ToString() });
+            DbValueConvert.AddParser(typeof(CustomType), (v, _) => new CustomType { Value = v.ToString() });
 
             var result = DbValueConvert.ChangeType<CustomType>("test");
 
@@ -277,7 +325,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         [Fact]
         public void RemoveParser_CustomType_RemovesParser()
         {
-            DbValueConvert.AddParser(typeof(CustomType), v => new CustomType { Value = v.ToString() });
+            DbValueConvert.AddParser(typeof(CustomType), (v, _) => new CustomType { Value = v.ToString() });
             DbValueConvert.RemoveParser(typeof(CustomType));
 
             // After removing, it should throw because CustomType is not a supported type
@@ -430,8 +478,21 @@ namespace Xbc.DbAccess.UnitTests.Common
             DbValueConvert.RemoveParser(typeof(DateTime));
             Assert.Equal(new DateTime(2024, 1, 15), DbValueConvert.ChangeType<DateTime>("2024-01-15"));
 
-            DbValueConvert.AddParser(typeof(DateTime), v => DateTime.Parse(v.ToString(), CultureInfo.InvariantCulture));
+            // 恢复必须与内置版等效（含 DateTimeOffset 取 UTC 与 format 精确解析分支），解析器字典为进程级静态状态，
+            // 简化版覆盖会丢失这些分支并影响后续依赖引擎的测试与运行时代码
+            DbValueConvert.AddParser(typeof(DateTime), (v, f) =>
+            {
+                if (v is DateTimeOffset dto)
+                    return dto.UtcDateTime;
+
+                return f != null
+                    ? DateTime.ParseExact(v.ToString(), f, CultureInfo.InvariantCulture)
+                    : DateTime.Parse(v.ToString(), CultureInfo.InvariantCulture);
+            });
             Assert.Equal(new DateTime(2024, 1, 15), DbValueConvert.ChangeType<DateTime>("2024-01-15"));
+            Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5), DbValueConvert.ChangeType<DateTime>(
+                new DateTimeOffset(2026, 1, 2, 11, 4, 5, TimeSpan.FromHours(8))));
+            Assert.Equal(new DateTime(2026, 1, 2), DbValueConvert.ToDateTime("2026|01|02", "yyyy|MM|dd"));
         }
 
         [Fact]
@@ -439,7 +500,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             // long 实现 IConvertible 且无内置解析器：自定义解析器只开放给非 IConvertible 类型或内置名单类型
             Assert.Throws<ArgumentException>(() =>
-                DbValueConvert.AddParser(typeof(long), v => v));
+                DbValueConvert.AddParser(typeof(long), (v, _) => v));
         }
 
         [Fact]

@@ -20,13 +20,11 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 会话状态重置命令：连接归还连接池时执行（单条命令，多语句以分号批合并为单往返），将会话恢复到"干净"状态后再入池复用，
         /// 概念对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>（该过程仅能由驱动在 TDS 层自动执行，应用代码不可调用）。
-        /// </summary>
-        /// <remarks>
         /// <para>默认返回 null，内置方言当前均未提供重置命令，会话残留由应用自行管理；
         /// 有需要的方言可重写返回可执行的复位命令（如 PostgreSQL 的 <c>DISCARD ALL</c>）；
         /// SQL Server 无 T-SQL 可调用的等价命令。</para>
         /// <para>命令执行失败时，连接按失效处理销毁重建。</para>
-        /// </remarks>
+        /// </summary>
         string SessionStateResetCommand { get; }
 
         /// <summary>
@@ -75,12 +73,10 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 批量插入是否优先使用"事务内逐条插入 + 命令复用"而非多值 INSERT。
-        /// </summary>
-        /// <remarks>
         /// <para>进程内嵌入式引擎（如 SQLite）多值 INSERT 的语句准备开销高于逐条复用执行，返回 true；
         /// 网络型数据库多值 INSERT 可摊薄往返，返回 false。</para>
         /// <para>仅影响执行策略与批次划分，不影响 SQL 生成与结果。</para>
-        /// </remarks>
+        /// </summary>
         bool PreferRowByRowBatchInsert { get; }
 
         /// <summary>
@@ -97,11 +93,9 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// LIKE 模式的通配符字符集，如 <c>"%_"</c>；SQL Server 为 <c>"%_["</c>（方括号字符类也是通配符）。
-        /// </summary>
-        /// <remarks>
         /// <para>翻译器对匹配值中的转义符 '!' 与此字符集逐一转义，其余字符按字面匹配。</para>
         /// <para>只声明真实通配符：Oracle 等方言的转义符后仅允许通配符或转义符自身（ORA-01424），多余的转义反而执行失败。</para>
-        /// </remarks>
+        /// </summary>
         string LikeWildcardCharacters { get; }
 
         /// <summary>

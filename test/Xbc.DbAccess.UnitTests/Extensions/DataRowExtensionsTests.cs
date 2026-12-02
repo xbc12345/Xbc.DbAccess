@@ -6,6 +6,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
     /// <summary>
     /// DataRowExtensions 按列名取值的单元测试：各类型转换、DBNull → null 语义、格式化解析与守卫异常。
     /// </summary>
+    [Collection("DbValueConvertStaticState")]
     public class DataRowExtensionsTests
     {
         #region 测试数据
@@ -153,13 +154,15 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             var row = BuildTable().Rows[0];
             Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5), row.GetDateTime("DateVal"));
 
-            // 格式化路径：以字符串值按 ParseExact 解析
+            // 格式化路径：以字符串值按 ParseExact 解析，解析同样统一走引擎
             var formatTable = new DataTable();
             formatTable.Columns.Add("DateVal", typeof(string));
             formatTable.Rows.Add("2026/01/02 03:04:05");
             Assert.Equal(new DateTime(2026, 1, 2, 3, 4, 5), formatTable.Rows[0].GetDateTime("DateVal", "yyyy/MM/dd HH:mm:ss"));
 
+            // format 路径的 DBNull 同轨语义与无 format 一致（引擎内短路）
             Assert.Null(BuildTable().Rows[1].GetDateTime("DateVal"));
+            Assert.Null(BuildTable().Rows[1].GetDateTime("DateVal", "yyyy-MM-dd"));
         }
 
         [Fact]
@@ -247,6 +250,64 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             Assert.Throws<InvalidCastException>(() => DbValueConvert.ChangeType<int>(DBNull.Value));
             Assert.Throws<InvalidCastException>(() => nullRow.GetFieldValue<int>("Int32Val"));
+        }
+
+        [Fact]
+        public void GetGuid_ByteArrayColumn_FollowsEngineParser()
+        {
+            // byte[](16 字节)来源经引擎解析器转换，与 DbValueConvert.ChangeType<Guid?> 同轨
+            var guid = new Guid("0123456789ABCDEF0123456789ABCDEF");
+            var bytesTable = new DataTable();
+            bytesTable.Columns.Add("GuidVal", typeof(byte[]));
+            bytesTable.Rows.Add(guid.ToByteArray());
+
+            Assert.Equal(guid, bytesTable.Rows[0].GetGuid("GuidVal"));
+            Assert.Equal(DbValueConvert.ChangeType<Guid?>(guid.ToByteArray()), bytesTable.Rows[0].GetGuid("GuidVal"));
+        }
+
+        [Fact]
+        public void GetDateTime_DateTimeOffsetSource_TakesUtcTime()
+        {
+            // 引擎 DateTime 解析器对 DateTimeOffset 来源取 UTC 时间（引擎直测，不绕 DataTable 存储）
+            var dto = new DateTimeOffset(2026, 1, 2, 11, 4, 5, TimeSpan.FromHours(8));
+            Assert.Equal(dto.UtcDateTime, DbValueConvert.ChangeType<DateTime?>(dto));
+
+            // DataRow.GetDateTime 与引擎同轨，以行内实际存储值为基准
+            var dtoTable = new DataTable();
+            dtoTable.Columns.Add("DateVal", typeof(DateTimeOffset));
+            dtoTable.Rows.Add(dto);
+
+            var stored = dtoTable.Rows[0]["DateVal"];
+            Assert.Equal(DbValueConvert.ChangeType<DateTime?>(stored), dtoTable.Rows[0].GetDateTime("DateVal"));
+        }
+
+        [Fact]
+        public void GetDateTimeOffset_DateTimeSource_FollowsEngineConversion()
+        {
+            // DataTable 的 DateTime 列默认 UnspecifiedLocal 模式，Kind 在存取中不可保真，
+            // 断言以从行内读出的实际存储值为基准，验证 GetDateTimeOffset 与引擎解析器同轨
+            var dtTable = new DataTable();
+            dtTable.Columns.Add("DateOffsetVal", typeof(DateTime));
+            dtTable.Rows.Add(new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+
+            var stored = (DateTime)dtTable.Rows[0]["DateOffsetVal"];
+            Assert.Equal(DbValueConvert.ChangeType<DateTimeOffset?>(stored), dtTable.Rows[0].GetDateTimeOffset("DateOffsetVal"));
+        }
+
+        [Fact]
+        public void GetXxx_MatchesEngineConversion()
+        {
+            // 引擎同源横切：GetXxx 与 DbValueConvert.ChangeType 对同一值的结果一致，后续引擎演进两侧同步变化
+            var row = BuildTable().Rows[0];
+            Assert.Equal(DbValueConvert.ChangeType<int?>(4000), row.GetInt32("Int32Val"));
+
+            // string 形态数值经引擎不变文化解析，跨类型读取与引擎同轨
+            var strTable = new DataTable();
+            strTable.Columns.Add("DecimalStr", typeof(string));
+            strTable.Columns.Add("DoubleStr", typeof(string));
+            strTable.Rows.Add("9.99", "2.5");
+            Assert.Equal(DbValueConvert.ChangeType<decimal?>("9.99"), strTable.Rows[0].GetDecimal("DecimalStr"));
+            Assert.Equal(DbValueConvert.ChangeType<double?>("2.5"), strTable.Rows[0].GetDouble("DoubleStr"));
         }
 
         [Fact]

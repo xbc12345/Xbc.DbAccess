@@ -8,6 +8,7 @@ namespace Xbc.DbAccess.UnitTests
     /// 可复用命令租约的参数重绑测试（SQLite 真库）：SQL 不变时值重绑热路径不得把值错绑进旧参数名，
     /// 参数名与既有命令不一致须触发全量重建，缺失变量的绑定结果交由驱动判定（SQLite 抛参数不足异常）。
     /// </summary>
+    [Collection("DbValueConvertStaticState")]
     public class ReusableCommandParameterRebindTests : IDisposable
     {
         private const string InsertSql = "INSERT INTO RebindProbe (a, b) VALUES (@a, @b)";

@@ -1,10 +1,12 @@
 using System.Data;
-using System.Globalization;
 
 namespace Xbc.DbAccess
 {
     /// <summary>
     /// 为 <see cref="DataRow"/> 提供按列名获取值的扩展方法。
+    /// <para>值转换统一走 <see cref="DbValueConvert"/> 引擎（不变文化、DBNull 与 null 同轨、内置解析器），
+    /// 与 <see cref="DbDataReaderExtensions"/> 的提供程序原生强类型读取是两套语义，差异源于
+    /// DataRow 没有原生按名强类型 API，取值必须经转换完成。</para>
     /// </summary>
     public static class DataRowExtensions
     {
@@ -18,8 +20,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            return value == DBNull.Value ? null : value.ToString();
+            return DbValueConvert.ChangeType<string>(row[columnName]);
         }
 
         /// <summary>
@@ -32,11 +33,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToBoolean(value);
+            return DbValueConvert.ChangeType<bool?>(row[columnName]);
         }
 
         /// <summary>
@@ -49,11 +46,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToByte(value);
+            return DbValueConvert.ChangeType<byte?>(row[columnName]);
         }
 
         /// <summary>
@@ -66,11 +59,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToInt16(value);
+            return DbValueConvert.ChangeType<short?>(row[columnName]);
         }
 
         /// <summary>
@@ -83,11 +72,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToInt32(value);
+            return DbValueConvert.ChangeType<int?>(row[columnName]);
         }
 
         /// <summary>
@@ -100,11 +85,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToInt64(value);
+            return DbValueConvert.ChangeType<long?>(row[columnName]);
         }
 
         /// <summary>
@@ -117,11 +98,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToSingle(value);
+            return DbValueConvert.ChangeType<float?>(row[columnName]);
         }
 
         /// <summary>
@@ -134,11 +111,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToDouble(value);
+            return DbValueConvert.ChangeType<double?>(row[columnName]);
         }
 
         /// <summary>
@@ -151,15 +124,11 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            return Convert.ToDecimal(value);
+            return DbValueConvert.ChangeType<decimal?>(row[columnName]);
         }
 
         /// <summary>
-        /// 获取指定列的值并转为 <see cref="Guid"/> 类型。
+        /// 获取指定列的值并转为 <see cref="Guid"/> 类型，byte[]（16 字节）来源（如 Oracle RAW(16)）由引擎解析器支持。
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
@@ -168,22 +137,20 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            // 值已是 Guid 时直接返回，避免绕字符串解析
-            return value is Guid guid ? guid : Guid.Parse(value.ToString());
+            return DbValueConvert.ChangeType<Guid?>(row[columnName]);
         }
 
         /// <summary>
-        /// 获取指定列的值并转为 <see cref="DateTime"/> 类型。
+        /// 获取指定列的值并转为 <see cref="DateTime"/> 类型，DateTimeOffset 来源取其 UTC 时间（与引擎解析器一致）。
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
         public static DateTime? GetDateTime(this DataRow row, string columnName)
         {
-            return GetDateTime(row, columnName, null, null);
+            Guard.ThrowIfNull(row, nameof(row));
+            Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
+
+            return DbValueConvert.ChangeType<DateTime?>(row[columnName]);
         }
 
         /// <summary>
@@ -191,31 +158,27 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <param name="format">日期时间格式字符串。</param>
+        /// <param name="format">日期时间格式字符串，经引擎校验非空白。</param>
         /// <param name="formatProvider">格式提供程序。</param>
         public static DateTime? GetDateTime(this DataRow row, string columnName, string format, IFormatProvider formatProvider = null)
         {
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            if (string.IsNullOrEmpty(format))
-                return DateTime.Parse(value.ToString(), CultureInfo.InvariantCulture);// 数据库字符串值区域无关，使用固定文化解析
-            else
-                return DateTime.ParseExact(value.ToString(), format, formatProvider ?? CultureInfo.CurrentCulture);
+            return DbValueConvert.ToDateTime(row[columnName], format, formatProvider);
         }
 
         /// <summary>
-        /// 获取指定列的值并转为 <see cref="DateTimeOffset"/> 类型。
+        /// 获取指定列的值并转为 <see cref="DateTimeOffset"/> 类型，DateTime 来源保留其 Kind（与引擎解析器一致）。
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
         public static DateTimeOffset? GetDateTimeOffset(this DataRow row, string columnName)
         {
-            return GetDateTimeOffset(row, columnName, null, null);
+            Guard.ThrowIfNull(row, nameof(row));
+            Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
+
+            return DbValueConvert.ChangeType<DateTimeOffset?>(row[columnName]);
         }
 
         /// <summary>
@@ -223,21 +186,14 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <param name="format">日期时间偏移格式字符串。</param>
+        /// <param name="format">日期时间偏移格式字符串，经引擎校验非空白。</param>
         /// <param name="formatProvider">格式提供程序。</param>
         public static DateTimeOffset? GetDateTimeOffset(this DataRow row, string columnName, string format, IFormatProvider formatProvider = null)
         {
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            if (string.IsNullOrEmpty(format))
-                return DateTimeOffset.Parse(value.ToString(), CultureInfo.InvariantCulture);// 数据库字符串值区域无关，使用固定文化解析
-            else
-                return DateTimeOffset.ParseExact(value.ToString(), format, formatProvider ?? CultureInfo.CurrentCulture);
+            return DbValueConvert.ToDateTimeOffset(row[columnName], format, formatProvider);
         }
 
         /// <summary>
@@ -247,7 +203,10 @@ namespace Xbc.DbAccess
         /// <param name="columnName">列名。</param>
         public static TimeSpan? GetTimeSpan(this DataRow row, string columnName)
         {
-            return GetTimeSpan(row, columnName, null, null);
+            Guard.ThrowIfNull(row, nameof(row));
+            Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
+
+            return DbValueConvert.ChangeType<TimeSpan?>(row[columnName]);
         }
 
         /// <summary>
@@ -255,21 +214,14 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <param name="format">时间跨度格式字符串。</param>
+        /// <param name="format">时间跨度格式字符串，经引擎校验非空白。</param>
         /// <param name="formatProvider">格式提供程序。</param>
         public static TimeSpan? GetTimeSpan(this DataRow row, string columnName, string format, IFormatProvider formatProvider = null)
         {
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            var value = row[columnName];
-            if (value == DBNull.Value)
-                return null;
-
-            if (string.IsNullOrEmpty(format))
-                return TimeSpan.Parse(value.ToString(), CultureInfo.InvariantCulture);// 数据库字符串值区域无关，使用固定文化解析
-            else
-                return TimeSpan.ParseExact(value.ToString(), format, formatProvider ?? CultureInfo.CurrentCulture);
+            return DbValueConvert.ToTimeSpan(row[columnName], format, formatProvider);
         }
 
         /// <summary>
@@ -284,8 +236,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            // DBNull 处理统一走 DbValueConvert 引擎（string 目标返回 null、可空类型返回 null、其余抛出），
-            // 与 DbParameterCollection.GetValue、ExecuteScalarAsync 的转换语义一致
+            // 与同文件其他 GetXxx、DbParameterCollection.GetValue、ExecuteScalarAsync 的转换语义一致，统一走引擎
             return (T)DbValueConvert.ChangeType(row[columnName], typeof(T));
         }
     }

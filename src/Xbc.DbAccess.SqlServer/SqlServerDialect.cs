@@ -35,12 +35,10 @@ namespace Xbc.DbAccess.SqlServer
 
         /// <summary>
         /// 会话状态重置命令：T-SQL 无用户级等价命令，返回 null（禁用回池会话重置）。
-        /// </summary>
-        /// <remarks>
         /// <para><c>sp_reset_connection</c> 是驱动内部对象，用户 T-SQL 显式调用恒报 Msg 208，导致每条连接归还即被销毁、池复用完全失效；
         /// 其复位行为仅由 Microsoft.Data.SqlClient 内置连接池内部触发。</para>
         /// <para>使用本框架池时会话状态（临时表、SET 选项等）透传给下一借用者，如有残留风险请改用内置池。</para>
-        /// </remarks>
+        /// </summary>
         public override string SessionStateResetCommand => null;
 
         /// <summary>

@@ -7,6 +7,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
     /// DbAccessExecuteExtensions（object 参数便捷重载）的单元测试：匿名对象/字典参数、
     /// CommandType 重载、标量泛型转换与参数构建辅助方法。
     /// </summary>
+    [Collection("DbValueConvertStaticState")]
     public class DbAccessExecuteExtensionsTests : Infrastructure.SqliteTestBase
     {
         [Fact]

@@ -6,12 +6,10 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展：插值孔一律转为数据库参数，值永不进入 SQL 文本。
-    /// </summary>
-    /// <remarks>
     /// <para>方法只接受 FormattableString 参数，调用点必须内联 $"" 书写；先物化字符串再传入会编译失败。</para>
     /// <para>插值孔只能是值（标量/集合/null），集合孔自动展开为 IN 参数列表。</para>
     /// <para>孔不能位于 SQL 字符串字面量内（参数引用在字面量内不生效，应把含通配符的整个模式作为孔值），也不能承载列名/表名等标识符语义。</para>
-    /// </remarks>
+    /// </summary>
     public static class DbAccessInterpolatedExtensions
     {
         /// <summary>插值参数基名：孔编号以此为前缀（fs_0、fs_1…），经方言 ParameterBuilder 补齐前缀后写入 SQL 骨架。</summary>

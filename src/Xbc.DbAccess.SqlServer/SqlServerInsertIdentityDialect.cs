@@ -17,12 +17,10 @@ namespace Xbc.DbAccess.SqlServer
 
         /// <summary>
         /// 获取 INSERT 语句自增 ID 的取回方式，SQL Server 2005（版本 9.0）起使用 OUTPUT 子句（结果集方式），更低的已知版本降级为 INSERT + SELECT SCOPE_IDENTITY() 两条语句。
-        /// </summary>
-        /// <remarks>
         /// <para>版本未知时选择 OUTPUT，在不支持的老版本上产生显式语法错误（立即可见）。</para>
         /// <para>保守降级的备用路径在本框架的执行形态下会静默返回 NULL，危害更大，故版本未知时指向显式失败的一方
         /// （INSERT 参数化经 sp_executesql 子作用域执行，SCOPE_IDENTITY 仅见当前作用域，与本语句拆为两条独立命令取不到）。</para>
-        /// </remarks>
+        /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息。</param>
         public InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo)
         {
