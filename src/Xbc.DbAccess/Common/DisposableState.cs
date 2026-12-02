@@ -27,7 +27,6 @@ namespace Xbc.DbAccess
         /// 否则释放过程中的并发访问会绕过仅检查 <see cref="IsDisposed"/> 的守卫。</para>
         /// </summary>
         /// <param name="objectName">对象名称。</param>
-        /// <exception cref="ObjectDisposedException">已释放或正在释放时抛出。</exception>
         public void ThrowIfDisposed(string objectName)
         {
             // volatile 读具备获取语义即可（发布语义由 TryDispose/Complete 的原子写保证），无需锁前缀指令

@@ -58,7 +58,6 @@ namespace Xbc.DbAccess
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
         /// <param name="dbType">参数数据库类型。</param>
-        /// <exception cref="ArgumentException">已存在同名的参数时抛出。</exception>
         public DbParameterCollection Add(string name, object value, DbType? dbType = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, value, dbType);
@@ -72,7 +71,6 @@ namespace Xbc.DbAccess
         /// <param name="name">参数名。</param>
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="size">参数长度（字符/字节数），null 时对变长字符串/二进制类型使用方言默认长度，定长字符串类型使用 4000。</param>
-        /// <exception cref="ArgumentException">已存在同名的参数时抛出。</exception>
         public DbParameterCollection AddOutput(string name, DbType dbType, int? size = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.Output, size);
@@ -85,7 +83,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="dbType">参数数据库类型。</param>
-        /// <exception cref="ArgumentException">已存在同名的参数时抛出。</exception>
         public DbParameterCollection AddReturnValue(string name, DbType dbType)
         {
             var parameter = parameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.ReturnValue);
@@ -101,7 +98,6 @@ namespace Xbc.DbAccess
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
         /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的变长字符串/二进制类型使用方言默认长度，定长字符串类型使用 4000。</param>
-        /// <exception cref="ArgumentException">已存在同名的参数时抛出。</exception>
         public DbParameterCollection Add(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, value, dbType, direction, size);
@@ -115,8 +111,6 @@ namespace Xbc.DbAccess
         /// 获取参数值。
         /// </summary>
         /// <param name="name">参数名。</param>
-        /// <exception cref="ArgumentNullException"><paramref name="name"/> 为 null。</exception>
-        /// <exception cref="ArgumentException"><paramref name="name"/> 为空或空白，或指定的参数不存在。</exception>
         public object GetValue(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -133,8 +127,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="name">参数名。</param>
-        /// <exception cref="ArgumentNullException"><paramref name="name"/> 为 null。</exception>
-        /// <exception cref="ArgumentException"><paramref name="name"/> 为空或空白，或指定的参数不存在。</exception>
         public T GetValue<T>(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));

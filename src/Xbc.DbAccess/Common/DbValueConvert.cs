@@ -67,7 +67,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="type">目标类型。</param>
         /// <param name="parser">解析函数。</param>
-        /// <exception cref="ArgumentException"><paramref name="type"/> 实现了 <see cref="IConvertible"/> 且无内置解析器时抛出。</exception>
         public static void AddParser(Type type, Func<object, string, object> parser)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -94,7 +93,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
-        /// <exception cref="InvalidCastException">null 或 DBNull 与目标类型不同轨时抛出（DBNull 与 null 同轨，引用类型与可空类型返回 null，非可空值类型抛出）。</exception>
         public static T ChangeType<T>(object value)
         {
             return (T)ChangeTypeCore(value, typeof(T), CultureInfo.InvariantCulture, null);
@@ -107,7 +105,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
         /// <param name="provider">格式提供程序。</param>
-        /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static T ChangeType<T>(object value, IFormatProvider provider)
         {
             return (T)ChangeTypeCore(value, typeof(T), provider, null);
@@ -155,7 +152,6 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="value">要转换的值。</param>
         /// <param name="targetType">目标类型。</param>
-        /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static object ChangeType(object value, Type targetType)
         {
             return ChangeTypeCore(value, targetType, CultureInfo.InvariantCulture, null);
@@ -168,7 +164,6 @@ namespace Xbc.DbAccess
         /// <param name="value">要转换的值。</param>
         /// <param name="targetType">目标类型。</param>
         /// <param name="provider">格式提供程序。</param>
-        /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
         public static object ChangeType(object value, Type targetType, IFormatProvider provider)
         {
             return ChangeTypeCore(value, targetType, provider, null);

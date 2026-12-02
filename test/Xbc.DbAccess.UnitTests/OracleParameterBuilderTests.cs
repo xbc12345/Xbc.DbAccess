@@ -23,6 +23,23 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         [Fact]
+        public void NormalizeValue_NullAndDBNull_BecomeDBNull()
+        {
+            // bulk 数组绑定路径不经参数层的 null 转换，null 与 DBNull 统一为 DBNull，其余方言原生路径有同等防护
+            Assert.Equal(DBNull.Value, OracleParameterBuilder.NormalizeValue(null));
+            Assert.Equal(DBNull.Value, OracleParameterBuilder.NormalizeValue(DBNull.Value));
+        }
+
+        [Fact]
+        public void NormalizeValue_BoolAndGuid_ConvertToOracleBindableTypes()
+        {
+            Assert.Equal(1m, OracleParameterBuilder.NormalizeValue(true));
+            Assert.Equal(0m, OracleParameterBuilder.NormalizeValue(false));
+            Assert.IsType<byte[]>(OracleParameterBuilder.NormalizeValue(Guid.NewGuid()));
+            Assert.Equal("text", OracleParameterBuilder.NormalizeValue("text"));
+        }
+
+        [Fact]
         public void ConfigureCommand_StripsLeadingColonFromParameterNames()
         {
             using (var command = new OracleCommand())

@@ -31,7 +31,6 @@ namespace Xbc.DbAccess.Oracle
         /// 正常不会走到此方法，异常仅作为误用路径的防御。</para>
         /// </summary>
         /// <param name="quotedColumn">自增 ID 列别名。</param>
-        /// <exception cref="NotSupportedException">Oracle 不支持通过 SELECT 语句获取自增 ID。</exception>
         public string SelectLastInsertId(string quotedColumn)
         {
             throw new NotSupportedException("Oracle 提供程序不支持通过 SELECT 语句获取自增 ID：请使用 RETURNING INTO 子句，或在插入前通过序列 NEXTVAL 显式生成主键。");

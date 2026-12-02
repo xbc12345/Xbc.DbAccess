@@ -33,12 +33,16 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// Oracle 参数值域转换：bool 转换为 decimal 的 1/0（Oracle 无原生布尔类型）；Guid 转换为 16 字节数组
+        /// Oracle 参数值域转换，null 统一为 DBNull（bulk 数组绑定路径不经参数层的 null 转换，与其余方言原生路径的 null 行为一致），
+        /// bool 转换为 decimal 的 1/0（Oracle 无原生布尔类型），Guid 转换为 16 字节数组
         /// （ODP.NET 拒绝 Guid 直接绑定，RAW(16) 列语义按字节绑定），其余值原样返回，单条与 bulk 两条写入路径共用。
         /// </summary>
         /// <param name="value">参数值。</param>
         internal static object NormalizeValue(object value)
         {
+            if (value == null || value == DBNull.Value)
+                return DBNull.Value;
+
             if (value is bool b)
                 return b ? 1m : 0m;
 

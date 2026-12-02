@@ -74,7 +74,8 @@ namespace Xbc.DbAccess.Oracle
                     var columnValues = new object[rows.Count];
                     for (int r = 0; r < rows.Count; r++)
                     {
-                        // 值域转换（bool → 1/0 decimal、Guid → 16 字节数组，ODP.NET 拒绝两者直接绑定），与单条路径共用 OracleParameterBuilder.NormalizeValue
+                        // 值域转换（null 统一为 DBNull、bool → 1/0 decimal、Guid → 16 字节数组，
+                        // ODP.NET 拒绝后两者直接绑定），与单条路径共用 OracleParameterBuilder.NormalizeValue
                         columnValues[r] = OracleParameterBuilder.NormalizeValue(rows[r][i]);
                     }
 

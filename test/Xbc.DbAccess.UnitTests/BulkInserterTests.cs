@@ -222,6 +222,28 @@ namespace Xbc.DbAccess.UnitTests
 
         #endregion
 
+        #region 行值 null 的数据表承接
+
+        [Fact]
+        public void BuildDataTable_NullRowElement_BecomesDBNull()
+        {
+            // 原生 bulk 路径（SqlBulkCopy/MySqlBulkCopy）以 DataTable 为数据源，null 元素由 DataTable 自动转为 DBNull，
+            // 与「行值已转换为数据库值（null 统一为 DBNull）」的契约兼容，null 行值不会以裸引用进入驱动层
+            var columns = new List<BulkInsertColumn>
+            {
+                new BulkInsertColumn("Id", typeof(int)),
+                new BulkInsertColumn("Name", typeof(string))
+            };
+            var context = new BulkInsertContext(null, "Users", columns, new List<object[]> { new object[] { null, null } });
+
+            var dataTable = context.BuildDataTable();
+
+            Assert.True(dataTable.Rows[0].IsNull(0));
+            Assert.True(dataTable.Rows[0].IsNull(1));
+        }
+
+        #endregion
+
         /// <summary>
         /// 创建最小 bulk 插入上下文（单列单行）。
         /// </summary>

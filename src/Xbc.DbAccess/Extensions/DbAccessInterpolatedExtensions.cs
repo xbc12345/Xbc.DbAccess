@@ -106,8 +106,6 @@ namespace Xbc.DbAccess
         /// <param name="dbAccess">数据库访问接口（取方言参数构建器的前缀约定）。</param>
         /// <param name="interpolatedSql">插值 SQL。</param>
         /// <returns>替换后的 SQL 文本与参数字典（无孔时字典为 null）。</returns>
-        /// <exception cref="ArgumentException">孔编号超出值数组（骨架与值不一致）或骨架非法。</exception>
-        /// <exception cref="NotSupportedException">孔位于 SQL 字符串字面量内。</exception>
         internal static (string Sql, Dictionary<string, object> Parameters) BuildInterpolated(IDbAccess dbAccess, FormattableString interpolatedSql)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));

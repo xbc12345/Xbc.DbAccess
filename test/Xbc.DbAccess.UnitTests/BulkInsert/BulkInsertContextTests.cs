@@ -24,7 +24,8 @@ namespace Xbc.DbAccess.UnitTests.BulkInsert
             var context = new BulkInsertContext(null, "AnyTable", columns, rows);
 
             // 长度契约在单次枚举循环内校验，避免 DataTable 静默补 DBNull 落库；异常消息携带行号
-            var exception = Assert.Throws<ArgumentException>(() => context.BuildDataTable());
+            // 行数据是已构造上下文的属性而非本方法参数，数据无效归对象状态错误（InvalidOperationException）
+            var exception = Assert.Throws<InvalidOperationException>(() => context.BuildDataTable());
 
             Assert.Contains("第 1 行", exception.Message);
         }

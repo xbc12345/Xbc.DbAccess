@@ -51,7 +51,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 将列集与行数据构建为 <see cref="DataTable"/>（列类型取列描述统一后的 CLR 类型），供以 DataTable 为数据源的原生 bulk API 使用。行数据此时物化。
         /// </summary>
-        /// <exception cref="ArgumentException">行数据的数组长度与目标列数不一致。</exception>
         public DataTable BuildDataTable()
         {
             var table = new DataTable();
@@ -65,7 +64,7 @@ namespace Xbc.DbAccess
             {
                 // 长度契约在单次枚举循环内校验，避免 DataTable 静默补 DBNull 落库
                 if (row.Length != table.Columns.Count)
-                    throw new ArgumentException($"bulk 插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {Columns.Count} 不一致。", nameof(Rows));
+                    throw new InvalidOperationException($"bulk 插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {Columns.Count} 不一致。");
 
                 table.Rows.Add(row);
                 rowIndex++;

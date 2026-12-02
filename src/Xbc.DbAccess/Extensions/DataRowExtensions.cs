@@ -230,7 +230,6 @@ namespace Xbc.DbAccess
         /// <typeparam name="T">值的类型。</typeparam>
         /// <param name="row">数据行。</param>
         /// <param name="columnName">列名。</param>
-        /// <exception cref="InvalidCastException">列值为 DBNull 且目标类型不可接受 null（非可空值类型或非 string 引用类型）时抛出。</exception>
         public static T GetFieldValue<T>(this DataRow row, string columnName)
         {
             Guard.ThrowIfNull(row, nameof(row));
