@@ -372,6 +372,29 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         [Fact]
+        public void ChangeType_UndefinedEnumNumber_PassesSilently()
+        {
+            // 引擎契约的另一面：数字路径不做成员名单校验（Enum.Parse 数字语义），未定义值静默产出未定义成员；
+            // 名称路径显式失败而数字路径静默的不对称为有意保留，有损防护在内部策略层
+            var result = DbValueConvert.ChangeType<SampleColor>(999);
+
+            Assert.Equal((SampleColor)999, result);
+        }
+
+        [Fact]
+        public void ChangeType_DBNullToReferenceType_ReturnsNull()
+        {
+            // DBNull 与 null 同轨（SQL null 的两个载体形态），引用类型与可空类型一律 null，非可空值类型抛出
+            Assert.Null(DbValueConvert.ChangeType<Version>(DBNull.Value));
+        }
+
+        [Fact]
+        public void ChangeType_NullToReferenceType_ReturnsNull()
+        {
+            Assert.Null(DbValueConvert.ChangeType<Version>(null));
+        }
+
+        [Fact]
         public void ChangeType_LossyFractionalToInt_ConvertsSilently()
         {
             // 引擎契约：无有损防护（doc 声明），小数静默取整；实体列值的有损防护在内部策略层

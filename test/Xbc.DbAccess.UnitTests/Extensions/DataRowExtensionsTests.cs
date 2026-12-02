@@ -211,14 +211,42 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void GetFieldValue_NonNullable_DbNull_ThrowsInvalidCastException()
+        public void GetFieldValue_NonNullableValueType_DbNull_ThrowsInvalidCastException()
         {
             var nullRow = BuildTable().Rows[1];
 
-            // 非可空类型（含 string 引用类型）+ DBNull 抛 InvalidCastException
-            var ex = Assert.Throws<InvalidCastException>(() => nullRow.GetFieldValue<int>("Int32Val"));
-            Assert.Contains("Int32Val", ex.Message);
-            Assert.Throws<InvalidCastException>(() => nullRow.GetFieldValue<string>("StrVal"));
+            // 非可空值类型 + DBNull 抛 InvalidCastException（引擎轨道，消息由 DbValueConvert 统一产出）
+            Assert.Throws<InvalidCastException>(() => nullRow.GetFieldValue<int>("Int32Val"));
+        }
+
+        [Fact]
+        public void GetFieldValue_String_DbNull_ReturnsNull()
+        {
+            var nullRow = BuildTable().Rows[1];
+
+            // string 目标 + DBNull 返回 null，与 GetValue<string>、GetString 的 DBNull 语义一致
+            Assert.Null(nullRow.GetFieldValue<string>("StrVal"));
+        }
+
+        [Fact]
+        public void DBNull_ConsistentAcrossValueConvertPaths()
+        {
+            var nullRow = BuildTable().Rows[1];
+
+            // DBNull 同轨契约横切各转换路径：引用类型（含 string）与可空值类型一律 null，非可空值类型抛 InvalidCastException，
+            // 引擎、DataRow.GetFieldValue、DataRow.GetXxx 三类路径对同一值和目标类型结果一致
+            Assert.Null(DbValueConvert.ChangeType<string>(DBNull.Value));
+            Assert.Null(DbValueConvert.ChangeType<Version>(DBNull.Value));
+            Assert.Null(DbValueConvert.ChangeType<int?>(DBNull.Value));
+            Assert.Null(nullRow.GetFieldValue<string>("StrVal"));
+            Assert.Null(nullRow.GetFieldValue<int?>("Int32Val"));
+            Assert.Null(nullRow.GetString("StrVal"));
+            Assert.Null(nullRow.GetInt32("Int32Val"));
+            Assert.Null(nullRow.GetDateTime("DateVal"));
+            Assert.Null(nullRow.GetGuid("GuidVal"));
+
+            Assert.Throws<InvalidCastException>(() => DbValueConvert.ChangeType<int>(DBNull.Value));
+            Assert.Throws<InvalidCastException>(() => nullRow.GetFieldValue<int>("Int32Val"));
         }
 
         [Fact]

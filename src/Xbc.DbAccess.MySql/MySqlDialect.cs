@@ -2,9 +2,11 @@ namespace Xbc.DbAccess.MySql
 {
     /// <summary>
     /// MySQL 方言实现。
+    /// </summary>
+    /// <remarks>
     /// <para>架构支持、OFFSET/FETCH 能力探测、批量插入策略、纯量 SELECT FROM 子句、AVG 聚合表达式与空串语义等成员与基类默认实现一致，直接继承。</para>
     /// <para>标识符引用为反引号形态，分页子句为 LIMIT 家族形态，两者与基类默认不同，须重写。</para>
-    /// </summary>
+    /// </remarks>
     internal sealed class MySqlDialect : SqlDialectBase
     {
         /// <summary>
@@ -34,6 +36,8 @@ namespace Xbc.DbAccess.MySql
         /// <summary>
         /// 会话状态重置命令：MySQL 协议级有 COM_RESET_CONNECTION（5.7+ 引入）但为二进制协议命令、无 SQL 形态，
         /// 以单条多语句批模拟重置（单往返）。
+        /// </summary>
+        /// <remarks>
         /// <para><c>ROLLBACK</c> 必须位于批首：残留事务须回滚丢弃（<c>SET autocommit = 1</c> 会隐式提交活动事务，不能顶替回滚语义），
         /// 其后为字符集与会话变量复位；批内执行顺序与服务端按序执行保证与逐条执行一致。</para>
         /// <para>任一语句失败由调用方将连接按失效销毁，与逐条执行的失败语义相同。</para>
@@ -42,7 +46,7 @@ namespace Xbc.DbAccess.MySql
         /// <para>autocommit 与字符集（SET NAMES）的残留必须复位：autocommit=0 残留会让下一个借用者的语句进入未提交事务并被回滚（数据丢失）；
         /// 字符集残留影响文本编码。</para>
         /// <para>临时表（会话级存续，无法枚举清理，连接销毁时自动释放）与用户变量（@v）不在复位范围。</para>
-        /// </summary>
+        /// </remarks>
         public override string SessionStateResetCommand { get; } =
             "ROLLBACK; SET NAMES DEFAULT; SET SESSION autocommit = 1, SESSION sql_mode = DEFAULT, SESSION time_zone = DEFAULT";
 

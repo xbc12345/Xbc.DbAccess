@@ -20,7 +20,8 @@ namespace Xbc.DbAccess
         private readonly long createdAtTimestamp = StopwatchClock.ElapsedTicks;// 创建时刻的共享单调时钟时间戳，用于最大寿命判定（不受系统时间调整影响）
 
         /// <summary>
-        /// 连接空闲时长（共享单调时钟，不受系统时间调整影响），即最后一次激活（打开或复用）距现在的时长，用于健康检查跳过间隔与空闲清理判定。
+        /// 连接空闲时长（共享单调时钟，不受系统时间调整影响），即最后一次激活（打开或复用）或归还入池距现在的时长，
+        /// 用于健康检查跳过间隔与空闲清理判定；归还入池时刷新，借出期间的持有时长不计入空闲时长。
         /// </summary>
         internal TimeSpan IdleDuration => StopwatchClock.GetDurationFrom(Interlocked.Read(ref lastActiveTimestamp));
 
@@ -165,6 +166,15 @@ namespace Xbc.DbAccess
 
             // 成功回收，状态改为 Recycled
             Interlocked.CompareExchange(ref state, State_Recycled, State_Recycling);
+        }
+
+        /// <summary>
+        /// 空闲时钟重新起算（刷新最近活动时间为当前时刻）。连接归还入池时调用，空闲时长自归还起算，
+        /// 借出期间的持有时长不计入空闲清理判定，长借出连接归还后仍获得完整的空闲保留期。
+        /// </summary>
+        internal void RestartIdleClock()
+        {
+            Interlocked.Exchange(ref lastActiveTimestamp, StopwatchClock.ElapsedTicks);
         }
 
         /// <summary>

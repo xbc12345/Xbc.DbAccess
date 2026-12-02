@@ -6,10 +6,12 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 嵌套事务管理器，管理 <see cref="NestedDbTransaction"/> 的生命周期。
+    /// </summary>
+    /// <remarks>
     /// <para>已存在活动事务时再次开启将创建子事务（保存点实现），复用父事务的连接和事务对象。</para>
     /// <para>事务应按后进先出（LIFO）顺序完成；违例完成的事务及其上层的子事务会被记录日志并一并移除，不抛异常，避免异常从 Dispose 流程逃逸导致内部事务与连接泄漏。</para>
     /// <para>注意：非线程安全，设计为单个调用流程内使用，并发开启事务会相互嵌套进同一个栈，导致保存点语义错误。</para>
-    /// </summary>
+    /// </remarks>
     internal sealed class NestedDbTransactionManager : DisposableBase, IDbTransactionManager
     {
         private readonly IDbConnectionManager connectionManager;

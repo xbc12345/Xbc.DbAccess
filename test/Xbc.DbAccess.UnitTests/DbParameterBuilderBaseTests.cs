@@ -5,8 +5,8 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// DbParameterBuilderBase 的单元测试：显式 size 优先、输出类方向的字符串/二进制参数默认长度 4000、
-    /// 非字符串类型与输入方向不应用默认值（stub 工厂消除方言差异）。
+    /// DbParameterBuilderBase 的单元测试：显式 size 优先、输出类方向的变长字符串/二进制参数默认长度可被方言覆写、
+    /// 定长字符串固定 4000、非字符串类型与输入方向不应用默认值（stub 工厂消除方言差异）。
     /// </summary>
     public class DbParameterBuilderBaseTests
     {
@@ -40,6 +40,20 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             public override DbProviderFactory ProviderFactory => new StubProviderFactory();
+        }
+
+        private sealed class MaxVariableLengthBuilder : DbParameterBuilderBase
+        {
+            public MaxVariableLengthBuilder()
+                : base("@")
+            {
+            }
+
+            public override DbProviderFactory ProviderFactory => new StubProviderFactory();
+
+            protected override int DefaultVariableLengthOutputSize => -1;
+
+            protected override int DefaultBinaryOutputSize => -1;
         }
 
         #endregion
@@ -84,6 +98,22 @@ namespace Xbc.DbAccess.UnitTests
             var parameter = builder.CreateParameter("P", DBNull.Value, dbType, ParameterDirection.Output);
 
             Assert.Equal(0, parameter.Size);
+        }
+
+        [Theory]
+        [InlineData(DbType.String, -1)]
+        [InlineData(DbType.AnsiString, -1)]
+        [InlineData(DbType.Binary, -1)]
+        [InlineData(DbType.StringFixedLength, 4000)]
+        [InlineData(DbType.AnsiStringFixedLength, 4000)]
+        public void CreateParameter_OutputTypesWithoutSize_UsesOverriddenVariableLengthDefault(DbType dbType, int expectedSize)
+        {
+            var builder = new MaxVariableLengthBuilder();
+
+            // 变长类型取方言覆写的默认值（SQL Server 为 -1 即 MAX），定长类型固定 4000 不受覆写影响
+            var parameter = builder.CreateParameter("P", DBNull.Value, dbType, ParameterDirection.Output);
+
+            Assert.Equal(expectedSize, parameter.Size);
         }
 
         [Fact]

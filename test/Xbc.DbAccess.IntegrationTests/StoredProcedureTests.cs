@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 存储过程真库测试（SQL Server 专属：执行非查询/查询存储过程、输出参数、输入输出参数、返回值、
-    /// 事务结合、TryGetValue、多结果集与错误传播）。
+    /// 事务结合、TryGetValue、多结果集与错误传播、参数按名绑定、结果集之后输出取值、变长输出默认长度）。
     /// <para>用例失败显式报错、不吞异常；环境不可用由 <see cref="SqlServerOnlyFactAttribute"/> 统一跳过。</para>
     /// <para>测试表与存储过程均使用本类专属名称（同类内串行执行），每方法前重建过程保证幂等。</para>
     /// </summary>
@@ -34,7 +34,7 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task DisposeAsync()
         {
             // 过程与表逐个清理，对象不存在时忽略（SQL Server 16sp3+/2019 前无 DROP IF EXISTS 对过程的部分版本兼容）
-            foreach (var procedureName in new[] { "sp_XbcIt_Insert", "sp_XbcIt_Query", "sp_XbcIt_Output", "sp_XbcIt_InputOutput", "sp_XbcIt_ReturnValue", "sp_XbcIt_Async", "sp_XbcIt_Transaction", "sp_XbcIt_TryGetValue", "sp_XbcIt_MultipleResultSets", "sp_XbcIt_Error" })
+            foreach (var procedureName in new[] { "sp_XbcIt_Insert", "sp_XbcIt_Query", "sp_XbcIt_Output", "sp_XbcIt_InputOutput", "sp_XbcIt_ReturnValue", "sp_XbcIt_Async", "sp_XbcIt_Transaction", "sp_XbcIt_TryGetValue", "sp_XbcIt_MultipleResultSets", "sp_XbcIt_Error", "sp_XbcIt_ParamOrder", "sp_XbcIt_OutputTiming", "sp_XbcIt_XmlOutput", "sp_XbcIt_MaxStringOutput" })
             {
                 try
                 {
@@ -286,6 +286,93 @@ namespace Xbc.DbAccess.IntegrationTests
                 END");
 
             await Assert.ThrowsAnyAsync<Exception>(() => DbAccess.ExecuteNonQueryProcedureAsync("sp_XbcIt_Error"));
+        }
+
+        [SqlServerOnlyFact]
+        public async Task ExecuteQueryProcedure_BindsParametersByName_RegardlessOfAddOrder()
+        {
+            await RecreateProcedureAsync("sp_XbcIt_ParamOrder", @"
+                    @A INT,
+                    @B INT
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT @A AS AValue, @B AS BValue;
+                END");
+
+            // 逆序添加参数，按名绑定（SQL Server RPC 具名参数、Oracle 强制 BindByName、MySQL/Npgsql 原生按名）下值不错位
+            var result = await DbAccess.ExecuteQueryProcedureAsync("sp_XbcIt_ParamOrder",
+                DbAccess.NewParameters()
+                    .Add("B", 2)
+                    .Add("A", 1)
+                    .ToArray());
+
+            Assert.Equal(1, result.DataSet.Tables[0].Rows[0]["AValue"]);
+            Assert.Equal(2, result.DataSet.Tables[0].Rows[0]["BValue"]);
+        }
+
+        [SqlServerOnlyFact]
+        public async Task ExecuteQueryProcedure_FillsOutputParameterSet_AfterResultSet()
+        {
+            await RecreateProcedureAsync("sp_XbcIt_OutputTiming", @"
+                    @OutValue INT OUTPUT,
+                    @InputValue INT
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SELECT @InputValue AS X;
+                    SET @OutValue = @InputValue + 100;
+                END");
+
+            // 输出参数在结果集之后赋值且声明在输入参数之前，DataAdapter.Fill 消费完结果集关闭 reader 后取值
+            var result = await DbAccess.ExecuteQueryProcedureAsync("sp_XbcIt_OutputTiming",
+                DbAccess.NewParameters()
+                    .AddOutput("OutValue", DbType.Int32)
+                    .Add("InputValue", 1)
+                    .ToArray());
+
+            Assert.Equal(101, result.OutputParameters.GetValue<int>("OutValue"));
+            Assert.Equal(1, result.DataSet.Tables[0].Rows[0]["X"]);
+        }
+
+        [SqlServerOnlyFact]
+        public async Task ExecuteNonQueryProcedure_XmlOutputParameter_WithoutSize_FillsValue()
+        {
+            await RecreateProcedureAsync("sp_XbcIt_XmlOutput", @"
+                    @XmlOut XML OUTPUT
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SET @XmlOut = ''<root><item>1</item></root>'';
+                END");
+
+            // XML 类型不在变长默认长度列表内，Size=0 由驱动按 MAX 原生处理
+            var result = await DbAccess.ExecuteNonQueryProcedureAsync("sp_XbcIt_XmlOutput",
+                DbAccess.NewParameters()
+                    .AddOutput("XmlOut", DbType.Xml)
+                    .ToArray());
+
+            Assert.Contains("<root>", result.OutputParameters.GetValue<string>("XmlOut"));
+        }
+
+        [SqlServerOnlyFact]
+        public async Task ExecuteNonQueryProcedure_MaxStringOutput_WithoutSize_ReturnsFullValue()
+        {
+            await RecreateProcedureAsync("sp_XbcIt_MaxStringOutput", @"
+                    @Msg NVARCHAR(MAX) OUTPUT
+                AS
+                BEGIN
+                    SET NOCOUNT ON;
+                    SET @Msg = REPLICATE(CAST(N''a'' AS NVARCHAR(MAX)), 5000);
+                END");
+
+            // 变长输出参数默认 Size 为方言默认值（SQL Server 为 -1 即 MAX），未显式指定长度也不截断
+            var result = await DbAccess.ExecuteNonQueryProcedureAsync("sp_XbcIt_MaxStringOutput",
+                DbAccess.NewParameters()
+                    .AddOutput("Msg", DbType.String)
+                    .ToArray());
+
+            Assert.Equal(5000, (result.OutputParameters.GetValue<string>("Msg") ?? string.Empty).Length);
         }
     }
 }

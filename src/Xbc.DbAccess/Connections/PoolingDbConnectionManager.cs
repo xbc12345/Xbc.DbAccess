@@ -6,14 +6,17 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 池化数据库连接管理器，维护连接池以复用数据库连接。
+    /// </summary>
+    /// <remarks>
     /// <para>连接使用完毕后归还到池中等待复用。以信号量控制借出名额，等待者由连接回收或销毁时归还名额唤醒，而非超时轮询。</para>
     /// <para>名额账目模型（名额跟借用者走，与连接来源无关）：
     /// ①每次借用领一张名额，无论连接取自空闲队列还是现场新建；②预创建连接是免费库存，创建时不消耗名额，首个借用者为其消耗；
     /// ③回收时连接入空闲队列并归还名额，此后该空闲连接的名额以「已归还」形式滞留在池，等待复用者重新消耗。</para>
-    /// <para>任何时刻均有 信号量当前名额数 = MaxPoolSize − 活动连接数；存活连接总数恒不超过 MaxPoolSize
-    /// （名额先扣后取，借用者先耗尽空闲队列再创建）。</para>
+    /// <para>任何时刻均有 信号量当前名额数 = MaxPoolSize − 活动连接数；
+    /// 存活连接总数恒不超过 MaxPoolSize（名额先扣后取，借用者先耗尽空闲队列再创建）。
+    /// 预热超时转按需创建的窗口内，预热任务入库前经名额检查放弃库存，极端并发竞态下允许短暂超限少量连接，由空闲清理与超龄淘汰收敛。</para>
     /// <para>MinPoolSize 决定冷启动预创建的库存量并作为空闲清理下限；MaxPoolSize 经名额限制同时在借的连接数，与库存无关。</para>
-    /// </summary>
+    /// </remarks>
     internal sealed class PoolingDbConnectionManager : DbConnectionManagerBase
     {
         private readonly DbConnectionPoolOptions poolOptions;
@@ -90,6 +93,16 @@ namespace Xbc.DbAccess
                     {
                         connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
 
+                        // 预热超时转按需创建后，预热任务可能在名额被按需创建耗尽后才完成，此时入库会使
+                        // 存活连接超出 MaxPoolSize 上限；名额已耗尽时退订生命周期事件后直接销毁，不留
+                        // 统计与追踪痕迹。判断与入库间无原子性，极端并发下仍可能短暂超限少量连接，由空闲清理与超龄淘汰收敛
+                        if (connectionSemaphore.CurrentCount == 0)
+                        {
+                            connection.LifecycleEnded -= Connection_LifecycleEnded;
+                            connection.ActualDispose();
+                            return;
+                        }
+
                         // 预创建连接未经借用直接入池（免费库存），登记追踪后立即标记回收，状态与入池语义一致，
                         // 滞留 Acquired 会被泄漏判定按借出未还误报；先追踪再入队，避免并发借用者取走刚入队
                         // 的连接时 MarkReacquired 落空（连接尚未登记，产生误报日志且丢失复用计数）
@@ -115,10 +128,12 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 按需预热连接池（预创建 MinPoolSize 个空闲连接）。
+        /// </summary>
+        /// <remarks>
         /// <para>预创建移出构造函数以避免阻塞构造，首个借用请求触发同步预热；并发请求经 Exchange 去重后
         /// 跳过预热直接按需创建，不等待预热完成。已预热稳态经 volatile 读快速返回（借用热路径无原子写）。</para>
         /// <para>预热是尽力而为的库存优化，不承载容量语义（容量由名额信号量独立保证）。</para>
-        /// </summary>
+        /// </remarks>
         private void EnsurePoolWarmedUp()
         {
             // 稳态快速返回：已预热后每次借用仅一次 volatile 读（Exchange 是原子写，不放在稳态热路径上）
@@ -334,7 +349,9 @@ namespace Xbc.DbAccess
                 }
             }
 
+            // 空闲计时自归还起算（在会话重置完成后刷新，重置耗时同样不计入空闲）
             connectionTracker.MarkRecycled(connectionId);
+            connection.RestartIdleClock();
             statistics.RecordRecycled();
 
             // 入队时连接状态可能是 Open、Broken 或 Closed

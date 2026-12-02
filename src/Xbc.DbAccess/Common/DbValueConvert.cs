@@ -80,7 +80,7 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
-        /// <exception cref="InvalidCastException">无法转换时抛出。</exception>
+        /// <exception cref="InvalidCastException">null 或 DBNull 与目标类型不同轨时抛出（DBNull 与 null 同轨，引用类型与可空类型返回 null，非可空值类型抛出）。</exception>
         public static T ChangeType<T>(object value)
         {
             return (T)ChangeType(value, typeof(T), CultureInfo.InvariantCulture);
@@ -132,31 +132,22 @@ namespace Xbc.DbAccess
             Type conversionType = underlyingType ?? targetType;
             bool isNullable = underlyingType != null;
 
-            // 处理 null 值
-            if (value == null)
+            // null 与 DBNull 同轨（SQL null 的两个载体形态）：引用类型与可空类型返回 null，非可空值类型抛出；
+            // string 不再特判，与其他引用类型一致由本分支处理
+            if (value == null || value is DBNull)
             {
                 if (conversionType == typeof(DBNull))
                     return DBNull.Value;
-                else if (!conversionType.IsValueType || isNullable)
+
+                if (!conversionType.IsValueType || isNullable)
                     return null;
-                else
-                    throw new InvalidCastException($"无法将 null 转换为类型 '{targetType}'。");
+
+                throw new InvalidCastException($"无法将 null 或 DBNull 转换为类型 '{targetType}'。");
             }
 
             // 值已是目标类型时原样返回
             if (value.GetType() == conversionType)
                 return value;
-
-            // 处理 DBNull
-            if (value is DBNull)
-            {
-                if (conversionType == typeof(string))
-                    return null;
-                else if (isNullable)
-                    return null;
-                else
-                    throw new InvalidCastException($"无法将 DBNull 转换为类型 '{targetType}'。");
-            }
 
             // 空字符串对可空类型视为 null，非可空类型继续走正常转换（可能抛出异常）
             if (isNullable && value is string str && string.IsNullOrEmpty(str))

@@ -205,7 +205,7 @@ namespace Xbc.DbAccess
         /// <param name="name">参数名。</param>
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向，默认值为 <see cref="ParameterDirection.Output"/>。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的字符串/二进制参数使用默认值 4000。</param>
+        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的变长字符串/二进制参数使用方言默认长度，定长字符串类型使用 4000。</param>
         public static DbParameter CreateOutputParameter(this IDbAccess dbAccess, string name, DbType? dbType, ParameterDirection direction = ParameterDirection.Output, int? size = null)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));

@@ -139,6 +139,37 @@ namespace Xbc.DbAccess.UnitTests
             var rowsAffected = await dbAccess.ExecuteNonQueryAsync(InsertSql, parameters);
             Assert.Equal(0, rowsAffected);
         }
+
+        public static TheoryData<object> ScalarCarriers => new TheoryData<object>
+        {
+            "误传字符串", 100, 3.14, true, 123.45m,
+            new DateTime(2024, 1, 15), new DateTimeOffset(2024, 1, 15, 8, 0, 0, TimeSpan.Zero),
+            TimeSpan.FromMinutes(5), Guid.NewGuid(),
+            new byte[] { 1, 2, 3 }, (int?)42, SampleDirection.Input,
+            new SamplePoint(1, 2), (Id: 7, Name: "x")
+        };
+
+        [Theory]
+        [MemberData(nameof(ScalarCarriers))]
+        public void ConvertToDbParameters_基础标量参数_抛出明确异常(object param)
+        {
+            using var dbAccess = CreateDbAccess();
+            var sql = "SELECT 1";
+
+            // 基础标量（值类型/string/数组）的反射属性枚举要么为空产出空参数（param 被静默忽略），
+            // 要么枚举出 Year/Item1 等语义无关成员，分发链尾部拦截为明确报错
+            var exception = Assert.Throws<ArgumentException>(() =>
+                dbAccess.ConvertToDbParameters(param, ref sql));
+
+            Assert.Contains("不支持基础类型", exception.Message);
+        }
+
+        private enum SampleDirection
+        {
+            Input
+        }
+
+        private readonly record struct SamplePoint(int X, int Y);
     }
 
     #region 带归属校验的模拟管道

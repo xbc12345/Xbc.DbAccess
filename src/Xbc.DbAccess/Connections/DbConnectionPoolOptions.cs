@@ -27,20 +27,24 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 连接最大寿命，超过该寿命的连接在回收时销毁换新、激活与定时清理时淘汰，默认值为 30 分钟。
+        /// </summary>
+        /// <remarks>
         /// <para>防止 NAT、负载均衡器或数据库侧静默断链产生的僵尸连接流入借用者，一直被借用的长寿命连接也会在归还池时被换新。</para>
         /// <para><see cref="TimeSpan.Zero"/> 表示不限制寿命，清理超龄连接时不受 <see cref="MinPoolSize"/> 下限保护，寿命上限优先。</para>
-        /// </summary>
+        /// </remarks>
         public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
         /// <summary>
         /// 是否在连接归还连接池时执行会话状态重置，默认开启。
+        /// </summary>
+        /// <remarks>
         /// <para>概念对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>（该过程仅能由驱动在 TDS 层自动执行，
         /// 应用代码不可调用），清理临时表、SET 选项等会话残留。重置命令由方言提供
         /// （<see cref="ISqlDialect.SessionStateResetCommand"/>），内置方言当前均未提供，
         /// 该选项仅在自定义方言给出重置命令时生效。</para>
         /// <para>重置在归还线程同步执行（多语句以分号批合并为单往返），失败视同连接失效销毁换新；
         /// 对归还延迟敏感且确认无会话残留风险的应用可关闭。</para>
-        /// </summary>
+        /// </remarks>
         public bool EnableSessionStateReset { get; set; } = true;
 
         /// <summary>

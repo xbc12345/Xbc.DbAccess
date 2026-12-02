@@ -48,8 +48,27 @@ namespace Xbc.DbAccess
             if (param is IDictionary dict)
                 return ConvertFromDictionary(dbAccess, dict, commandType, ref sql);
 
+            // 基础标量类型不是参数载体，在分发链尾部显式报错：反射枚举实例属性要么为空产出空参数数组
+            // （SQL 无占位符时 param 被静默忽略），要么枚举出 Year/Length 等语义无关成员产生错乱参数
+            if (IsScalarCarrier(param.GetType()))
+                throw new ArgumentException($"参数不支持基础类型 '{param.GetType()}'，请使用匿名对象、字典或 DbParameter 集合等载体。", nameof(param));
+
             // 处理匿名对象（通过反射属性）
             return ConvertFromObject(dbAccess, param, commandType, ref sql);
+        }
+
+        /// <summary>
+        /// 判定类型是否为非载体标量：值类型（含枚举与自定义结构，及其 Nullable 包装）、string 或数组，
+        /// 此类类型的反射属性枚举要么为空要么语义无关（如 DateTime 的 Year、ValueTuple 的 Item1）。
+        /// </summary>
+        /// <param name="type">待判定类型。</param>
+        private static bool IsScalarCarrier(Type type)
+        {
+            var underlying = Nullable.GetUnderlyingType(type);
+            if (underlying != null)
+                type = underlying;
+
+            return type.IsValueType || type.IsArray || type == typeof(string);
         }
 
         /// <summary>

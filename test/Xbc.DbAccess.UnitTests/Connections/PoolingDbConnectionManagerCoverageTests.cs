@@ -145,6 +145,42 @@ namespace Xbc.DbAccess.UnitTests.Connections
                 t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<double>()), Times.Once);
         }
 
+        [Fact]
+        public async Task Warmup_WhenLicensesExhausted_DiscardsPrecreatedInventory()
+        {
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            using var manager = new PoolingDbConnectionManager(
+                ConnectionTestHelper.CreatePoolOptions(minPoolSize: 1, maxPoolSize: 1),
+                factory.Object, tracker.Object);
+
+            factory.Setup(static f => f.CreateConnection())
+                .Returns(static () => new StubDbConnection { OpenDelay = TimeSpan.FromMilliseconds(1000) });
+
+            // 首借触发预热并阻塞在预热等待；并发借用者跳过预热，消耗最后一个名额现场建连。
+            // 预热任务恢复时名额已耗尽，库存入库会突破存活上限，应放弃入库直接销毁
+            var firstTask = Task.Run(() => manager.GetOrCreateAsync());
+            await Task.Delay(200);
+            var concurrentTask = manager.GetOrCreateAsync();
+            await Task.Delay(1500);
+
+            var concurrent = (PoolingDbConnection)await concurrentTask;
+            manager.Release(concurrent);// 归还唤醒被预热阻塞的首借请求
+
+            var first = (PoolingDbConnection)await firstTask;
+
+            // 放弃的库存不留统计与追踪痕迹（退订生命周期事件后销毁），仅并发借用者的连接计入创建与回收
+            var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(1, statistics.TotalCreated);
+            Assert.Equal(0, statistics.TotalCreateFailed);
+            Assert.Equal(0, statistics.TotalReleased);
+            Assert.Same(concurrent, first);
+            Assert.Equal(1, statistics.TotalRecycled);
+            Assert.Equal(1, statistics.ActiveConnections);// 归还的连接已被首借取走，回到活动状态
+            Assert.Equal(0, statistics.IdleConnections);
+        }
+
         #endregion
 
         #region 获取连接测试
@@ -352,6 +388,39 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.IdleConnections);
             Assert.Equal(1, statistics.TotalRecycled);
             Assert.Equal(1, statistics.TotalReleased);
+        }
+
+        [Fact]
+        public async Task 清理判定_借出持有时长不计入空闲时长()
+        {
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            using var manager = new PoolingDbConnectionManager(
+                ConnectionTestHelper.CreatePoolOptions(
+                    maxIdleTime: TimeSpan.FromSeconds(1),
+                    maxLifetime: TimeSpan.Zero),// 不启用寿命上限，隔离空闲判定
+                factory.Object, tracker.Object);
+
+            var connection = (PoolingDbConnection)await manager.GetOrCreateAsync();
+
+            // 借出持有时长超过 MaxIdleTime，模拟长事务或长读取的归还场景；
+            // 空闲时长自归还起算，借出期间的持有时长不计入，连接获得完整的空闲保留期
+            await Task.Delay(1500);
+            manager.Release(connection);
+
+            InvokeCleanupIdleConnections(manager);
+
+            Assert.False(connection.IsDisposed);
+            var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(0, statistics.TotalReleased);
+            Assert.Equal(1, statistics.IdleConnections);
+
+            // 保留的连接可正常复用
+            var second = (PoolingDbConnection)await manager.GetOrCreateAsync();
+
+            Assert.Same(connection, second);
+            Assert.Equal(1, statistics.TotalRecycled);
         }
 
         [Fact]

@@ -4,12 +4,14 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 窗口查询语句组装基类（组装子协议，经 <see cref="ISqlBuilder.Window"/> 挂载，独立无状态单例）。
+    /// </summary>
+    /// <remarks>
     /// <para>入口负责参数校验与 SQL 修剪，方言特定窗口形态由派生类重写 <see cref="BuildWindowSqlCore"/>。</para>
     /// <para>基类默认实现按方言 <see cref="ISqlDialect.SupportsOffsetFetch"/> 探测选择 OFFSET/FETCH 标准形态
     /// 或 ROW_NUMBER 兼容形态（未重写方言的回退路径）。</para>
     /// <para>与 INSERT/Upsert 组装不同，本协议的默认回退路径需要方言探测（serverInfo 版本判定），
     /// 基类以构造注入持有方言引用；重写 Core 的方言单例同样注入同包方言（依赖指向叶子，无环）。</para>
-    /// </summary>
+    /// </remarks>
     internal abstract class WindowSqlBuilderBase : IWindowSqlBuilder
     {
         /// <summary>

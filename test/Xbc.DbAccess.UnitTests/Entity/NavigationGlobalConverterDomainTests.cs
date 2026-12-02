@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <para>场景：两端键列为 string 时注册「属性值加 g: 前缀」的全局转换器后——角色列（主键/令牌/自增）
     /// 在 ConvertToDb 与读取映射两侧短路排除全局转换器（原样存储），普通键列则应用全局转换器（存储变形），
     /// 两端键列存储域分裂使导航 IN 查询永不命中而静默为空（1:N 集合为空、1:1 引用为 null）。</para>
-    /// <para>场景在元数据构建期显式拦截：EntityMetadataCache 构建抛 NotSupportedException
+    /// <para>场景在元数据构建期显式拦截：EntityMetadataCache 构建抛 InvalidOperationException
     ///（消息含导航属性名与键列名）；列级与全局转换器经 HasConverterTransform 一并拦截，枚举键列不豁免。</para>
     /// <para>对照项不注册转换器验证同一场景两端存储域一致时导航装配正常，证明拦截确由全局转换器引发。</para>
     /// <para>全局转换器为进程级静态状态，本类挂入 DbValueConverterRegistrySerial 串行集合并在测试前后注销，避免污染其他测试。</para>
@@ -139,7 +139,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         #region 构建期拦截验证
 
         [Fact]
-        public void MetadataBuild_OneToMany_键列经全局转换器变换_构建期抛NotSupportedException()
+        public void MetadataBuild_OneToMany_键列经全局转换器变换_构建期抛InvalidOperationException()
         {
             DbValueConverterRegistry.Register<string>(new GlobalPrefixTextConverter());
             try
@@ -147,7 +147,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 // 本方主键 Id（角色列）写读两侧短路排除全局转换器（原样存储），
                 // 对方外键 CustomerId（普通列）应用全局转换器（变形存储），两端键列存储域分裂
                 // 使导航 IN 查询永不命中而静默为空（集合导航恒为空），元数据构建期显式拦截
-                var exception = Assert.Throws<NotSupportedException>(
+                var exception = Assert.Throws<InvalidOperationException>(
                     () => EntityMetadataCache<NavConvOneToManyCustomer>.Metadata);
 
                 Assert.Contains("Orders", exception.Message);
@@ -160,7 +160,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void MetadataBuild_OneToOne_键列经全局转换器变换_构建期抛NotSupportedException()
+        public void MetadataBuild_OneToOne_键列经全局转换器变换_构建期抛InvalidOperationException()
         {
             DbValueConverterRegistry.Register<string>(new GlobalPrefixTextConverter());
             try
@@ -168,7 +168,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 // 本方外键 CustomerId（普通列）应用全局转换器（变形存储），
                 // 对方主键 Id（角色列）短路排除全局转换器（原样存储），两端键列存储域分裂
                 // 使导航 IN 查询永不命中而静默为空（引用导航恒为 null），元数据构建期显式拦截
-                var exception = Assert.Throws<NotSupportedException>(
+                var exception = Assert.Throws<InvalidOperationException>(
                     () => EntityMetadataCache<NavConvOneToOneOrder>.Metadata);
 
                 Assert.Contains("Customer", exception.Message);

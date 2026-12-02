@@ -24,6 +24,11 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public Exception OpenException { get; set; }
 
         /// <summary>
+        /// Open/OpenAsync 执行的延迟时长，用于拓宽预热窗口（预热与按需创建的竞态测试）。
+        /// </summary>
+        public TimeSpan OpenDelay { get; set; }
+
+        /// <summary>
         /// ChangeDatabase 抛出的异常，null 表示切换成功。
         /// </summary>
         public Exception ChangeDatabaseException { get; set; }
@@ -77,6 +82,9 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public override void Open()
         {
             OpenCallCount++;
+            if (OpenDelay > TimeSpan.Zero)
+                Thread.Sleep(OpenDelay);
+
             if (OpenException != null)
                 throw OpenException;
 

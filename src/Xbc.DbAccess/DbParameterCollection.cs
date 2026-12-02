@@ -40,19 +40,6 @@ namespace Xbc.DbAccess
 
         #region 添加参数
         /// <summary>
-        /// 获取参数的存储键，名称为空时保持原样，否则统一为带前缀参数名，
-        /// 保证字符串添加与直接添加 <see cref="DbParameter"/> 两种路径的键一致。
-        /// </summary>
-        /// <param name="parameterName">参数名。</param>
-        private string GetParameterKey(string parameterName)
-        {
-            if (string.IsNullOrEmpty(parameterName))
-                return parameterName;
-
-            return parameterBuilder.GetParameterName(parameterName);
-        }
-
-        /// <summary>
         /// 添加参数，重名时抛出包含参数名的异常。
         /// </summary>
         /// <param name="parameter">数据库参数。</param>
@@ -84,7 +71,7 @@ namespace Xbc.DbAccess
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="dbType">参数数据库类型。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对字符串/二进制类型使用默认值 4000。</param>
+        /// <param name="size">参数长度（字符/字节数），null 时对变长字符串/二进制类型使用方言默认长度，定长字符串类型使用 4000。</param>
         /// <exception cref="ArgumentException">已存在同名的参数时抛出。</exception>
         public DbParameterCollection AddOutput(string name, DbType dbType, int? size = null)
         {
@@ -113,7 +100,7 @@ namespace Xbc.DbAccess
         /// <param name="value">参数值。</param>
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的字符串/二进制类型使用默认值 4000。</param>
+        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的变长字符串/二进制类型使用方言默认长度，定长字符串类型使用 4000。</param>
         /// <exception cref="ArgumentException">已存在同名的参数时抛出。</exception>
         public DbParameterCollection Add(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
@@ -212,20 +199,11 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 将参数添加到集合中。
         /// </summary>
-        /// <param name="parameter">数据库参数，必须具有非空名称。</param>
+        /// <param name="parameter">数据库参数。</param>
         public void Add(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
-
-            // 参数必须具有非空名称，空名称无法生成统一存储键，也无法按名访问
-            if (parameter.ParameterName == null)
-                throw new ArgumentNullException(nameof(parameter), "参数必须具有非空名称。");
-
-            if (string.IsNullOrWhiteSpace(parameter.ParameterName))
-                throw new ArgumentException("参数必须具有非空名称。", nameof(parameter));
-
-            // 统一存储键，与字符串添加路径保持一致（手工构造的参数名可能不带前缀）
-            AddParameter(parameter, GetParameterKey(parameter.ParameterName));
+            AddParameter(parameter, parameterBuilder.GetParameterName(parameter.ParameterName));
         }
 
         /// <summary>
@@ -243,7 +221,7 @@ namespace Xbc.DbAccess
         public bool Contains(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
-            return parameters.ContainsKey(GetParameterKey(parameter.ParameterName));
+            return parameters.ContainsKey(parameterBuilder.GetParameterName(parameter.ParameterName));
         }
 
         /// <summary>
@@ -275,7 +253,7 @@ namespace Xbc.DbAccess
         public bool Remove(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
-            return parameters.Remove(GetParameterKey(parameter.ParameterName));
+            return parameters.Remove(parameterBuilder.GetParameterName(parameter.ParameterName));
         }
 
         /// <summary>

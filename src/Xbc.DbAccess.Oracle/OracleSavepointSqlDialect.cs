@@ -17,10 +17,12 @@ namespace Xbc.DbAccess.Oracle
 
         /// <summary>
         /// 是否支持释放保存点。
+        /// </summary>
+        /// <remarks>
         /// <para>Oracle 不支持 RELEASE SAVEPOINT 语句（官方 SQL Language Reference 无此语法，
         /// 保存点仅由事务提交/回滚统一清理，执行该语句即报 ORA-00900 无效 SQL），返回 false。</para>
         /// <para>嵌套事务提交时框架跳过释放，保存点由事务结束统一清理。</para>
-        /// </summary>
+        /// </remarks>
         public bool IsReleaseSavepointSupported => false;
 
         private OracleSavepointSqlDialect()

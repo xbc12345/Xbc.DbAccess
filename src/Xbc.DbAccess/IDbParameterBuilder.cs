@@ -34,7 +34,7 @@ namespace Xbc.DbAccess
         /// <param name="value">参数值。</param>
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
-        /// <param name="size">参数长度（字符/字节数）。输出类方向的字符串/二进制参数未指定时使用默认值 4000。</param>
+        /// <param name="size">参数长度（字符/字节数）。输出类方向的变长字符串/二进制参数未指定时使用方言默认长度，定长字符串类型使用 4000。</param>
         DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null);
     }
 }

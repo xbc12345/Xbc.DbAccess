@@ -20,6 +20,12 @@ namespace Xbc.DbAccess.Oracle
         public override DbProviderFactory ProviderFactory => OracleClientFactory.Instance;
 
         /// <summary>
+        /// ODP.NET 不接受 Size=-1，变长字符串输出参数默认 Size 取 32767（与 PL/SQL VARCHAR2 上限一致），
+        /// 长输出不被默认长度截断；二进制参数维持基类默认（覆盖 RAW 上限）。
+        /// </summary>
+        protected override int DefaultVariableLengthOutputSize => 32767;
+
+        /// <summary>
         /// 初始化 Oracle 数据库参数构建器。Oracle 参数前缀为 ":"。
         /// </summary>
         private OracleParameterBuilder() : base(":")

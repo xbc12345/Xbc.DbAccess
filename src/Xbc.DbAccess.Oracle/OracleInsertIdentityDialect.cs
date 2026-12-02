@@ -25,11 +25,13 @@ namespace Xbc.DbAccess.Oracle
 
         /// <summary>
         /// 获取查询最后插入的自增 ID 的 SQL 语句。
+        /// </summary>
+        /// <remarks>
         /// <para>Oracle 不支持通过通用 SELECT 语句获取自增 ID（需 RETURNING INTO 子句或序列 CURRVAL），
         /// 调用即抛出 <see cref="NotSupportedException"/>，避免生成必然执行失败的占位 SQL。</para>
         /// <para>插入路径已按 <see cref="GetInsertIdentityMode"/> 自动使用 RETURNING INTO 输出参数取回，
         /// 正常不会走到此方法，异常仅作为误用路径的防御。</para>
-        /// </summary>
+        /// </remarks>
         /// <param name="quotedColumn">自增 ID 列别名。</param>
         /// <exception cref="NotSupportedException">Oracle 不支持通过 SELECT 语句获取自增 ID。</exception>
         public string SelectLastInsertId(string quotedColumn)

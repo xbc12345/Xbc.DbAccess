@@ -33,6 +33,9 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             public string GetParameterName(string name)
             {
+                // 与真实构建器的守卫契约对齐，空名由守卫统一抛出
+                Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
+
                 return name.StartsWith("@", StringComparison.Ordinal) ? name : "@" + name;
             }
 
@@ -136,6 +139,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         {
             var collection = new DbParameterCollection(new MockParameterBuilder());
 
+            // 空名统一由构建器守卫抛出（Guard 语义，null 为 ArgumentNullException，空白为 ArgumentException）
             Assert.Throws<ArgumentNullException>(() => collection.Add(new MockParameter()));
             Assert.Throws<ArgumentException>(() => collection.Add(new MockParameter { ParameterName = "  " }));
             Assert.Throws<ArgumentNullException>(() => collection.Add(null));

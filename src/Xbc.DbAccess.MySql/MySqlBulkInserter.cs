@@ -5,11 +5,11 @@ namespace Xbc.DbAccess.MySql
 {
     /// <summary>
     /// MySQL 原生 bulk 插入器，基于 MySqlConnector 的 <see cref="MySqlBulkCopy"/> 实现。
-    /// <para>目标表名与列名经 MySQL 方言引用后使用。</para>
-    /// <para><see cref="BulkInsertOptions.CommandTimeout"/> 映射为 <see cref="MySqlBulkCopy.BulkCopyTimeout"/>。</para>
+    /// </summary>
+    /// <remarks>
     /// <para>行数据在执行前经 <see cref="BulkInsertContext.BuildDataTable"/> 全量物化到内存（MySqlBulkCopy 以 DataTable 为数据源）；
     /// 不支持分批，<see cref="BulkInsertOptions.BatchSize"/> 被静默忽略。</para>
-    /// </summary>
+    /// </remarks>
     public sealed class MySqlBulkInserter : IDbBulkInserter
     {
         /// <summary>

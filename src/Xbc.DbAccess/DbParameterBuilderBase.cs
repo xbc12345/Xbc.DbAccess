@@ -21,6 +21,18 @@ namespace Xbc.DbAccess
         public string ParameterPrefix => parameterPrefix;
 
         /// <summary>
+        /// 输出类方向变长字符串参数（String、AnsiString）未显式指定长度时的默认 Size，基类为跨库安全的 4000，
+        /// SQL Server 覆写为 -1（MAX），Oracle 覆写为 32767（PL/SQL VARCHAR2 上限，ODP.NET 不接受 -1）。
+        /// </summary>
+        protected virtual int DefaultVariableLengthOutputSize => 4000;
+
+        /// <summary>
+        /// 输出类方向二进制参数（Binary）未显式指定长度时的默认 Size，
+        /// 基类为覆盖 RAW 上限的 4000，SQL Server 覆写为 -1（VARBINARY(MAX)）。
+        /// </summary>
+        protected virtual int DefaultBinaryOutputSize => 4000;
+
+        /// <summary>
         /// 初始化数据库参数构建器基类。
         /// </summary>
         /// <param name="parameterPrefix">数据库参数前缀。</param>
@@ -62,7 +74,7 @@ namespace Xbc.DbAccess
         /// <param name="value">参数值。</param>
         /// <param name="dbType">参数数据库类型。</param>
         /// <param name="direction">参数方向。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的字符串/二进制参数使用默认值 4000。</param>
+        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的变长字符串/二进制参数使用方言默认长度，定长字符串类型使用 4000。</param>
         public virtual DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             var parameterName = GetParameterName(name);
@@ -81,15 +93,16 @@ namespace Xbc.DbAccess
             }
             else if (direction != ParameterDirection.Input && parameter.Size == 0)
             {
-                // 输出类方向的字符串/二进制参数无法从值推导长度，SQL Server 与 Oracle 拒绝 Size=0；
-                // 4000 为跨库安全的通用默认长度（MySQL/PostgreSQL 忽略该属性）
+                // 输出类方向的字符串/二进制参数无法从值推导长度，SQL Server 与 Oracle 拒绝 Size=0，必须给默认长度；
+                // 变长字符串与二进制取方言默认值（SQL Server 为 -1 即 MAX 绑定，Oracle 字符串为 32767），
+                // 长输出不被默认长度静默截断；定长字符串没有 MAX 语义固定 4000
                 var effectiveDbType = parameter.DbType;
-                if (effectiveDbType == DbType.String || effectiveDbType == DbType.AnsiString
-                    || effectiveDbType == DbType.StringFixedLength || effectiveDbType == DbType.AnsiStringFixedLength
-                    || effectiveDbType == DbType.Binary)
-                {
+                if (effectiveDbType == DbType.String || effectiveDbType == DbType.AnsiString)
+                    parameter.Size = DefaultVariableLengthOutputSize;
+                else if (effectiveDbType == DbType.Binary)
+                    parameter.Size = DefaultBinaryOutputSize;
+                else if (effectiveDbType == DbType.StringFixedLength || effectiveDbType == DbType.AnsiStringFixedLength)
                     parameter.Size = 4000;
-                }
             }
 
             return parameter;
