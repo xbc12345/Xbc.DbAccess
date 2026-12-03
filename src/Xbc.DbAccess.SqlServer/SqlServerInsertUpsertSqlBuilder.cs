@@ -39,12 +39,11 @@ namespace Xbc.DbAccess.SqlServer
         {
             var sql = base.BuildInsertSql(tableName, columns, values, identity);
 
-            // 显式写入形态（契约：标识列已在列清单中）以 SET IDENTITY_INSERT 包裹
             if (identity != null && identity.IsExplicit)
             {
                 var sqlBuilder = new StringBuilder();
                 sqlBuilder.AppendLine($"SET IDENTITY_INSERT {tableName} ON;");
-                sqlBuilder.Append(sql); // 基类语句自带行尾换行，追加的 ; 独占一行（与 Upsert 的批处理风格一致）
+                sqlBuilder.Append(sql);// 基类语句自带行尾换行，追加的 ; 独占一行（与 Upsert 的批处理风格一致）
                 sqlBuilder.AppendLine(";");
                 sqlBuilder.AppendLine($"SET IDENTITY_INSERT {tableName} OFF;");
                 return sqlBuilder.ToString();
@@ -110,7 +109,7 @@ namespace Xbc.DbAccess.SqlServer
             sqlBuilder.AppendLine($"    INSERT ({string.Join(", ", insertColumns)})");
             sqlBuilder.AppendLine($"    VALUES ({string.Join(", ", sourceValueColumns)})");
 
-            // 自增 ID 取回：OUTPUT INSERTED 以结果集方式返回（调用方仅对支持结果集取回的方言构造取回上下文；显式写入形态不取回）
+            // 自增 ID 取回：OUTPUT INSERTED 以结果集方式返回（调用方仅对支持结果集取回的方言构造取回上下文；显式写入时不取回）
             if (identity != null && !identity.IsExplicit)
                 sqlBuilder.AppendLine($"OUTPUT INSERTED.{identity.IdentityColumn};");
             else

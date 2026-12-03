@@ -18,7 +18,7 @@ namespace Xbc.DbAccess.Oracle
 
         /// <summary>
         /// 构建方言特定的窗口查询语句（分页与 Skip/Take 共享的核心）：
-        /// Oracle 12c+ 用 OFFSET/FETCH，11g 及以下用 ROWNUM 兼容形态。
+        /// Oracle 12c+ 用 OFFSET/FETCH，11g 及以下用 ROWNUM 兼容语法。
         /// </summary>
         /// <param name="querySql">原始查询 SQL 语句（已修剪），不得自带顶层 ORDER BY。</param>
         /// <param name="offset">跳过的行数（分页换算或 Skip 直传）。</param>
@@ -35,8 +35,7 @@ namespace Xbc.DbAccess.Oracle
         {
             if (IsOffsetAndFetchSupported(serverInfo))
             {
-                // 对于 Oracle 12c 及以上版本，使用 OFFSET 和 FETCH NEXT 实现分页
-                // 注意：Oracle 的内联视图（派生表）别名不允许使用 AS 关键字，直接跟别名
+                // Oracle 的内联视图（派生表）别名不允许使用 AS 关键字，直接跟别名
                 var subqueryAlias = SqlIdentifierHelper.Generate("q");
                 var sqlBuilder = new StringBuilder();
                 sqlBuilder.AppendLine($"SELECT * FROM (");
@@ -50,9 +49,8 @@ namespace Xbc.DbAccess.Oracle
             else
             {
                 // 先放宽到 long 再相加，offset 接近 int.MaxValue 时 int 域相加会回绕为负（窗口静默为空）
-                long endRow = (long)offset + fetch;// 计算结束行号
+                long endRow = (long)offset + fetch;
 
-                // 使用 ROWNUM 实现，兼容 Oracle 11g 及以下版本
                 // querySql 由调用方保证不带顶层 ORDER BY，排序在此处唯一追加
                 // 内层别名与行号别名带随机段避让重名：实体列名恰为 t/rn（Oracle 未引用别名折叠为大写 T/RN，
                 // 声明为精确 "T"/"RN" 时相撞）时固定别名会产生内联视图列名重复（ORA-00918）
@@ -63,7 +61,6 @@ namespace Xbc.DbAccess.Oracle
                 sqlBuilder.AppendLine("SELECT * FROM (");
                 sqlBuilder.AppendLine($"    SELECT {innerAlias}.*, ROWNUM AS {rowNumberAlias} FROM (");
 
-                // 添加原始查询 + 排序
                 sqlBuilder.AppendLine(SqlFormatter.IndentLines(querySql, 2));
                 sqlBuilder.AppendLine($"        ORDER BY {orderBy}");
                 sqlBuilder.AppendLine($"    ) {innerAlias}");
@@ -72,7 +69,7 @@ namespace Xbc.DbAccess.Oracle
 
                 // 顶层排序契约：行序必须等于排序键序，最外层若不显式 ORDER BY，过滤后行集的行序在 SQL 语义上
                 // 不保证（ROWNUM 的分配序无输出序契约），与 OFFSET/FETCH 路径（有顶层 ORDER BY）一致；
-                // 包裹场景（appendRowOrder=false）行序由外层保证，嵌套派生表形态本身可再包裹，省略尾部排序
+                // 包裹场景（appendRowOrder=false）行序由外层保证，嵌套派生表结构本身可再包裹，省略尾部排序
                 if (appendRowOrder)
                     sqlBuilder.AppendLine($"ORDER BY {orderBy}");
 
@@ -81,16 +78,14 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 是否支持 OFFSET 和 FETCH 语句。
+        /// Oracle 12c（版本 12.0）起支持 OFFSET/FETCH；版本信息缺失时返回 false，降级为 ROWNUM 兼容语法。
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息。</param>
         private bool IsOffsetAndFetchSupported(DbServerInfo serverInfo)
         {
-            // 如果没有版本信息，默认使用兼容语法
             if (serverInfo == null)
                 return false;
 
-            // 从 Oracle 12c 开始支持 OFFSET 和 FETCH NEXT（版本12.0）
             return serverInfo.MajorVersion >= 12;
         }
     }

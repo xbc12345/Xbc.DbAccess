@@ -2,6 +2,7 @@ namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
     /// SQLite 数据库保存点 SQL 方言。
+    /// <para>生成标准 SAVEPOINT/ROLLBACK TO SAVEPOINT/RELEASE SAVEPOINT 语句。</para>
     /// </summary>
     internal sealed class SqliteSavepointSqlDialect : ISavepointSqlDialect
     {
@@ -11,12 +12,12 @@ namespace Xbc.DbAccess.Sqlite
         public static readonly SqliteSavepointSqlDialect Instance = new SqliteSavepointSqlDialect();
 
         /// <summary>
-        /// 是否支持保存点。
+        /// 支持保存点。
         /// </summary>
         public bool IsSavepointSupported => true;
 
         /// <summary>
-        /// 是否支持释放保存点。
+        /// 支持释放保存点（RELEASE SAVEPOINT）。
         /// </summary>
         public bool IsReleaseSavepointSupported => true;
 

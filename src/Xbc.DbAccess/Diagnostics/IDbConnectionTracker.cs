@@ -1,9 +1,9 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 数据库连接追踪器接口，记录连接从创建到释放的状态转换，用于连接泄漏检测与使用情况分析。
+    /// 连接追踪器接口，记录连接从创建到释放的状态转换，用于连接泄漏检测与使用情况分析。
     /// </summary>
-    public interface IDbConnectionTracker
+    internal interface IDbConnectionTracker
     {
         /// <summary>
         /// 追踪选项，控制追踪行为（如是否记录堆栈信息）。
@@ -45,7 +45,7 @@ namespace Xbc.DbAccess.Diagnostics
         void EndTracking(Guid connectionId);
 
         /// <summary>
-        /// 获取所有追踪中的连接列表（获取、活动与回收状态）；predicate 在内部直接过滤，避免全量复制后再过滤。
+        /// 获取所有追踪中的连接列表（获取、活动与回收状态）。
         /// </summary>
         /// <param name="predicate">过滤条件，为 null 时返回所有追踪中的连接。</param>
         IReadOnlyList<DbConnectionTrackingInfo> FindAll(Predicate<DbConnectionTrackingInfo> predicate = null);

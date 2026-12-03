@@ -27,7 +27,7 @@ namespace Xbc.DbAccess
         /// 开启事务，连接由调用方指定，事务不会释放该连接。
         /// <para>创建子事务（保存点）时异步执行保存点语句；ADO.NET 无异步开启事务的标准 API，开启事务本身为同步调用。</para>
         /// </summary>
-        /// <param name="connection">已有的数据库连接，通常是当前父事务或连接作用域的连接。</param>
+        /// <param name="connection">已有的连接，通常是当前父事务或连接作用域的连接。</param>
         /// <param name="scopeId">作用域唯一标识。</param>
         /// <param name="isolationLevel">事务隔离级别，默认值为 <see cref="IsolationLevel.Unspecified"/>。</param>
         /// <param name="cancellationToken">取消令牌。</param>

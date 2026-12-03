@@ -4,7 +4,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供执行 SQL 语句的扩展方法，支持 object 类型参数。
+    /// 为 <see cref="IDbAccess"/> 提供 SQL 执行与参数构造的扩展方法，执行参数支持匿名对象、字典或 DbParameter 集合。
     /// </summary>
     public static class DbAccessExecuteExtensions
     {
@@ -96,7 +96,7 @@ namespace Xbc.DbAccess
 
         #region ExecuteReader
         /// <summary>
-        /// 执行查询 SQL 语句。
+        /// 执行查询 SQL 语句，返回 <see cref="DbDataReader"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="sql">SQL 语句。</param>
@@ -111,7 +111,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行查询 SQL 语句或存储过程。
+        /// 执行查询 SQL 语句或存储过程，返回 <see cref="DbDataReader"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
@@ -129,7 +129,7 @@ namespace Xbc.DbAccess
 
         #region ExecuteDataSet
         /// <summary>
-        /// 执行查询 SQL 语句。
+        /// 执行查询 SQL 语句，返回 <see cref="DataSet"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="sql">SQL 语句。</param>
@@ -144,7 +144,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行查询 SQL 语句或存储过程。
+        /// 执行查询 SQL 语句或存储过程，返回 <see cref="DataSet"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>

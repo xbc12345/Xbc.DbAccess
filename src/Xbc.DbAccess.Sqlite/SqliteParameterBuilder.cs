@@ -6,12 +6,13 @@ using System.Globalization;
 namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
-    /// SQLite 数据库参数构建器。
+    /// SQLite 参数构建器。
+    /// <para>参数前缀为 "@"；DateTimeOffset 参数值统一转换为 UTC ISO 文本。</para>
     /// </summary>
     internal sealed class SqliteParameterBuilder : DbParameterBuilderBase
     {
         /// <summary>
-        /// SQLite 数据库参数构建器实例。
+        /// SQLite 参数构建器实例。
         /// </summary>
         public static readonly SqliteParameterBuilder Instance = new SqliteParameterBuilder();
 
@@ -21,14 +22,14 @@ namespace Xbc.DbAccess.Sqlite
         public override DbProviderFactory ProviderFactory => SQLiteFactory.Instance;
 
         /// <summary>
-        /// 初始化 SQLite 数据库参数构建器。SQLite 参数前缀为 "@"。
+        /// 初始化 SQLite 参数构建器。SQLite 参数前缀为 "@"。
         /// </summary>
         private SqliteParameterBuilder() : base("@")
         {
         }
 
         /// <summary>
-        /// 创建数据库参数，DateTimeOffset 参数值统一为 UTC ISO 文本（SQLite 无原生 DateTimeOffset 支持）。
+        /// 创建参数，DateTimeOffset 参数值统一为 UTC ISO 文本（SQLite 无原生 DateTimeOffset 支持）。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>

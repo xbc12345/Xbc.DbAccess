@@ -2,8 +2,8 @@ namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
     /// Oracle 方言实现。
-    /// <para>标识符引用（双引号形态）、架构支持、批量插入策略与 AVG 聚合表达式等成员与基类默认实现一致，直接继承；
-    /// 分页子句为 OFFSET/FETCH 形态，与基类默认实现（SQL 标准语法）逐字符一致，同样无需重写。</para>
+    /// <para>标识符引用（双引号）、架构支持、批量插入策略与 AVG 聚合表达式等成员与基类默认实现一致，直接继承；
+    /// 分页子句为 OFFSET/FETCH，与基类默认实现（SQL 标准语法）逐字符一致，同样无需重写。</para>
     /// </summary>
     internal sealed class OracleDialect : SqlDialectBase
     {
@@ -44,11 +44,9 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="serverInfo">数据库服务器版本信息。</param>
         public override bool SupportsOffsetFetch(DbServerInfo serverInfo)
         {
-            // 版本未知（null 或未解析）时保守降级
             if (serverInfo == null || serverInfo.MajorVersion == 0)
                 return false;
 
-            // 从 Oracle 12c 开始支持 OFFSET 和 FETCH NEXT（版本 12.0）
             return serverInfo.MajorVersion >= 12;
         }
 
@@ -98,7 +96,7 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <inheritdoc />
-        /// <remarks>Oracle 的向上取整无 CEILING 拼写，重写为 CEIL；其余函数沿用基类默认拼写与形态。</remarks>
+        /// <remarks>Oracle 的向上取整无 CEILING 拼写，重写为 CEIL；其余函数沿用基类默认拼写与表达式结构。</remarks>
         public override string GetMathFunction(MathFunction function, string quotedColumn, string exponentParameter = null)
         {
             return function == MathFunction.Ceiling

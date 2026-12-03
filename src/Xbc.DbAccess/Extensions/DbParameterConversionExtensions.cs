@@ -7,8 +7,7 @@ using System.Text;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展（匿名对象属性映射为命令参数）：
-    /// 将多种形式的参数对象统一转换为 <see cref="DbParameter"/> 数组。
+    /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展，将匿名对象、字典等多种形式的参数对象统一转换为 <see cref="DbParameter"/> 数组。
     /// <para>Text 命令下自动将集合参数展开为 IN 子句的多个参数（如 @Ids 展开为 @Ids_0、@Ids_1）。</para>
     /// </summary>
     internal static class DbParameterConversionExtensions
@@ -28,23 +27,18 @@ namespace Xbc.DbAccess
             if (param == null)
                 return null;
 
-            // 如果已经是 DbParameter 数组，直接返回
             if (param is DbParameter[] dbParams)
                 return dbParams;
 
-            // 如果是单个 DbParameter，包装成数组
             if (param is DbParameter dbParam)
                 return new[] { dbParam };
 
-            // 如果是 DbParameterCollection，直接返回数组
             if (param is DbParameterCollection dbParamCollection)
                 return dbParamCollection.ToArray();
 
-            // 如果是 IEnumerable<DbParameter>，例如：List<DbParameter> 等，直接返回数组
             if (param is IEnumerable<DbParameter> dbParamEnumerable)
                 return dbParamEnumerable.ToArray();
 
-            // 处理字典类型 (IDictionary)，包括 Dictionary<string, object>, Hashtable 等
             if (param is IDictionary dict)
                 return ConvertFromDictionary(dbAccess, dict, commandType, ref sql);
 
@@ -53,7 +47,6 @@ namespace Xbc.DbAccess
             if (IsScalarCarrier(param.GetType()))
                 throw new ArgumentException($"参数不支持基础类型 '{param.GetType()}'，请使用匿名对象、字典或 DbParameter 集合等载体。", nameof(param));
 
-            // 处理匿名对象（通过反射属性）
             return ConvertFromObject(dbAccess, param, commandType, ref sql);
         }
 
@@ -135,7 +128,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 尝试将集合参数展开为多个数据库参数，并替换 SQL 中的占位符。
+        /// 尝试将集合参数展开为多个参数，并替换 SQL 中的占位符。
         /// <para>null 元素跳过不参与 IN 匹配：SQL 由调用方手写，框架不做语义增补，null 匹配与否由用户在 SQL 中显式表达
         /// （照绑 DBNull 生成 IN (@p0, NULL) 恒 UNKNOWN 同样不命中，跳过是等价且更干净的选择）。</para>
         /// <para>注意：与实体层谓词的有意差异，表达式树 Contains 含 null 元素时框架生成 (col IN (...) OR col IS NULL)
@@ -157,7 +150,6 @@ namespace Xbc.DbAccess
             if (value is string || value is byte[] || value is char[])
                 return false;
 
-            // 检查是否为 IEnumerable（数组、List、HashSet 等都实现此接口）
             if (value is not IEnumerable enumerable)
                 return false;
 
@@ -297,7 +289,6 @@ namespace Xbc.DbAccess
         /// <param name="placeholderIndex">占位符在 SQL 中的起始位置（含参数前缀）。</param>
         private static bool NeedsListParentheses(string sql, int placeholderIndex)
         {
-            // 向前跳过空白字符（含换行）
             var i = placeholderIndex - 1;
             while (i >= 0 && char.IsWhiteSpace(sql[i]))
             {

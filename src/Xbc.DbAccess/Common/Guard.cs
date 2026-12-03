@@ -2,8 +2,6 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 参数守卫，统一参数校验的异常抛出，避免各处重复构造异常消息。
-    /// <para>null 抛 <see cref="ArgumentNullException"/>，非 null 但非法抛 <see cref="ArgumentException"/>；
-    /// net8.0 及以上委托 BCL 内置实现（异常消息为英文），低版本框架使用本文件内的等价实现（消息为中文）。</para>
     /// </summary>
     internal static class Guard
     {
@@ -19,21 +17,6 @@ namespace Xbc.DbAccess
 #else
             if (value == null)
                 throw new ArgumentNullException(paramName);
-#endif
-        }
-
-        /// <summary>
-        /// 校验 int 参数为正数（> 0），否则抛 <see cref="ArgumentOutOfRangeException"/>。
-        /// </summary>
-        /// <param name="value">参数值。</param>
-        /// <param name="paramName">参数名（通常传 <c>nameof(...)</c>）。</param>
-        internal static void ThrowIfNegativeOrZero(int value, string paramName)
-        {
-#if NET8_0_OR_GREATER
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, paramName);
-#else
-            if (value <= 0)
-                throw new ArgumentOutOfRangeException(paramName, $"参数 '{paramName}' 必须为正数（实际值：{value}）。");
 #endif
         }
 
@@ -86,6 +69,21 @@ namespace Xbc.DbAccess
 
             if (collection.Count == 0)
                 throw new ArgumentException($"参数 '{paramName}' 不能为空集合。", paramName);
+        }
+
+        /// <summary>
+        /// 校验 int 参数为正数（> 0），否则抛 <see cref="ArgumentOutOfRangeException"/>。
+        /// </summary>
+        /// <param name="value">参数值。</param>
+        /// <param name="paramName">参数名（通常传 <c>nameof(...)</c>）。</param>
+        internal static void ThrowIfNegativeOrZero(int value, string paramName)
+        {
+#if NET8_0_OR_GREATER
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, paramName);
+#else
+            if (value <= 0)
+                throw new ArgumentOutOfRangeException(paramName, $"参数 '{paramName}' 必须为正数（实际值：{value}）。");
+#endif
         }
 
         /// <summary>

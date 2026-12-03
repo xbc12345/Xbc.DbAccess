@@ -1,15 +1,16 @@
-using MySqlConnector;
+﻿using MySqlConnector;
 using System.Data.Common;
 
 namespace Xbc.DbAccess.MySql
 {
     /// <summary>
-    /// MySQL 数据库访问提供程序工厂。
+    /// MySQL 数据库方言组件集。
+    /// <para>集中提供 MySQL 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于 MySqlBulkCopy 的 bulk 插入器组件单例，由数据库访问工厂组装调用。</para>
     /// </summary>
     public sealed class MySqlAccessProviderFactory : DbAccessProviderFactory
     {
         /// <summary>
-        /// MySQL 数据库访问提供程序工厂实例。
+        /// MySQL 数据库方言组件集实例。
         /// </summary>
         public static readonly MySqlAccessProviderFactory Instance = new MySqlAccessProviderFactory();
 

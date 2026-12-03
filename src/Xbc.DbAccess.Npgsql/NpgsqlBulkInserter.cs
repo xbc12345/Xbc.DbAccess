@@ -31,13 +31,14 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 使用 COPY BINARY 执行 bulk 插入。
         /// </summary>
-        /// <param name="connection">数据库连接（<see cref="NpgsqlConnection"/>，已打开）。</param>
-        /// <param name="transaction">数据库事务（<see cref="NpgsqlTransaction"/>），参与调用方事务时非 null。</param>
+        /// <param name="connection">连接（<see cref="NpgsqlConnection"/>，已打开）。</param>
+        /// <param name="transaction">事务（<see cref="NpgsqlTransaction"/>），参与调用方事务时非 null。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="options">bulk 插入选项（COPY 不支持，静默忽略）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
-        public Task<long> InsertAsync(DbConnection connection,
+        public Task<long> InsertAsync(
+            DbConnection connection,
             DbTransaction transaction,
             BulkInsertContext context,
             BulkInsertOptions options = null,

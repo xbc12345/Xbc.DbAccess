@@ -4,6 +4,7 @@ namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
     /// SQLite DbAccess DI 扩展。
+    /// <para>AddSqliteDbAccess 各重载转调核心库标准注册结构 AddDbAccess，以 SqliteAccessFactory 创建数据库访问实例。</para>
     /// </summary>
     public static class SqliteDbAccessExtensions
     {
@@ -35,7 +36,7 @@ namespace Xbc.DbAccess.Sqlite
         /// 注册命名 SQLite DbAccess 服务，用于多数据库场景。
         /// </summary>
         /// <param name="services">服务集合。</param>
-        /// <param name="name">数据库工厂名称（唯一标识）。</param>
+        /// <param name="name">数据库访问工厂名称（唯一标识）。</param>
         /// <param name="configure">连接选项配置委托。</param>
         public static IServiceCollection AddSqliteDbAccess(
             this IServiceCollection services,
@@ -49,7 +50,7 @@ namespace Xbc.DbAccess.Sqlite
         /// 注册命名 SQLite DbAccess 服务，用于多数据库场景。
         /// </summary>
         /// <param name="services">服务集合。</param>
-        /// <param name="name">数据库工厂名称（唯一标识）。</param>
+        /// <param name="name">数据库访问工厂名称（唯一标识）。</param>
         /// <param name="connectionString">连接字符串。</param>
         public static IServiceCollection AddSqliteDbAccess(
             this IServiceCollection services,

@@ -215,7 +215,7 @@ namespace Xbc.DbAccess
         /// 获取指定列的值并转为指定类型。
         /// <para>经提供程序原生 <c>GetFieldValue</c> 读取，目标类型支持驱动专属类型，不经过 <see cref="DbValueConvert"/> 引擎。</para>
         /// <para>DBNull 语义与 <see cref="GetString"/> 等同族方法一致，可空与引用类型返回 null，非可空值类型抛异常；
-        /// object 目标为透传形态，DBNull 原样返回，与引擎的 object 直通分支一致。</para>
+        /// object 目标为透传，DBNull 原样返回，与引擎的 object 直通分支一致。</para>
         /// </summary>
         /// <typeparam name="T">值的类型。</typeparam>
         /// <param name="reader">数据读取器。</param>
@@ -228,7 +228,7 @@ namespace Xbc.DbAccess
             var targetType = typeof(T);
             var ordinal = reader.GetOrdinal(columnName);
 
-            // object 目标为透传形态，与引擎的 object 直通分支一致，DBNull 原样返回而非转 null
+            // object 目标为透传，与引擎的 object 直通分支一致，DBNull 原样返回而非转 null
             if (targetType == typeof(object))
                 return (T)reader.GetValue(ordinal);
 

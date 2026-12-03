@@ -1,20 +1,23 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// <see cref="IDbAccessFactoryProvider"/> 的默认实现。
+    /// <see cref="IDbAccessFactoryRegistry"/> 的默认实现，以名称索引维护工厂注册的注册表，重名注册与解析未知名称时抛出异常。
     /// </summary>
-    public sealed class DbAccessFactoryProvider : IDbAccessFactoryProvider
+    internal sealed class DbAccessFactoryRegistry : IDbAccessFactoryRegistry
     {
         private readonly ConcurrentDictionary<string, IDbAccessFactory> factories
             = new ConcurrentDictionary<string, IDbAccessFactory>(StringComparer.Ordinal);
 
+        /// <inheritdoc />
+        public IEnumerable<string> Names => factories.Keys;
+
         /// <summary>
-        /// 创建数据库工厂提供器并收集所有命名注册项。
+        /// 创建命名工厂注册表并收集所有命名注册项。
         /// </summary>
-        /// <param name="registrations">命名数据库工厂注册项集合（通常由 DI 容器注入），不可为 null。</param>
-        public DbAccessFactoryProvider(IEnumerable<NamedDbAccessFactoryRegistration> registrations)
+        /// <param name="registrations">命名数据库访问工厂注册项集合（通常由 DI 容器注入），不可为 null。</param>
+        public DbAccessFactoryRegistry(IEnumerable<NamedDbAccessFactoryRegistration> registrations)
         {
             Guard.ThrowIfNull(registrations, nameof(registrations));
 
@@ -24,12 +27,9 @@ namespace Xbc.DbAccess
                     continue;
 
                 if (!factories.TryAdd(registration.Name, registration.Factory))
-                    throw new InvalidOperationException($"已存在同名的数据库工厂: {registration.Name}。");
+                    throw new InvalidOperationException($"已存在同名的数据库访问工厂: {registration.Name}。");
             }
         }
-
-        /// <inheritdoc />
-        public IEnumerable<string> Names => factories.Keys;
 
         /// <inheritdoc />
         public void Register(string name, IDbAccessFactory factory)
@@ -38,7 +38,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(factory, nameof(factory));
 
             if (!factories.TryAdd(name, factory))
-                throw new InvalidOperationException($"已存在同名的数据库工厂: {name}。");
+                throw new InvalidOperationException($"已存在同名的数据库访问工厂: {name}。");
         }
 
         /// <inheritdoc />
@@ -49,16 +49,13 @@ namespace Xbc.DbAccess
             if (factories.TryGetValue(name, out var factory))
             {
                 // 已释放的工厂提前抛出明确异常，避免实例延迟到首次执行才抛 ObjectDisposedException
-                if (factory is DbAccessFactoryBase factoryBase && (factoryBase.IsDisposing || factoryBase.IsDisposed))
-                    throw new InvalidOperationException($"名为 '{name}' 的数据库工厂已释放，无法创建数据库访问实例。");
+                if (factory is DbAccessFactoryBase factoryBase && factoryBase.IsDisposed)
+                    throw new InvalidOperationException($"名为 '{name}' 的数据库访问工厂已释放，无法创建数据库访问实例。");
 
                 return factory;
             }
 
-            throw new InvalidOperationException($"未找到名为 '{name}' 的数据库工厂。");
+            throw new InvalidOperationException($"未找到名为 '{name}' 的数据库访问工厂。");
         }
-
-        /// <inheritdoc />
-        public IDbAccess Create(string name) => GetFactory(name).Create();
     }
 }

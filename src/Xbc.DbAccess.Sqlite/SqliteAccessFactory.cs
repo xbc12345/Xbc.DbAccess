@@ -1,12 +1,14 @@
-namespace Xbc.DbAccess.Sqlite
+﻿namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
-    /// SQLite 数据库访问工厂类。
+    /// SQLite 数据库访问工厂。
+    /// <para>以 SQLite 数据库方言组件集装配数据库访问实例，经 System.Data.SQLite 驱动提供连接与命令；
+    /// 方言不支持架构与 bulk 插入组件，批量插入按事务内逐条策略执行。</para>
     /// </summary>
     public sealed class SqliteAccessFactory : DbAccessFactoryBase
     {
         /// <summary>
-        /// SQLite 数据库访问提供程序工厂。
+        /// SQLite 数据库方言组件集。
         /// </summary>
         public override DbAccessProviderFactory ProviderFactory => SqliteAccessProviderFactory.Instance;
 

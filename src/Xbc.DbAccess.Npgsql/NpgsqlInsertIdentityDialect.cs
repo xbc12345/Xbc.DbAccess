@@ -23,9 +23,8 @@ namespace Xbc.DbAccess.Npgsql
             => InsertIdentityMode.OutputClause;
 
         /// <summary>
-        /// 获取查询最后插入的自增 ID 的 SQL 语句。
-        /// PostgreSQL 通常使用 RETURNING 子句，不需要额外查询。
-        /// 这里提供备用方案（使用 lastval() 函数）。
+        /// 获取查询最后插入的自增 ID 的 SQL 语句（lastval() 取连接级最近一次生成的自增值）。
+        /// <para>PostgreSQL 的自增 ID 经 RETURNING 子句以结果集方式取回，正常不会走到本语句，保留为降级备用路径。</para>
         /// </summary>
         /// <param name="quotedColumn">自增 ID 列名。</param>
         public string SelectLastInsertId(string quotedColumn)

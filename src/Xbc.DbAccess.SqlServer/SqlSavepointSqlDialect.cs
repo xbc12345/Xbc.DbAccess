@@ -2,6 +2,7 @@ namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
     /// SQL Server 数据库保存点 SQL 方言。
+    /// <para>以 SAVE TRANSACTION/ROLLBACK TRANSACTION 生成保存点语句（T-SQL 无标准 SAVEPOINT 语法），不支持显式释放保存点。</para>
     /// </summary>
     internal sealed class SqlSavepointSqlDialect : ISavepointSqlDialect
     {
@@ -11,15 +12,15 @@ namespace Xbc.DbAccess.SqlServer
         public static readonly SqlSavepointSqlDialect Instance = new SqlSavepointSqlDialect();
 
         /// <summary>
-        /// 是否支持保存点。
+        /// 支持保存点。
         /// </summary>
         public bool IsSavepointSupported => true;
 
         /// <summary>
-        /// 是否支持释放保存点。
+        /// 不支持释放保存点。
         /// <para>SQL Server 不支持 RELEASE SAVEPOINT 语句（官方 Transact-SQL 参考无此语法，
-        /// 保存点仅由事务提交/回滚统一清理），返回 false；嵌套事务提交时框架跳过释放，
-        /// 保存点由事务结束统一清理。</para>
+        /// 保存点仅由事务提交/回滚统一清理），返回 false。</para>
+        /// <para>嵌套事务提交时框架跳过释放，保存点由事务结束统一清理。</para>
         /// </summary>
         public bool IsReleaseSavepointSupported => false;
 

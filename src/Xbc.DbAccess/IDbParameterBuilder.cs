@@ -4,23 +4,23 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库参数构建器接口，负责创建数据库参数。
+    /// 参数构建器接口，负责创建参数，并将参数名规范为带前缀的形式。
     /// </summary>
     public interface IDbParameterBuilder
     {
         /// <summary>
-        /// 数据库参数前缀。
+        /// 参数前缀。
         /// </summary>
         string ParameterPrefix { get; }
 
         /// <summary>
-        /// 获取带前缀的参数名。
+        /// 获取带前缀的参数名，已带前缀时原样返回。
         /// </summary>
         /// <param name="name">参数名。</param>
         string GetParameterName(string name);
 
         /// <summary>
-        /// 创建输入参数。
+        /// 创建输入方向参数。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
@@ -28,7 +28,7 @@ namespace Xbc.DbAccess
         DbParameter CreateParameter(string name, object value, DbType? dbType = null);
 
         /// <summary>
-        /// 创建数据库参数。
+        /// 创建指定方向的参数。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>

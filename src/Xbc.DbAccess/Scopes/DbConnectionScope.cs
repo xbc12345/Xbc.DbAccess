@@ -58,7 +58,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 作用域内的数据库连接。
+        /// 作用域内的连接。
         /// </summary>
         internal DbConnection Connection
         {
@@ -77,7 +77,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化根作用域。
         /// </summary>
-        /// <param name="connection">数据库连接。</param>
+        /// <param name="connection">连接。</param>
         /// <param name="manageConnection">是否在作用域释放时自动释放连接。</param>
         /// <param name="scopeId">作用域唯一标识。</param>
         public DbConnectionScope(DbConnection connection, bool manageConnection, Guid scopeId)

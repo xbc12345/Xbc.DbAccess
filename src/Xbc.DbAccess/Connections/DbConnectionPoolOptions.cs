@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库连接池选项。
+    /// 连接池选项。
     /// </summary>
     public sealed class DbConnectionPoolOptions
     {
@@ -11,12 +11,12 @@ namespace Xbc.DbAccess
         public bool Enabled { get; set; }
 
         /// <summary>
-        /// 连接池最小连接数，连接池首次获取连接时懒预热创建指定数量的连接（不阻塞构造），也是空闲连接清理的下限，默认值为 5。
+        /// 最小连接数，首次获取连接时懒预热创建指定数量的连接（不阻塞构造函数），也是清理连接时的下限，默认值为 5。
         /// </summary>
         public int MinPoolSize { get; set; } = 5;
 
         /// <summary>
-        /// 连接池最大连接数，默认值为 100。
+        /// 最大连接数，默认值为 100。
         /// </summary>
         public int MaxPoolSize { get; set; } = 100;
 
@@ -33,18 +33,14 @@ namespace Xbc.DbAccess
         public TimeSpan MaxLifetime { get; set; } = TimeSpan.FromMinutes(30);
 
         /// <summary>
-        /// 是否在连接归还连接池时执行会话状态重置，默认开启。
-        /// <para>概念对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>（该过程仅能由驱动在 TDS 层自动执行，
-        /// 应用代码不可调用），清理临时表、SET 选项等会话残留。重置命令由方言提供
-        /// （<see cref="ISqlDialect.SessionStateResetCommand"/>），内置方言当前均未提供，
-        /// 该选项仅在自定义方言给出重置命令时生效。</para>
-        /// <para>重置在归还线程同步执行（多语句以分号批合并为单往返），失败视同连接失效销毁换新；
-        /// 对归还延迟敏感且确认无会话残留风险的应用可关闭。</para>
+        /// 是否在连接归还时执行会话状态重置，默认开启。
+        /// <para>归还时清理临时表、SET 选项等会话残留，防止上一个借用者的会话状态影响下一个借用者。</para>
+        /// <para>注意：重置是否生效取决于方言是否提供重置命令，重置在归还线程同步执行，失败视同连接失效销毁换新；对归还延迟敏感且确认无会话残留风险的应用可关闭。</para>
         /// </summary>
         public bool EnableSessionStateReset { get; set; } = true;
 
         /// <summary>
-        /// 连接池清理间隔时间，默认值为 5 分钟。
+        /// 清理间隔时间，默认值为 5 分钟。
         /// </summary>
         public TimeSpan CleanupInterval { get; set; } = TimeSpan.FromMinutes(5);
 
@@ -60,11 +56,9 @@ namespace Xbc.DbAccess
         public TimeSpan ValidationSkipInterval { get; set; } = TimeSpan.FromSeconds(10);
 
         /// <summary>
-        /// 激活连接时执行健康检查命令的超时时间（秒），默认值为 3 秒。
-        /// <para>连接归还时会话状态重置命令的单条超时同样使用该值（两者均为池内维护命令）。
-        /// 健康检查命令按方言生成（SELECT 1，Oracle 为 SELECT 1 FROM DUAL）。</para>
+        /// 池内维护命令的超时时间（秒），覆盖激活时的健康检查命令与连接归还时的会话状态重置命令，默认值为 3 秒，0 表示不限时。
         /// </summary>
-        public int ValidationCommandTimeout { get; set; } = 3;
+        public int MaintenanceCommandTimeout { get; set; } = 3;
 
         /// <summary>
         /// 校验数值约束，非法配置抛出 <see cref="ArgumentOutOfRangeException"/>。
@@ -96,8 +90,8 @@ namespace Xbc.DbAccess
             if (ValidationSkipInterval < TimeSpan.Zero)
                 throw new ArgumentOutOfRangeException(nameof(ValidationSkipInterval), ValidationSkipInterval, "跳过健康检查的时间间隔不能为负数（TimeSpan.Zero 表示每次激活都验证）。");
 
-            if (ValidationCommandTimeout < 0)
-                throw new ArgumentOutOfRangeException(nameof(ValidationCommandTimeout), ValidationCommandTimeout, "健康检查命令超时时间（秒）不能为负数（0 表示不限时）。");
+            if (MaintenanceCommandTimeout < 0)
+                throw new ArgumentOutOfRangeException(nameof(MaintenanceCommandTimeout), MaintenanceCommandTimeout, "池内维护命令超时时间（秒）不能为负数（0 表示不限时）。");
         }
     }
 }

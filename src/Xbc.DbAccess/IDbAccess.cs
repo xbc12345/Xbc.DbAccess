@@ -10,17 +10,20 @@ namespace Xbc.DbAccess
     public interface IDbAccess : IDisposable
     {
         /// <summary>
-        /// 数据库访问提供程序工厂。
+        /// 数据库方言组件集。
         /// </summary>
         DbAccessProviderFactory ProviderFactory { get; }
 
         /// <summary>
-        /// 数据库访问工厂，即创建了自身实例的工厂对象。
+        /// 数据库访问工厂。
         /// </summary>
         IDbAccessFactory Factory { get; }
 
         /// <summary>
-        /// 开启连接作用域。
+        /// 开启连接作用域，作用域内的多个操作共享同一连接。
+        /// <para>已有活动事务时复用事务连接（该作用域不释放连接，连接随事务结束归还），否则从连接管理器获取，
+        /// 由根作用域负责归还；嵌套开启时子作用域共享父作用域连接，须按后进先出顺序释放，
+        /// 乱序释放会级联移除其上层作用域并记录日志，不抛异常。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default);

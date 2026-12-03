@@ -4,9 +4,9 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库连接管理器基类，提供连接创建和追踪的通用逻辑。
+    /// 连接管理器基类，提供连接创建和追踪的通用逻辑。
     /// </summary>
-    internal abstract class DbConnectionManagerBase : DisposableBase, IDbConnectionManager
+    internal abstract class DbConnectionManagerBase : DisposableBase, IDbConnectionManager, IInternalDbConnectionManager
     {
         /// <summary>
         /// 连接选项。
@@ -14,7 +14,7 @@ namespace Xbc.DbAccess
         protected readonly DbConnectionOptions connectionOptions;
 
         /// <summary>
-        /// 数据库提供程序工厂。
+        /// 提供程序工厂。
         /// </summary>
         protected readonly DbProviderFactory providerFactory;
 
@@ -24,7 +24,7 @@ namespace Xbc.DbAccess
         protected readonly IDbConnectionTracker connectionTracker;
 
         /// <summary>
-        /// 连接管理器唯一标识。
+        /// 管理器唯一标识。
         /// </summary>
         public Guid ManagerId { get; } = Guid.NewGuid();
 
@@ -42,7 +42,7 @@ namespace Xbc.DbAccess
         /// 初始化连接管理器基类。
         /// </summary>
         /// <param name="connectionOptions">连接选项。</param>
-        /// <param name="providerFactory">数据库提供程序工厂。</param>
+        /// <param name="providerFactory">提供程序工厂。</param>
         /// <param name="connectionTracker">连接追踪器。</param>
         public DbConnectionManagerBase(DbConnectionOptions connectionOptions,
             DbProviderFactory providerFactory,
@@ -54,7 +54,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取或创建数据库连接。
+        /// 获取或创建连接。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         public abstract Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default);
@@ -81,14 +81,14 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建数据库连接包装器实例。
+        /// 创建连接包装器实例。
         /// </summary>
         protected abstract DbConnectionWrapper CreateDbConnectionWrapper();
 
         /// <summary>
-        /// 释放指定的数据库连接。
+        /// 释放指定的连接。
         /// </summary>
-        /// <param name="connection">要释放的数据库连接。</param>
+        /// <param name="connection">要释放的连接。</param>
         public abstract void Release(DbConnection connection);
 
         /// <summary>

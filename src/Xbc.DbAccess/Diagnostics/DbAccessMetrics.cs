@@ -1,11 +1,13 @@
-using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics.Metrics;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// DbAccess 指标采集器，基于 <see cref="Meter"/> 发布 SQL 执行、连接获取与连接池状态指标，遵循 OpenTelemetry 语义约定。
+    /// DbAccess 指标采集器，基于 <see cref="Meter"/> 发布 SQL 执行、连接获取与连接池状态指标；
+    /// 指标名采用库自有前缀，维度命名、错误维度与单位遵循 OpenTelemetry 语义约定。
     /// 泄漏判定只发布指标数据，告警条件由消费侧定义。
     /// </summary>
     public static class DbAccessMetrics
@@ -16,7 +18,7 @@ namespace Xbc.DbAccess.Diagnostics
         public const string MeterName = "Xbc.DbAccess";
 
         /// <summary>
-        /// SQL 执行耗时指标名称（直方图，毫秒）。
+        /// SQL 执行耗时指标名称（直方图，秒）。
         /// </summary>
         public const string SqlDurationMetricName = "xbc.dbaccess.sql.duration";
 
@@ -26,7 +28,7 @@ namespace Xbc.DbAccess.Diagnostics
         public const string SqlCountMetricName = "xbc.dbaccess.sql.count";
 
         /// <summary>
-        /// 连接获取耗时指标名称（直方图，毫秒）。
+        /// 连接获取耗时指标名称（直方图，秒）。
         /// </summary>
         public const string ConnectionAcquireMetricName = "xbc.dbaccess.connection.acquire";
 
@@ -55,59 +57,52 @@ namespace Xbc.DbAccess.Diagnostics
         /// </summary>
         public const string CriticalLeakConnectionsMetricName = "xbc.dbaccess.connection.critical_leak";
 
+        /// <summary>
+        /// 慢查询告警阈值，计时方式与 <see cref="SqlDurationMetricName"/> 指标一致，不含连接获取时间，默认值为 null（表示禁用）。
+        /// </summary>
+        public static TimeSpan? SlowQueryThreshold { get; set; }
+
         private static readonly Meter meter = new Meter(MeterName);
 
         /// <summary>
-        /// SQL 执行耗时直方图（毫秒），tag 为 provider / operation / status。
+        /// SQL 执行耗时直方图（秒），tag 为 provider / operation / error.type（失败时）。
         /// </summary>
         public static Histogram<double> SqlDuration { get; }
-            = meter.CreateHistogram<double>(SqlDurationMetricName, "ms", "SQL 执行耗时");
+            = meter.CreateHistogram<double>(SqlDurationMetricName, "s", "SQL 执行耗时");
 
         /// <summary>
-        /// SQL 执行计数器，tag 为 provider / operation / status。
+        /// SQL 执行计数器，tag 为 provider / operation / error.type（失败时）。
         /// </summary>
         public static Counter<long> SqlCount { get; }
             = meter.CreateCounter<long>(SqlCountMetricName, null, "SQL 执行次数");
 
         /// <summary>
-        /// 连接获取耗时直方图（毫秒），tag 为 provider / status（ok / error）。
+        /// 连接获取耗时直方图（秒），tag 为 provider / error.type（失败时）。
         /// </summary>
         public static Histogram<double> ConnectionAcquire { get; }
-            = meter.CreateHistogram<double>(ConnectionAcquireMetricName, "ms", "连接获取耗时");
+            = meter.CreateHistogram<double>(ConnectionAcquireMetricName, "s", "连接获取耗时");
+
+        // 池状态与泄漏仪表为回调拉模式，创建即注册进 Meter，无需保留仪表引用
+        static DbAccessMetrics()
+        {
+            meter.CreateObservableGauge(PoolMaxSizeMetricName, ObservePoolMaxSize, null, "连接池最大容量");
+            meter.CreateObservableGauge(PoolActiveConnectionsMetricName, ObservePoolActiveConnections, null, "当前活动连接数");
+            meter.CreateObservableGauge(PoolIdleConnectionsMetricName, ObservePoolIdleConnections, null, "当前空闲连接数");
+            meter.CreateObservableGauge(PossibleLeakConnectionsMetricName, ObservePossibleLeakConnections, null, "可能泄漏的连接数");
+            meter.CreateObservableGauge(CriticalLeakConnectionsMetricName, ObserveCriticalLeakConnections, null, "严重泄漏的连接数");
+        }
 
         /// <summary>
-        /// 当前活动连接数仪表，tag 为 provider。
+        /// 从 DI 容器读取慢查询阈值，仅在已配置时应用。
         /// </summary>
-        private static readonly ObservableGauge<int> poolActiveConnectionsGauge = meter.CreateObservableGauge<int>(
-            PoolActiveConnectionsMetricName, ObservePoolActiveConnections, null, "当前活动连接数");
-
-        /// <summary>
-        /// 当前空闲连接数仪表，tag 为 provider；仅连接池模式的管理器上报。
-        /// </summary>
-        private static readonly ObservableGauge<int> poolIdleConnectionsGauge = meter.CreateObservableGauge<int>(
-            PoolIdleConnectionsMetricName, ObservePoolIdleConnections, null, "当前空闲连接数");
-
-        /// <summary>
-        /// 连接池最大容量仪表，tag 为 provider；仅连接池模式的管理器上报。
-        /// </summary>
-        private static readonly ObservableGauge<int> poolMaxSizeGauge = meter.CreateObservableGauge<int>(
-            PoolMaxSizeMetricName, ObservePoolMaxSize, null, "连接池最大容量");
-
-        /// <summary>
-        /// 可能泄漏的连接数仪表，tag 为 provider。
-        /// </summary>
-        private static readonly ObservableGauge<int> possibleLeakConnectionsGauge = meter.CreateObservableGauge<int>(
-            PossibleLeakConnectionsMetricName, ObservePossibleLeakConnections, null, "可能泄漏的连接数");
-
-        /// <summary>
-        /// 严重泄漏的连接数仪表，tag 为 provider。
-        /// </summary>
-        private static readonly ObservableGauge<int> criticalLeakConnectionsGauge = meter.CreateObservableGauge<int>(
-            CriticalLeakConnectionsMetricName, ObserveCriticalLeakConnections, null, "严重泄漏的连接数");
-
-        // 已注册的连接管理器，键为管理器 ID
-        private static readonly ConcurrentDictionary<Guid, RegisteredManager> registeredManagers
-            = new ConcurrentDictionary<Guid, RegisteredManager>();
+        /// <param name="serviceProvider">服务提供器。</param>
+        internal static void ApplyFromContainer(IServiceProvider serviceProvider)
+        {
+            // 慢查询阈值：options 未配置（无 IOptions 服务）或阈值为 null（禁用）时不覆盖当前静态值
+            var options = serviceProvider.GetService<IOptions<DbAccessMetricsOptions>>()?.Value;
+            if (options?.SlowQueryThreshold != null)
+                SlowQueryThreshold = options.SlowQueryThreshold;
+        }
 
         /// <summary>
         /// 从 <see cref="DbProviderFactory"/> 解析提供程序名称，工厂类型名去掉 Factory 后缀（如 MySqlClientFactory → MySqlClient），不以 Factory 结尾时原样返回，工厂为 null 时返回 unknown。
@@ -125,33 +120,69 @@ namespace Xbc.DbAccess.Diagnostics
         }
 
         /// <summary>
+        /// 记录一次连接获取耗时。
+        /// </summary>
+        /// <param name="provider">提供程序名称。</param>
+        /// <param name="exception">失败时的获取异常（error.type 维度取其类型完整名称）；成功传 null 不设该维度。</param>
+        /// <param name="durationSeconds">连接获取耗时（秒）。</param>
+        internal static void RecordConnectionAcquire(string provider, Exception exception, double durationSeconds)
+        {
+            var errorType = exception?.GetType().FullName;
+            var providerTag = new KeyValuePair<string, object>("provider", provider);
+            var tags = errorType == null
+                ? new[] { providerTag }
+                : new[] { providerTag, new KeyValuePair<string, object>("error.type", errorType) };
+
+            ConnectionAcquire.Record(durationSeconds, tags);
+        }
+
+        /// <summary>
         /// 记录一次 SQL 执行（执行次数 + 执行耗时）。
         /// </summary>
         /// <param name="provider">提供程序名称。</param>
         /// <param name="operation">操作名称（如 ExecuteNonQuery）。</param>
-        /// <param name="status">执行状态（ok / error）。</param>
-        /// <param name="durationMs">执行耗时（毫秒）。</param>
-        internal static void RecordSqlExecution(string provider, string operation, string status, double durationMs)
+        /// <param name="exception">失败时的执行异常（error.type 维度取其类型完整名称）；成功传 null 不设该维度。</param>
+        /// <param name="durationSeconds">执行耗时（秒）。</param>
+        internal static void RecordSqlExecution(string provider, string operation, Exception exception, double durationSeconds)
         {
+            var errorType = exception?.GetType().FullName;
             var providerTag = new KeyValuePair<string, object>("provider", provider);
             var operationTag = new KeyValuePair<string, object>("operation", operation);
-            var statusTag = new KeyValuePair<string, object>("status", status);
+            var tags = errorType == null
+                ? new[] { providerTag, operationTag }
+                : new[] { providerTag, operationTag, new KeyValuePair<string, object>("error.type", errorType) };
 
-            SqlCount.Add(1, providerTag, operationTag, statusTag);
-            SqlDuration.Record(durationMs, providerTag, operationTag, statusTag);
+            SqlCount.Add(1, tags);
+            SqlDuration.Record(durationSeconds, tags);
         }
 
         /// <summary>
-        /// 记录一次连接获取耗时。
+        /// 耗时达到阈值时输出 Warn 日志（操作名、SQL 文本与耗时）；阈值未设置时不操作。
         /// </summary>
-        /// <param name="provider">提供程序名称。</param>
-        /// <param name="status">获取状态（ok / error）。</param>
-        /// <param name="durationMs">连接获取耗时（毫秒）。</param>
-        internal static void RecordConnectionAcquire(string provider, string status, double durationMs)
+        /// <param name="operation">操作名称（如 ExecuteNonQueryAsync）。</param>
+        /// <param name="sql">SQL 命令文本（参数化占位符形式，不含参数值）。</param>
+        /// <param name="duration">执行耗时。</param>
+        internal static void WarnIfSlowQuery(string operation, string sql, TimeSpan duration)
         {
-            ConnectionAcquire.Record(durationMs,
-                new KeyValuePair<string, object>("provider", provider),
-                new KeyValuePair<string, object>("status", status));
+            var threshold = SlowQueryThreshold;
+            if (threshold.HasValue && duration >= threshold.Value)
+            {
+                DbAccessDiagnosticLog.Warn(nameof(DbAccessMetrics),
+                  "SQL 执行耗时 {Duration}ms，达到慢查询阈值 {Threshold}ms：{Operation} {Sql}",
+                  duration.TotalMilliseconds, threshold.Value.TotalMilliseconds, operation, sql);
+            }
+        }
+
+        /// <summary>
+        /// 采集连接池最大容量（仅连接池模式的管理器上报）。
+        /// </summary>
+        internal static IEnumerable<Measurement<int>> ObservePoolMaxSize()
+        {
+            foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
+            {
+                if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
+                    yield return new Measurement<int>(pooling.MaxPoolSize, entry.ProviderTag);
+            }
         }
 
         /// <summary>
@@ -159,7 +190,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// </summary>
         internal static IEnumerable<Measurement<int>> ObservePoolActiveConnections()
         {
-            foreach (var entry in registeredManagers.Values)
+            foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 var statistics = TryGetStatistics(entry.Manager);
                 if (statistics != null)
@@ -172,7 +203,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// </summary>
         internal static IEnumerable<Measurement<int>> ObservePoolIdleConnections()
         {
-            foreach (var entry in registeredManagers.Values)
+            foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
                     yield return new Measurement<int>(pooling.IdleConnections, entry.ProviderTag);
@@ -180,22 +211,10 @@ namespace Xbc.DbAccess.Diagnostics
         }
 
         /// <summary>
-        /// 采集连接池最大容量（仅连接池模式的管理器上报）。
-        /// </summary>
-        internal static IEnumerable<Measurement<int>> ObservePoolMaxSize()
-        {
-            foreach (var entry in registeredManagers.Values)
-            {
-                if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
-                    yield return new Measurement<int>(pooling.MaxPoolSize, entry.ProviderTag);
-            }
-        }
-
-        /// <summary>
         /// 读取管理器统计快照，管理器正处释放中时（仪表回调与工厂释放并发，回调可能已持有注销前的
         /// 管理器快照）返回 null 跳过测量，不让 <see cref="ObjectDisposedException"/> 传播给消费侧采集循环。
         /// </summary>
-        private static IDbConnectionStatistics TryGetStatistics(IDbConnectionManager manager)
+        private static IDbConnectionStatistics TryGetStatistics(IInternalDbConnectionManager manager)
         {
             try
             {
@@ -207,13 +226,12 @@ namespace Xbc.DbAccess.Diagnostics
             }
         }
 
-        #region 泄漏连接检测
         /// <summary>
         /// 采集可能泄漏的连接数。
         /// </summary>
         internal static IEnumerable<Measurement<int>> ObservePossibleLeakConnections()
         {
-            foreach (var entry in registeredManagers.Values)
+            foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 var leakCount = CountLeaks(entry.Manager, entry.PossibleLeakHoldTimeThreshold);
                 yield return new Measurement<int>(leakCount, entry.ProviderTag);
@@ -225,7 +243,7 @@ namespace Xbc.DbAccess.Diagnostics
         /// </summary>
         internal static IEnumerable<Measurement<int>> ObserveCriticalLeakConnections()
         {
-            foreach (var entry in registeredManagers.Values)
+            foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 var leakCount = CountLeaks(entry.Manager, entry.CriticalLeakHoldTimeThreshold);
                 yield return new Measurement<int>(leakCount, entry.ProviderTag);
@@ -235,88 +253,10 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 按持有时间阈值统计借出未还的泄漏连接数。
         /// </summary>
-        private static int CountLeaks(IDbConnectionManager manager, TimeSpan threshold)
+        private static int CountLeaks(IInternalDbConnectionManager manager, TimeSpan threshold)
         {
             // FindAll 已返回物化列表，直接取 Count，不再额外 ToList 分配
             return manager.ConnectionTracker.FindAll(x => x.IsLeaked(threshold)).Count;
         }
-
-        /// <summary>
-        /// 遍历所有注册的连接管理器，返回当前泄漏的连接快照（达到可能阈值即列入，达到严重阈值标记为严重级别）。
-        /// </summary>
-        internal static List<LeakedConnectionInfo> FindAllLeaks()
-        {
-            var leaks = new List<LeakedConnectionInfo>();
-            foreach (var entry in registeredManagers.Values)
-            {
-                foreach (var info in entry.Manager.ConnectionTracker.FindAll())
-                {
-                    if (info.IsLeaked(entry.CriticalLeakHoldTimeThreshold))
-                        leaks.Add(new LeakedConnectionInfo(info, entry.ProviderName, true));
-                    else if (info.IsLeaked(entry.PossibleLeakHoldTimeThreshold))
-                        leaks.Add(new LeakedConnectionInfo(info, entry.ProviderName, false));
-                }
-            }
-
-            return leaks;
-        }
-        #endregion
-
-        #region 连接管理器管理
-        /// <summary>
-        /// 注册连接管理器，由工厂创建管理器后调用；仪表采集时读取其统计信息。
-        /// </summary>
-        /// <param name="manager">连接管理器。</param>
-        /// <param name="provider">提供程序名称，作为指标 tag。</param>
-        /// <param name="possibleLeakHoldTimeThreshold">可能泄漏的持有时间阈值。</param>
-        /// <param name="criticalLeakHoldTimeThreshold">严重泄漏的持有时间阈值。</param>
-        internal static void RegisterManager(
-            IDbConnectionManager manager,
-            string provider,
-            TimeSpan possibleLeakHoldTimeThreshold,
-            TimeSpan criticalLeakHoldTimeThreshold)
-        {
-            Guard.ThrowIfNull(manager, nameof(manager));
-
-            registeredManagers[manager.ManagerId] = new RegisteredManager
-            {
-                Manager = manager,
-                ProviderTag = new KeyValuePair<string, object>("provider", provider ?? "unknown"),
-                ProviderName = provider ?? "unknown",
-                PossibleLeakHoldTimeThreshold = possibleLeakHoldTimeThreshold,
-                CriticalLeakHoldTimeThreshold = criticalLeakHoldTimeThreshold,
-            };
-        }
-
-        /// <summary>
-        /// 注销连接管理器，由工厂释放管理器前调用。
-        /// </summary>
-        /// <param name="managerId">连接管理器唯一标识。</param>
-        internal static void UnregisterManager(Guid managerId)
-        {
-            registeredManagers.TryRemove(managerId, out _);
-        }
-
-        /// <summary>
-        /// 注册的连接管理器及其泄漏判定阈值。
-        /// </summary>
-        private sealed class RegisteredManager
-        {
-            /// <summary>连接管理器。</summary>
-            public IDbConnectionManager Manager { get; set; }
-
-            /// <summary>提供程序名称 tag。</summary>
-            public KeyValuePair<string, object> ProviderTag { get; set; }
-
-            /// <summary>提供程序名称。</summary>
-            public string ProviderName { get; set; }
-
-            /// <summary>可能泄漏的持有时间阈值。</summary>
-            public TimeSpan PossibleLeakHoldTimeThreshold { get; set; }
-
-            /// <summary>严重泄漏的持有时间阈值。</summary>
-            public TimeSpan CriticalLeakHoldTimeThreshold { get; set; }
-        }
-        #endregion
     }
 }

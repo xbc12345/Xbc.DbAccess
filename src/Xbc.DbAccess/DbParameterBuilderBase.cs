@@ -4,19 +4,19 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库参数构建器基类，负责创建数据库参数。
+    /// 参数构建器基类，负责创建带前缀的参数，并为输出类方向的变长字符串与二进制参数提供方言默认长度。
     /// </summary>
     public abstract class DbParameterBuilderBase : IDbParameterBuilder
     {
         private readonly string parameterPrefix;
 
         /// <summary>
-        /// 数据库提供程序工厂。
+        /// 提供程序工厂。
         /// </summary>
         public abstract DbProviderFactory ProviderFactory { get; }
 
         /// <summary>
-        /// 数据库参数前缀。
+        /// 参数前缀。
         /// </summary>
         public string ParameterPrefix => parameterPrefix;
 
@@ -33,9 +33,9 @@ namespace Xbc.DbAccess
         protected virtual int DefaultBinaryOutputSize => 4000;
 
         /// <summary>
-        /// 初始化数据库参数构建器基类。
+        /// 初始化参数构建器基类。
         /// </summary>
-        /// <param name="parameterPrefix">数据库参数前缀。</param>
+        /// <param name="parameterPrefix">参数前缀。</param>
         protected DbParameterBuilderBase(string parameterPrefix)
         {
             Guard.ThrowIfNull(parameterPrefix, nameof(parameterPrefix));
@@ -57,7 +57,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建输入参数。
+        /// 创建输入方向参数。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
@@ -68,7 +68,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建数据库参数。
+        /// 创建指定方向的参数。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>

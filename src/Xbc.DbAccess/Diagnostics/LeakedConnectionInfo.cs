@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 泄漏连接查询结果，包装连接追踪信息与泄漏级别，由 <see cref="DbAccessDiagnostics.GetLeakedConnections"/> 返回。
+    /// 泄漏连接查询结果，包装连接追踪信息与泄漏级别，由 <see cref="DbAccessConnectionDiagnostics.GetLeakedConnections"/> 返回。
     /// </summary>
     public sealed class LeakedConnectionInfo
     {

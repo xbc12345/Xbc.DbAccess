@@ -2,6 +2,7 @@ namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
     /// Oracle 数据库保存点 SQL 方言。
+    /// <para>生成 SAVEPOINT/ROLLBACK TO SAVEPOINT 语句；不支持 RELEASE SAVEPOINT，保存点由事务提交/回滚统一清理。</para>
     /// </summary>
     internal sealed class OracleSavepointSqlDialect : ISavepointSqlDialect
     {
@@ -11,12 +12,12 @@ namespace Xbc.DbAccess.Oracle
         public static readonly OracleSavepointSqlDialect Instance = new OracleSavepointSqlDialect();
 
         /// <summary>
-        /// 是否支持保存点。
+        /// 支持保存点。
         /// </summary>
         public bool IsSavepointSupported => true;
 
         /// <summary>
-        /// 是否支持释放保存点。
+        /// 不支持释放保存点。
         /// <para>Oracle 不支持 RELEASE SAVEPOINT 语句（官方 SQL Language Reference 无此语法，
         /// 保存点仅由事务提交/回滚统一清理，执行该语句即报 ORA-00900 无效 SQL），返回 false。</para>
         /// <para>嵌套事务提交时框架跳过释放，保存点由事务结束统一清理。</para>

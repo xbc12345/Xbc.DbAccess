@@ -11,7 +11,7 @@ namespace Xbc.DbAccess
         /// 判定位置 <paramref name="i"/> 处的字符是否在引用内并更新引用状态，覆盖单引号、双引号、反引号及 ''/""/`` 双写转义，
         /// 供整体缩进（<see cref="IndentLines"/>）、参数占位符替换、ORDER BY 检测等需要跳过引用内容的扫描共用。
         /// <para>返回值大于 0 表示该字符属于引用内容，调用方按返回值推进扫描位置；返回 0 表示引用外普通字符，推进 1。</para>
-        /// <para>MySQL 的 <c>\'</c> 转义与 SQL Server 方括号标识符未处理，可能误判引用边界；
+        /// <para>注意：MySQL 的 <c>\'</c> 转义与 SQL Server 方括号标识符未处理，可能误判引用边界；
         /// 框架内 SQL 的值均参数化传递，此类场景罕见。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 移除 SQL 首部空白；<paramref name="removeSemicolon"/> 为 true 时同时移除尾部空白与分号（无论交错顺序），否则仅移除尾部空白。
+        /// 移除 SQL 首部空白，<paramref name="removeSemicolon"/> 为 true 时同时移除尾部空白与分号（无论交错顺序），否则仅移除尾部空白。
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="removeSemicolon">是否连同尾部空白一并移除末尾分号。</param>

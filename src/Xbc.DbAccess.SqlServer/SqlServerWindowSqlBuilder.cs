@@ -18,7 +18,7 @@ namespace Xbc.DbAccess.SqlServer
 
         /// <summary>
         /// 构建方言特定的窗口查询语句（分页与 Skip/Take 共享的核心）：
-        /// SQL Server 2012+ 用 OFFSET/FETCH，2008 及以下用 ROW_NUMBER 兼容形态。
+        /// SQL Server 2012+ 用 OFFSET/FETCH，2008 及以下用 ROW_NUMBER 兼容语法。
         /// </summary>
         /// <param name="querySql">原始查询 SQL 语句（已修剪），不得自带顶层 ORDER BY。</param>
         /// <param name="offset">跳过的行数（分页换算或 Skip 直传）。</param>
@@ -35,7 +35,6 @@ namespace Xbc.DbAccess.SqlServer
         {
             if (IsOffsetAndFetchSupported(serverInfo))
             {
-                // 对于 SQL Server 2012 及以上版本，使用 OFFSET 和 FETCH NEXT 实现分页；
                 // ORDER BY 是 OFFSET/FETCH 的语法必需成分，行序契约与包裹场景同形（派生表内合法）
                 var subqueryAlias = SqlIdentifierHelper.Generate("q");
                 var sqlBuilder = new StringBuilder();
@@ -49,9 +48,9 @@ namespace Xbc.DbAccess.SqlServer
             }
             else
             {
-                // 2008 及以下使用 ROW_NUMBER() 方法：嵌套派生表形态，可被聚合/投影再包裹
+                // 嵌套派生表结构，可被聚合/投影再包裹
                 // 先放宽到 long 再相加，offset 接近 int.MaxValue 时 int 域相加会回绕为负（窗口静默为空）
-                long endRow = (long)offset + fetch;// 计算结束行号
+                long endRow = (long)offset + fetch;
 
                 // 别名带随机段避让重名：实体列名恰为 q/rn 时固定别名会与派生表列名重复
                 string innerAlias = SqlIdentifierHelper.Generate("q");
@@ -78,16 +77,14 @@ namespace Xbc.DbAccess.SqlServer
         }
 
         /// <summary>
-        /// 是否支持 OFFSET 和 FETCH 语句。
+        /// SQL Server 2012（版本 11.0）起支持 OFFSET/FETCH；版本信息缺失时返回 false，降级为 ROW_NUMBER 兼容语法。
         /// </summary>
         /// <param name="serverInfo">数据库服务器版本信息。</param>
         private static bool IsOffsetAndFetchSupported(DbServerInfo serverInfo)
         {
-            // 如果没有版本信息，默认使用兼容语法
             if (serverInfo == null)
                 return false;
 
-            // 从 SQL Server 2012 开始支持 OFFSET 和 FETCH NEXT（版本 11.0）
             return serverInfo.MajorVersion >= 11;
         }
     }

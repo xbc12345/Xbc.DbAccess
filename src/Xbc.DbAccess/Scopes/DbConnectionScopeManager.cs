@@ -4,9 +4,9 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 连接作用域管理器，支持在同一连接上创建多层嵌套的作用域，按后进先出（LIFO）顺序释放。
-    /// <para>不按后进先出顺序释放的作用域及其上层的子作用域会被记录日志并一并移除，不抛异常，避免异常从 Dispose 流程逃逸导致连接泄漏。</para>
-    /// <para>注意：非线程安全，设计为单个调用流程内使用，并行分支共享同一实例时作用域会嵌套进同一个栈，导致层级错乱。</para>
+    /// 连接作用域管理器，维护单个调用链的作用域栈，无活动作用域时从连接管理器获取连接创建根作用域，已有活动作用域时创建共享父作用域连接的子作用域。
+    /// <para>作用域应按后进先出（LIFO）顺序释放；违例释放的作用域及其上层的子作用域会被记录日志并一并移除，不抛异常，避免异常从 Dispose 流程逃逸导致连接泄漏。</para>
+    /// <para>注意：非线程安全，设计为单个调用流程内使用，并发开启作用域会相互嵌套进同一个栈，导致层级错乱。</para>
     /// </summary>
     internal sealed class DbConnectionScopeManager : DisposableBase, IDbConnectionScopeManager
     {
@@ -30,7 +30,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 当前作用域内的数据库连接，若无活动作用域则返回 null。
+        /// 当前作用域内的连接，若无活动作用域则返回 null。
         /// </summary>
         public DbConnection CurrentConnection
         {
@@ -62,7 +62,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化连接作用域管理器。
         /// </summary>
-        /// <param name="connectionManager">数据库连接管理器。</param>
+        /// <param name="connectionManager">连接管理器。</param>
         public DbConnectionScopeManager(IDbConnectionManager connectionManager)
         {
             this.connectionManager = connectionManager ?? throw new ArgumentNullException(nameof(connectionManager));
@@ -103,7 +103,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 使用指定连接创建连接作用域，已存在活动作用域时该连接必须与父作用域的连接一致。
         /// </summary>
-        /// <param name="connection">已有的数据库连接。</param>
+        /// <param name="connection">已有的连接。</param>
         /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         public async Task<IDbConnectionScope> CreateScopeAsync(DbConnection connection, Guid scopeId, CancellationToken cancellationToken = default)
@@ -145,7 +145,7 @@ namespace Xbc.DbAccess
                 return;
 
             // 已释放时跳过，Dispose 流程会清空作用域栈，期间到达的释放事件无需再处理
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 return;
 
             try
@@ -164,7 +164,7 @@ namespace Xbc.DbAccess
 
                     // 作用域未按后进先出顺序释放（如根作用域先于子作用域释放）时不抛异常，否则异常会从 Dispose 完成通知中逃逸，
                     // 栈也会滞留已结束的作用域，这里记录日志并移除，尽力恢复栈的一致性
-                    DiagnosticLog.Error(nameof(DbConnectionScopeManager), "连接作用域 '{ScopeId}' 未按照后进先出（LIFO）的顺序释放，已从作用域栈中移除。", connectionScope.ScopeId);
+                    DbAccessDiagnosticLog.Error(nameof(DbConnectionScopeManager), "连接作用域 '{ScopeId}' 未按照后进先出（LIFO）的顺序释放，已从作用域栈中移除。", connectionScope.ScopeId);
 
                     // 级联弹出违例作用域之上的子作用域，保持栈与真实嵌套顺序一致，
                     // 持锁时不调用子作用域的 Dispose，其生命周期结束事件会再次请求本管理器的锁，asyncLock 不可重入，会造成死锁，

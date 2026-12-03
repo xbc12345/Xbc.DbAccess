@@ -1,12 +1,14 @@
-namespace Xbc.DbAccess.Npgsql
+﻿namespace Xbc.DbAccess.Npgsql
 {
     /// <summary>
-    /// PostgreSQL 数据库访问工厂类。
+    /// PostgreSQL 数据库访问工厂。
+    /// <para>以 PostgreSQL 数据库方言组件集装配数据库访问实例，经 Npgsql 驱动提供连接与命令，
+    /// SQL 生成、参数绑定、自增 ID 取回与批量插入均按 PostgreSQL 语义执行。</para>
     /// </summary>
     public sealed class NpgsqlAccessFactory : DbAccessFactoryBase
     {
         /// <summary>
-        /// PostgreSQL 数据库访问提供程序工厂。
+        /// PostgreSQL 数据库方言组件集。
         /// </summary>
         public override DbAccessProviderFactory ProviderFactory => NpgsqlAccessProviderFactory.Instance;
 

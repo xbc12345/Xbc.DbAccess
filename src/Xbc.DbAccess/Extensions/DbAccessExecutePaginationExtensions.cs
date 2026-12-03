@@ -4,12 +4,12 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供执行分页查询相关的扩展方法。
+    /// 为 <see cref="IDbAccess"/> 提供分页查询扩展方法，返回 <see cref="DbDataReader"/> 或 <see cref="DataSet"/>。
     /// </summary>
     public static class DbAccessExecutePaginationExtensions
     {
         /// <summary>
-        /// 执行分页查询 SQL 语句。
+        /// 执行分页查询 SQL 语句，返回 <see cref="DbDataReader"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="querySql">查询 SQL 语句。</param>
@@ -38,7 +38,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行分页查询 SQL 语句。
+        /// 执行分页查询 SQL 语句，返回 <see cref="DataSet"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="querySql">查询 SQL 语句。</param>

@@ -1,4 +1,4 @@
-using System.Data.Common;
+﻿using System.Data.Common;
 
 #if NETFRAMEWORK
 using System.Data.SqlClient;
@@ -9,12 +9,13 @@ using Microsoft.Data.SqlClient;
 namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
-    /// SQL Server 数据库访问提供程序工厂。
+    /// SQL Server 数据库方言组件集。
+    /// <para>集中提供 SQL Server 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于 SqlBulkCopy 的 bulk 插入器组件单例，由数据库访问工厂组装调用。</para>
     /// </summary>
     public sealed class SqlAccessProviderFactory : DbAccessProviderFactory
     {
         /// <summary>
-        /// SQL Server 数据库访问提供程序工厂实例。
+        /// SQL Server 数据库方言组件集实例。
         /// </summary>
         public static readonly SqlAccessProviderFactory Instance = new SqlAccessProviderFactory();
 

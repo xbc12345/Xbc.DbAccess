@@ -11,7 +11,7 @@ namespace Xbc.DbAccess.SqlServer
     /// <summary>
     /// SQL Server 原生 bulk 插入器，基于 <see cref="SqlBulkCopy"/> 实现。
     /// <para>目标表名与列名经 SQL Server 方言引用后使用。</para>
-    /// <para><see cref="BulkInsertOptions.BatchSize"/> 映射为 <see cref="SqlBulkCopy.BatchSize"/>，<see cref="BulkInsertOptions.CommandTimeout"/> 映射为 <see cref="SqlBulkCopy.BulkCopyTimeout"/>。</para>
+    /// <para>BulkInsertOptions.BatchSize 映射为 SqlBulkCopy.BatchSize，BulkInsertOptions.CommandTimeout 映射为 SqlBulkCopy.BulkCopyTimeout。</para>
     /// <para>行数据在执行前经 <see cref="BulkInsertContext.BuildDataTable"/> 全量物化到内存（SqlBulkCopy 以 DataTable 为数据源）。</para>
     /// <para>已知行为边界（SqlBulkCopyOptions 的 CheckConstraints/Triggers/KeepIdentity 均未启用）：CHECK 与外键约束默认不做校验、
     /// 触发器默认不触发（参数化 INSERT 路径与 PostgreSQL 的 COPY 均强制约束，跨方言行为不一致）。</para>
@@ -31,13 +31,14 @@ namespace Xbc.DbAccess.SqlServer
         /// <summary>
         /// 使用 <see cref="SqlBulkCopy"/> 执行 bulk 插入。
         /// </summary>
-        /// <param name="connection">数据库连接（<see cref="SqlConnection"/>，已打开）。</param>
-        /// <param name="transaction">数据库事务（<see cref="SqlTransaction"/>），参与调用方事务时非 null。</param>
+        /// <param name="connection">连接（<see cref="SqlConnection"/>，已打开）。</param>
+        /// <param name="transaction">事务（<see cref="SqlTransaction"/>），参与调用方事务时非 null。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="options">bulk 插入选项，null 时使用默认值。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
-        public async Task<long> InsertAsync(DbConnection connection,
+        public async Task<long> InsertAsync(
+            DbConnection connection,
             DbTransaction transaction,
             BulkInsertContext context,
             BulkInsertOptions options = null,

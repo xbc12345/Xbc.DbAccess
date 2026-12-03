@@ -5,7 +5,7 @@ using System.Text;
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 默认数据库连接追踪器，使用并发字典记录连接从创建到释放的状态转换。
+    /// 默认连接追踪器，使用并发字典记录连接从创建到释放的状态转换。
     /// </summary>
     internal sealed class DefaultDbConnectionTracker : IDbConnectionTracker
     {
@@ -70,7 +70,7 @@ namespace Xbc.DbAccess.Diagnostics
             }
             else
             {
-                DiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Active, connectionId);
+                DbAccessDiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Active, connectionId);
             }
         }
 
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess.Diagnostics
             }
             else
             {
-                DiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Recycled, connectionId);
+                DbAccessDiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Recycled, connectionId);
             }
         }
 
@@ -110,7 +110,7 @@ namespace Xbc.DbAccess.Diagnostics
             }
             else
             {
-                DiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Acquired, connectionId);
+                DbAccessDiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Acquired, connectionId);
             }
         }
 
@@ -133,7 +133,7 @@ namespace Xbc.DbAccess.Diagnostics
             }
             else
             {
-                DiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Released, connectionId);
+                DbAccessDiagnosticLog.Warn(nameof(DefaultDbConnectionTracker), "尝试标记不存在的连接为 '{State}' 状态，连接ID: {ConnectionId}。", DbConnectionTrackingState.Released, connectionId);
             }
         }
 

@@ -5,7 +5,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 参数集合，用于构建和管理 <see cref="DbParameter"/>。
+    /// 参数集合，以不区分大小写的名称存储 <see cref="DbParameter"/>，支持添加、按名称取值与遍历。
     /// </summary>
     public class DbParameterCollection : ICollection<DbParameter>
     {
@@ -42,7 +42,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 添加参数，重名时抛出包含参数名的异常。
         /// </summary>
-        /// <param name="parameter">数据库参数。</param>
+        /// <param name="parameter">参数。</param>
         /// <param name="key">统一后的存储键。</param>
         private void AddParameter(DbParameter parameter, string key)
         {
@@ -191,7 +191,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 将参数添加到集合中。
         /// </summary>
-        /// <param name="parameter">数据库参数。</param>
+        /// <param name="parameter">参数。</param>
         public void Add(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
@@ -209,7 +209,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 确定集合是否包含指定参数。
         /// </summary>
-        /// <param name="parameter">数据库参数。</param>
+        /// <param name="parameter">参数。</param>
         public bool Contains(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
@@ -241,7 +241,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 从集合中移除指定参数。
         /// </summary>
-        /// <param name="parameter">数据库参数。</param>
+        /// <param name="parameter">参数。</param>
         public bool Remove(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));

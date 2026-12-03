@@ -2,9 +2,9 @@ namespace Xbc.DbAccess.Npgsql
 {
     /// <summary>
     /// PostgreSQL 方言实现。
-    /// <para>标识符引用（双引号形态）、架构支持、OFFSET/FETCH 能力探测、批量插入策略、纯量 SELECT FROM 子句、
+    /// <para>标识符引用（双引号）、架构支持、OFFSET/FETCH 能力探测、批量插入策略、纯量 SELECT FROM 子句、
     /// AVG 聚合表达式与空串语义等成员与基类默认实现一致，直接继承。</para>
-    /// <para>分页子句为 LIMIT 家族形态（"仅 offset"分支为裸 OFFSET，与 SQLite/MySQL 的占位形态不同），须重写。</para>
+    /// <para>分页子句为 LIMIT 家族语法（仅 offset 分支为裸 OFFSET，与 SQLite/MySQL 的占位写法不同），须重写。</para>
     /// </summary>
     internal sealed class NpgsqlDialect : SqlDialectBase
     {

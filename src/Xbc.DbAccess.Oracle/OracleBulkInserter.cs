@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.Oracle
     /// Oracle 原生 bulk 插入器，基于 ODP.NET 的数组绑定（ArrayBind）实现：单条 INSERT 语句绑定每列的值数组，一次往返写入全部行。
     /// <para>ArrayBind 为单次写入语义，不支持分批，<see cref="BulkInsertOptions.BatchSize"/> 被静默忽略；
     /// <see cref="BulkInsertOptions.CommandTimeout"/> 映射为命令超时。</para>
-    /// <para>行数据在执行前物化为按列的值数组（ArrayBind 的绑定形态）；空集合无插入语句执行、直接返回 0，但扩展层的事务包裹仍会产生 Begin/Commit 往返。</para>
+    /// <para>行数据在执行前物化为按列的值数组（ArrayBind 的绑定方式）；空集合无插入语句执行、直接返回 0，但扩展层的事务包裹仍会产生 Begin/Commit 往返。</para>
     /// </summary>
     public sealed class OracleBulkInserter : IDbBulkInserter
     {
@@ -25,13 +25,14 @@ namespace Xbc.DbAccess.Oracle
         /// <summary>
         /// 使用数组绑定执行 bulk 插入。
         /// </summary>
-        /// <param name="connection">数据库连接（<see cref="OracleConnection"/>，已打开）。</param>
-        /// <param name="transaction">数据库事务（<see cref="OracleTransaction"/>），参与调用方事务时非 null。</param>
+        /// <param name="connection">连接（<see cref="OracleConnection"/>，已打开）。</param>
+        /// <param name="transaction">事务（<see cref="OracleTransaction"/>），参与调用方事务时非 null。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="options">bulk 插入选项，null 时使用默认值（BatchSize 不适用，静默忽略）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
-        public async Task<long> InsertAsync(DbConnection connection,
+        public async Task<long> InsertAsync(
+            DbConnection connection,
             DbTransaction transaction,
             BulkInsertContext context,
             BulkInsertOptions options = null,
@@ -48,7 +49,6 @@ namespace Xbc.DbAccess.Oracle
             if (transaction != null && oracleTransaction == null)
                 throw new ArgumentException($"bulk 插入需要 Oracle 事务，实际类型为 '{transaction.GetType()}'。", nameof(transaction));
 
-            // 行数据物化为按列的值数组（ArrayBind 的绑定形态）
             var rows = new List<object[]>(context.Rows);
             if (rows.Count == 0)
                 return 0;

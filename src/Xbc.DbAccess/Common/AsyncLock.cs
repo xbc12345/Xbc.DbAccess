@@ -8,7 +8,7 @@ namespace Xbc.DbAccess
     {
         private readonly SemaphoreSlim semaphore;
 
-        /// <summary>初始化异步锁。</summary>
+        /// <summary>初始化互斥锁。</summary>
         public AsyncLock()
         {
             semaphore = new SemaphoreSlim(1, 1);
@@ -25,7 +25,6 @@ namespace Xbc.DbAccess
 
         /// <summary>获取锁，支持取消。</summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
         public IDisposable Lock(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -36,7 +35,6 @@ namespace Xbc.DbAccess
 
         /// <summary>获取锁，支持超时。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
-        /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
         public IDisposable Lock(int millisecondsTimeout)
         {
             ThrowIfDisposed();
@@ -50,7 +48,6 @@ namespace Xbc.DbAccess
         /// <summary>获取锁，支持超时和取消。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>锁释放器，配合 using 语句自动释放锁。</returns>
         public IDisposable Lock(int millisecondsTimeout, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -91,7 +88,6 @@ namespace Xbc.DbAccess
 
         /// <summary>获取锁，支持取消。</summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>异步任务，结果为锁释放器。</returns>
         public Task<IDisposable> LockAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -121,7 +117,6 @@ namespace Xbc.DbAccess
 
         /// <summary>获取锁，支持超时。</summary>
         /// <param name="millisecondsTimeout">等待超时时间（毫秒）。</param>
-        /// <returns>异步任务，结果为锁释放器。</returns>
         public async Task<IDisposable> LockAsync(int millisecondsTimeout)
         {
             ThrowIfDisposed();

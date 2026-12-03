@@ -23,7 +23,6 @@ namespace Xbc.DbAccess.Sqlite
         /// <param name="serverInfo">数据库服务器版本信息。</param>
         public InsertIdentityMode GetInsertIdentityMode(DbServerInfo serverInfo)
         {
-            // 版本未知（null 或未解析，SQLite 现实版本均为 3.x，MajorVersion 为 0 即探测失败）时保守降级
             if (serverInfo == null || serverInfo.MajorVersion == 0)
                 return InsertIdentityMode.SelectLastInsertId;
 

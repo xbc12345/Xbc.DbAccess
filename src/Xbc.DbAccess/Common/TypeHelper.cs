@@ -1,12 +1,12 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 类型判断工具。
+    /// 类型判定工具，提供数值、日期时间、Guid 等类型域判定与泛型可枚举、匿名类型、ValueTuple 的识别，供实体映射的列类型域判定使用。
     /// </summary>
     internal static class TypeHelper
     {
         /// <summary>
-        /// 数值类判定的共用步骤，<c>includeNullable</c> 为 true 时返回可空类型的底层类型，否则原样返回。
+        /// 各类型判定方法的共用步骤，<c>includeNullable</c> 为 true 时返回可空类型的底层类型，否则原样返回。
         /// </summary>
         /// <param name="type">要检查的类型。</param>
         /// <param name="includeNullable">是否包含可空类型。</param>

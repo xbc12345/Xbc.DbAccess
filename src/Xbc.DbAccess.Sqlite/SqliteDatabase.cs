@@ -4,6 +4,7 @@ namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
     /// SQLite 数据库文件管理。
+    /// <para>提供数据库文件的新建与初始化脚本执行。</para>
     /// </summary>
     public static class SqliteDatabase
     {

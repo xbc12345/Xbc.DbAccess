@@ -6,9 +6,8 @@ using System.Net;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库值转换工具，在 <see cref="Convert.ChangeType(object,Type)"/> 基础上内置常用类型解析器并支持注册自定义解析器，
-    /// 承接框架内标量取值的类型转换（ExecuteScalarAsync、参数回读、DataRow 取值等）；
-    /// 提供程序原生强类型读取（DbDataReader 的 GetXxx 与 GetFieldValue）不经本类。
+    /// 数据库值转换工具，在 <see cref="Convert.ChangeType(object,Type)"/> 
+    /// 基础上内置常用类型解析器并支持注册自定义解析器，承接框架内标量取值的类型转换。
     /// <para>注意：有损转换不拦截（如小数转整数会直接舍入，3.7 → 4），转换是否合理由调用方保证。</para>
     /// </summary>
     public static class DbValueConvert
@@ -78,7 +77,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 移除类型解析器，内置解析器移除后可经 <see cref="AddParser"/> 重新注册恢复。
+        /// 移除指定类型的解析器。
         /// </summary>
         /// <param name="type">要移除的类型。</param>
         public static void RemoveParser(Type type)
@@ -89,7 +88,6 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 将数据库值转换为指定类型，使用不变文化 <see cref="CultureInfo.InvariantCulture"/> 作为格式提供程序。
-        /// <para>注意：小数转整数等有损转换不做拦截（如 3.7 → 4），转换是否合理由调用方保证。</para>
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
@@ -100,7 +98,6 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 将数据库值转换为指定类型，使用指定的格式提供程序。
-        /// <para>注意：小数转整数等有损转换不做拦截（如 3.7 → 4），转换是否合理由调用方保证。</para>
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="value">要转换的值。</param>
@@ -108,6 +105,27 @@ namespace Xbc.DbAccess
         public static T ChangeType<T>(object value, IFormatProvider provider)
         {
             return (T)ChangeTypeCore(value, typeof(T), provider, null);
+        }
+
+        /// <summary>
+        /// 将数据库值转换为指定类型，使用不变文化 <see cref="CultureInfo.InvariantCulture"/> 作为格式提供程序。
+        /// </summary>
+        /// <param name="value">要转换的值。</param>
+        /// <param name="targetType">目标类型。</param>
+        public static object ChangeType(object value, Type targetType)
+        {
+            return ChangeTypeCore(value, targetType, CultureInfo.InvariantCulture, null);
+        }
+
+        /// <summary>
+        /// 将数据库值转换为指定类型，使用指定的格式提供程序。
+        /// </summary>
+        /// <param name="value">要转换的值。</param>
+        /// <param name="targetType">目标类型。</param>
+        /// <param name="provider">格式提供程序。</param>
+        public static object ChangeType(object value, Type targetType, IFormatProvider provider)
+        {
+            return ChangeTypeCore(value, targetType, provider, null);
         }
 
         /// <summary>
@@ -147,32 +165,10 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将数据库值转换为指定类型，使用不变文化 <see cref="CultureInfo.InvariantCulture"/> 作为格式提供程序。
-        /// <para>注意：小数转整数等有损转换不做拦截（如 3.7 → 4），转换是否合理由调用方保证。</para>
-        /// </summary>
-        /// <param name="value">要转换的值。</param>
-        /// <param name="targetType">目标类型。</param>
-        public static object ChangeType(object value, Type targetType)
-        {
-            return ChangeTypeCore(value, targetType, CultureInfo.InvariantCulture, null);
-        }
-
-        /// <summary>
-        /// 将数据库值转换为指定类型，使用指定的格式提供程序。
-        /// <para>注意：小数转整数等有损转换不做拦截（如 3.7 → 4），转换是否合理由调用方保证。</para>
-        /// </summary>
-        /// <param name="value">要转换的值。</param>
-        /// <param name="targetType">目标类型。</param>
-        /// <param name="provider">格式提供程序。</param>
-        public static object ChangeType(object value, Type targetType, IFormatProvider provider)
-        {
-            return ChangeTypeCore(value, targetType, provider, null);
-        }
-
-        /// <summary>
-        /// 全部公共转换重载的统一管线，直通与 DBNull 同轨检查后按枚举、解析器、TypeConverter 与标准 Convert 四层顺序转换，
-        /// format 经解析器协议传导为解析函数第二参数。
-        /// <para>format 仅由强类型时间类方法传入且已校验非空白，不支持或未指定的解析器收到 null；缺省格式提供程序为不变文化。</para>
+        /// 将数据库值转换为目标类型的统一实现。
+        /// <para>值与目标类型一致时原样返回；null 与 DBNull 等同处理，引用类型与可空类型得到 null，非可空值类型抛 InvalidCastException，
+        /// 空字符串对可空类型视为 null；枚举按名称忽略大小写解析；有内置解析器的类型走解析器转换并以 format 为解析格式，
+        /// 其余类型经 TypeConverter 转换，不支持时由标准 Convert.ChangeType 处理。</para>
         /// </summary>
         /// <param name="value">要转换的值。</param>
         /// <param name="targetType">目标类型。</param>

@@ -3,7 +3,7 @@ namespace Xbc.DbAccess.SqlServer
     /// <summary>
     /// SQL Server 方言实现。
     /// <para>架构支持、批量插入策略、纯量 SELECT FROM 子句、空串语义等成员与基类默认实现一致，直接继承；
-    /// 分页子句为 OFFSET/FETCH 形态，与基类默认实现（SQL 标准语法）逐字符一致，同样无需重写。</para>
+    /// 分页子句为 OFFSET/FETCH，与基类默认实现（SQL 标准语法）逐字符一致，同样无需重写。</para>
     /// </summary>
     internal sealed class SqlServerDialect : SqlDialectBase
     {
@@ -58,11 +58,9 @@ namespace Xbc.DbAccess.SqlServer
         /// <param name="serverInfo">数据库服务器版本信息。</param>
         public override bool SupportsOffsetFetch(DbServerInfo serverInfo)
         {
-            // 版本未知（null 或未解析）时保守降级
             if (serverInfo == null || serverInfo.MajorVersion == 0)
                 return false;
 
-            // 从 SQL Server 2012 开始支持 OFFSET 和 FETCH NEXT（版本 11.0）
             return serverInfo.MajorVersion >= 11;
         }
 

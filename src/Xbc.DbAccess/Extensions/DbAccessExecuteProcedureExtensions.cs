@@ -4,7 +4,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供执行存储过程相关的扩展方法。
+    /// 为 <see cref="IDbAccess"/> 提供执行存储过程的扩展方法，返回 <see cref="ProcedureResult"/>（受影响行数或数据集与输出参数）。
     /// </summary>
     public static class DbAccessExecuteProcedureExtensions
     {

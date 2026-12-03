@@ -22,7 +22,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建新的连接作用域，连接由调用方指定，作用域不会释放该连接。
         /// </summary>
-        /// <param name="connection">已有的数据库连接，通常是当前父作用域或事务的连接。</param>
+        /// <param name="connection">已有的连接，通常是当前父作用域或事务的连接。</param>
         /// <param name="scopeId">作用域唯一标识。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         Task<IDbConnectionScope> CreateScopeAsync(DbConnection connection, Guid scopeId, CancellationToken cancellationToken = default);

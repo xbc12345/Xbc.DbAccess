@@ -22,13 +22,14 @@ namespace Xbc.DbAccess.MySql
         /// <summary>
         /// 使用 <see cref="MySqlBulkCopy"/> 执行 bulk 插入。
         /// </summary>
-        /// <param name="connection">数据库连接（<see cref="MySqlConnection"/>，已打开）。</param>
-        /// <param name="transaction">数据库事务（<see cref="MySqlTransaction"/>），参与调用方事务时非 null。</param>
+        /// <param name="connection">连接（<see cref="MySqlConnection"/>，已打开）。</param>
+        /// <param name="transaction">事务（<see cref="MySqlTransaction"/>），参与调用方事务时非 null。</param>
         /// <param name="context">bulk 插入上下文。</param>
         /// <param name="options">bulk 插入选项，null 时使用默认值。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
-        public async Task<long> InsertAsync(DbConnection connection,
+        public async Task<long> InsertAsync(
+            DbConnection connection,
             DbTransaction transaction,
             BulkInsertContext context,
             BulkInsertOptions options = null,

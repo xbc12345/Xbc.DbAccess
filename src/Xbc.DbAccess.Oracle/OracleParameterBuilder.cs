@@ -5,12 +5,13 @@ using System.Data.Common;
 namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
-    /// Oracle 数据库参数构建器。
+    /// Oracle 参数构建器。
+    /// <para>参数前缀为 ":"；变长字符串输出参数默认 Size 32767，bool 与 Guid 值经 NormalizeValue 转换。</para>
     /// </summary>
     internal sealed class OracleParameterBuilder : DbParameterBuilderBase
     {
         /// <summary>
-        /// Oracle 数据库参数构建器实例。
+        /// Oracle 参数构建器实例。
         /// </summary>
         public static readonly OracleParameterBuilder Instance = new OracleParameterBuilder();
 
@@ -26,7 +27,7 @@ namespace Xbc.DbAccess.Oracle
         protected override int DefaultVariableLengthOutputSize => 32767;
 
         /// <summary>
-        /// 初始化 Oracle 数据库参数构建器。Oracle 参数前缀为 ":"。
+        /// 初始化 Oracle 参数构建器。Oracle 参数前缀为 ":"。
         /// </summary>
         private OracleParameterBuilder() : base(":")
         {
@@ -53,7 +54,7 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 创建数据库参数，bool 参数值转为 decimal 的 1/0（Oracle 无原生布尔类型）。
+        /// 创建参数，bool 参数值转为 decimal 的 1/0（Oracle 无原生布尔类型）。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>

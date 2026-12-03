@@ -3,7 +3,7 @@ namespace Xbc.DbAccess.MySql
     /// <summary>
     /// MySQL 方言实现。
     /// <para>架构支持、OFFSET/FETCH 能力探测、批量插入策略、纯量 SELECT FROM 子句、AVG 聚合表达式与空串语义等成员与基类默认实现一致，直接继承。</para>
-    /// <para>标识符引用为反引号形态，分页子句为 LIMIT 家族形态，两者与基类默认不同，须重写。</para>
+    /// <para>标识符引用为反引号，分页子句为 LIMIT 家族语法，两者与基类默认不同，须重写。</para>
     /// </summary>
     internal sealed class MySqlDialect : SqlDialectBase
     {
@@ -32,7 +32,7 @@ namespace Xbc.DbAccess.MySql
         public override int MaxParameterCount => 65535;
 
         /// <summary>
-        /// 会话状态重置命令：MySQL 协议级有 COM_RESET_CONNECTION（5.7+ 引入）但为二进制协议命令、无 SQL 形态，
+        /// 会话状态重置命令：MySQL 协议级有 COM_RESET_CONNECTION（5.7+ 引入）但为二进制协议命令、无 SQL 语句形式，
         /// 以单条多语句批模拟重置（单往返）。
         /// <para><c>ROLLBACK</c> 必须位于批首：残留事务须回滚丢弃（<c>SET autocommit = 1</c> 会隐式提交活动事务，不能顶替回滚语义），
         /// 其后为字符集与会话变量复位；批内执行顺序与服务端按序执行保证与逐条执行一致。</para>

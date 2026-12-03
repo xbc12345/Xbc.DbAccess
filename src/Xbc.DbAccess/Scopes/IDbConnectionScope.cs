@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库连接作用域，在作用域内的多个数据库操作共享同一个连接。
+    /// 连接作用域，在作用域内的执行的多个操作共享同一个连接。
     /// </summary>
     public interface IDbConnectionScope : IDisposable
     {

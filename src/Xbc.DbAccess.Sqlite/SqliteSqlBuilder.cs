@@ -2,6 +2,7 @@ namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
     /// SQLite 数据库 SQL 构建器。
+    /// <para>挂载 SQLite 的 INSERT/Upsert 与窗口查询语句组装方言，通用语句构建沿用基类。</para>
     /// </summary>
     internal sealed class SqliteSqlBuilder : SqlBuilderBase
     {

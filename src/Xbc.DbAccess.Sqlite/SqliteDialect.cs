@@ -84,7 +84,7 @@ namespace Xbc.DbAccess.Sqlite
                     return $"CAST(strftime('%S', {quotedColumn}) AS INTEGER)";
                 case DatePart.Date:
                     // 归到零时刻文本而非 date(col) 的纯日期文本：DateTime 参数绑定为 'YYYY-MM-DD HH:MM:SS' 的 ISO 文本，
-                    // datetime(date(col)) 恰好把列侧截断为同形态零时刻文本，使 =/</> 与零时刻参数的比较全部正确
+                    // datetime(date(col)) 恰好把列侧截断为同格式零时刻文本，使 =/</> 与零时刻参数的比较全部正确
                     return $"datetime(date({quotedColumn}))";
                 default:
                     throw new ArgumentOutOfRangeException(nameof(part));

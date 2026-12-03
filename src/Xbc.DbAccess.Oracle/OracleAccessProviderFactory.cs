@@ -1,15 +1,16 @@
-using Oracle.ManagedDataAccess.Client;
+﻿using Oracle.ManagedDataAccess.Client;
 using System.Data.Common;
 
 namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
-    /// Oracle 数据库访问提供程序工厂。
+    /// Oracle 数据库方言组件集。
+    /// <para>集中提供 Oracle 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于数组绑定（ArrayBind）的 bulk 插入器组件单例，由数据库访问工厂组装调用。</para>
     /// </summary>
     public sealed class OracleAccessProviderFactory : DbAccessProviderFactory
     {
         /// <summary>
-        /// Oracle 数据库访问提供程序工厂实例。
+        /// Oracle 数据库方言组件集实例。
         /// </summary>
         public static readonly OracleAccessProviderFactory Instance = new OracleAccessProviderFactory();
 
@@ -56,9 +57,9 @@ namespace Xbc.DbAccess.Oracle
         /// 参数集合顺序与 SQL 占位符顺序不一致时会静默错绑值（如把 A 列的值写入 B 列），故必须显式开启按名称绑定。</para>
         /// <para>带冒号的参数名在按名称绑定的存储过程调用下会因占位符无法匹配而报 ORA-01008（SQL 文本内的 :x 占位符与
         /// 裸名 ParameterName 是 ODP.NET 按名绑定的标准用法），故挂载到命令的参数统一剥除前导冒号。
-        /// 剥除不落在构建器产线，因 RETURNING INTO 等场景直接以参数名拼接 SQL 文本，依赖带冒号形态。</para>
+        /// 剥除不在参数构建器内进行：RETURNING INTO 等场景直接以参数名拼接 SQL 文本，依赖带冒号写法。</para>
         /// </summary>
-        /// <param name="command">数据库命令。</param>
+        /// <param name="command">命令。</param>
         public override void ConfigureCommand(DbCommand command)
         {
             if (command is OracleCommand oracleCommand)

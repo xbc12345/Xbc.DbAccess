@@ -7,7 +7,7 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库数据读取器包装类，封装内部读取器、连接和命令并管理其生命周期。
+    /// 数据读取器包装类，封装内部读取器、连接和命令并管理其生命周期。
     /// <para>纯透传设计：不做逐访问释放守卫，释放后的访问行为由内部读取器的 ADO.NET 契约决定
     /// （多数提供程序抛 <see cref="ObjectDisposedException"/>）；Dispose 幂等由 <see cref="DisposableState"/> 保证。</para>
     /// </summary>
@@ -17,11 +17,11 @@ namespace Xbc.DbAccess
     internal class DbDataReaderWrapper : DbDataReader
 #endif
     {
-        private readonly DbDataReader innerDataReader;// 内部数据读取器
-        private readonly DbConnection innerConnection;// 内部数据库连接
-        private readonly DbCommand innerCommand;// 内部命令（用于管理生命周期）
-        private readonly bool manageConnection;// 是否管理连接的释放
         private readonly DisposableState disposableState = new DisposableState();// 仅用于 Dispose 幂等（释放权竞争），不做逐访问守卫
+        private readonly DbDataReader innerDataReader;
+        private readonly DbConnection innerConnection;
+        private readonly DbCommand innerCommand;
+        private readonly bool manageConnection;
 
         /// <summary>
         /// 数据读取器的唯一标识符。
@@ -101,7 +101,7 @@ namespace Xbc.DbAccess
         /// 初始化 <see cref="DbDataReaderWrapper"/> 类的新实例。
         /// </summary>
         /// <param name="innerDataReader">内部数据读取器。</param>
-        /// <param name="innerConnection">内部数据库连接。</param>
+        /// <param name="innerConnection">内部连接。</param>
         /// <param name="manageConnection">是否管理连接的释放。</param>
         public DbDataReaderWrapper(DbDataReader innerDataReader, DbConnection innerConnection, bool manageConnection)
             : this(innerDataReader, innerConnection, null, manageConnection)
@@ -112,8 +112,8 @@ namespace Xbc.DbAccess
         /// 初始化 <see cref="DbDataReaderWrapper"/> 类的新实例。
         /// </summary>
         /// <param name="innerDataReader">内部数据读取器。</param>
-        /// <param name="innerConnection">内部数据库连接。</param>
-        /// <param name="innerCommand">内部数据库命令。</param>
+        /// <param name="innerConnection">内部连接。</param>
+        /// <param name="innerCommand">内部命令。</param>
         /// <param name="manageConnection">是否管理连接的释放。</param>
         public DbDataReaderWrapper(DbDataReader innerDataReader, DbConnection innerConnection, DbCommand innerCommand, bool manageConnection)
         {
@@ -144,50 +144,44 @@ namespace Xbc.DbAccess
             if (!disposableState.TryDispose())
                 return;
 
-            try
+            // 关闭与释放读取器抛异常时仅记录日志，不让异常跳过后续命令与连接的释放（连接泄漏比关闭失败更严重）
+            if (disposing)
             {
-                if (disposing)
+                if (!innerDataReader.IsClosed)
                 {
-                    // 关闭与释放读取器抛异常时仅记录日志，不让异常跳过后续命令与连接的释放（连接泄漏比关闭失败更严重）
-                    if (!innerDataReader.IsClosed)
-                    {
-                        try
-                        {
-                            Close();
-                        }
-                        catch (Exception ex)
-                        {
-                            DiagnosticLog.Error(nameof(DbDataReaderWrapper), "关闭数据读取器时发生异常：{Exception}。", ex);
-                        }
-                    }
-
                     try
                     {
-                        innerDataReader.Dispose();
+                        Close();
                     }
                     catch (Exception ex)
                     {
-                        DiagnosticLog.Error(nameof(DbDataReaderWrapper), "释放数据读取器时发生异常：{Exception}。", ex);
+                        DbAccessDiagnosticLog.Error(nameof(DbDataReaderWrapper), "关闭数据读取器时发生异常：{Exception}。", ex);
                     }
-
-                    // 释放命令（如果持有）：先清空参数集合解除参数的集合归属，调用方持有的
-                    // 参数数组/查询对象可再次提交执行（多数驱动 Dispose 不解除归属）
-                    if (innerCommand != null)
-                    {
-                        innerCommand.Parameters.Clear();
-                        innerCommand.Dispose();
-                    }
-
-                    // 如果需要管理连接，则在释放读取器时释放连接，销毁与归还路径的异常由连接包装器内部兜底
-                    if (manageConnection)
-                        innerConnection.Dispose();
                 }
+
+                try
+                {
+                    innerDataReader.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    DbAccessDiagnosticLog.Error(nameof(DbDataReaderWrapper), "释放数据读取器时发生异常：{Exception}。", ex);
+                }
+
+                // 释放命令（如果持有）：先清空参数集合解除参数的集合归属，调用方持有的
+                // 参数数组/查询对象可再次提交执行（多数驱动 Dispose 不解除归属）
+                if (innerCommand != null)
+                {
+                    innerCommand.Parameters.Clear();
+                    innerCommand.Dispose();
+                }
+
+                // 如果需要管理连接，则在释放读取器时释放连接，其释放异常由连接包装器内部处理
+                if (manageConnection)
+                    innerConnection.Dispose();
             }
-            finally
-            {
-                disposableState.Complete();
-                base.Dispose(disposing);
-            }
+
+            base.Dispose(disposing);
         }
 
         /// <summary>返回列架构信息。</summary>

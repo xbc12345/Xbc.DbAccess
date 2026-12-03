@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 数据库连接追踪选项。
+    /// 连接追踪选项。
     /// </summary>
     public sealed class DbConnectionTrackingOptions
     {

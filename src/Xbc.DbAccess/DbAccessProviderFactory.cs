@@ -3,12 +3,13 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库访问提供程序工厂，封装特定数据库的提供程序、参数构建器和 SQL 构建器。
+    /// 数据库方言组件集，集中提供特定数据库的差异组件（提供程序工厂、参数命名、SQL 构建器与方言、原生批量写入、命令配置钩子），
+    /// 由数据库访问工厂组装调用，新增方言继承本类并提供各组件实现。
     /// </summary>
     public abstract class DbAccessProviderFactory
     {
         /// <summary>
-        /// 数据库提供程序工厂。
+        /// 提供程序工厂。
         /// </summary>
         public abstract DbProviderFactory DbProviderFactory { get; }
 
@@ -35,11 +36,11 @@ namespace Xbc.DbAccess
         public virtual IDbBulkInserter BulkInserter => null;
 
         /// <summary>
-        /// 对刚创建的数据库命令执行提供程序级配置；基类默认无操作。
+        /// 对刚创建的命令执行提供程序级配置；基类默认无操作。
         /// <para>需在命令执行前设置提供程序特定属性的方言可覆写
         /// （如 ODP.NET 的 <c>BindByName</c>，未显式开启时按占位符出现顺序绑定，与命名参数语义不符）。</para>
         /// </summary>
-        /// <param name="command">数据库命令。</param>
+        /// <param name="command">命令。</param>
         public virtual void ConfigureCommand(DbCommand command)
         {
         }

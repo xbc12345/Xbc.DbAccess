@@ -5,15 +5,10 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 池化数据库连接管理器，维护连接池以复用数据库连接。
-    /// <para>连接使用完毕后归还到池中等待复用。以信号量控制借出名额，等待者由连接回收或销毁时归还名额唤醒，而非超时轮询。</para>
-    /// <para>名额账目模型（名额跟借用者走，与连接来源无关）：
-    /// ①每次借用领一张名额，无论连接取自空闲队列还是现场新建；②预创建连接是免费库存，创建时不消耗名额，首个借用者为其消耗；
-    /// ③回收时连接入空闲队列并归还名额，此后该空闲连接的名额以「已归还」形式滞留在池，等待复用者重新消耗。</para>
-    /// <para>任何时刻均有 信号量当前名额数 = MaxPoolSize − 活动连接数；
-    /// 存活连接总数恒不超过 MaxPoolSize（名额先扣后取，借用者先耗尽空闲队列再创建）。
-    /// 预热超时转按需创建的窗口内，预热任务入库前经名额检查放弃库存，极端并发竞态下允许短暂超限少量连接，由空闲清理与超龄淘汰收敛。</para>
-    /// <para>MinPoolSize 决定冷启动预创建的库存量并作为空闲清理下限；MaxPoolSize 经名额限制同时在借的连接数，与库存无关。</para>
+    /// 池化连接管理器，维护连接池以复用连接。
+    /// <para>以信号量限制同时在借的连接数，每次借用消耗一个名额，归还入池时返还；等待名额由连接回收或销毁时返还唤醒，不做超时轮询。</para>
+    /// <para>借用时先用空闲连接，无可用空闲才新建，名额先扣后取，存活连接总数恒不超过 MaxPoolSize；预热连接不消耗名额，由首个借用者消耗，保证名额数恒等于 MaxPoolSize 减在借连接数。</para>
+    /// <para>MinPoolSize 决定预热创建的连接数并作为空闲清理下限；MaxPoolSize 限制同时在借的连接数。</para>
     /// </summary>
     internal sealed class PoolingDbConnectionManager : DbConnectionManagerBase
     {
@@ -40,7 +35,7 @@ namespace Xbc.DbAccess
         /// 初始化池化连接管理器。
         /// </summary>
         /// <param name="connectionOptions">连接选项。</param>
-        /// <param name="providerFactory">数据库提供程序工厂。</param>
+        /// <param name="providerFactory">提供程序工厂。</param>
         /// <param name="connectionTracker">连接追踪器。</param>
         /// <param name="sqlDialect">SQL 方言，用于生成方言正确的健康检查命令与会话状态重置命令；null 时退回 SELECT 1 且不重置会话状态。</param>
         public PoolingDbConnectionManager(
@@ -103,25 +98,24 @@ namespace Xbc.DbAccess
 
                         // 预创建连接未经借用直接入池（免费库存），登记追踪后立即标记回收，状态与入池语义一致，
                         // 滞留 Acquired 会被泄漏判定按借出未还误报；先追踪再入队，避免并发借用者取走刚入队
-                        // 的连接时 MarkReacquired 落空（连接尚未登记，产生误报日志且丢失复用计数）
+                        // 的连接时 MarkReacquired 落空（连接尚未登记，产生误报日志且丢失复用计数）。
+                        // 预创建是库存优化而非请求结局，不计入请求结局统计，恒等式不受预热影响
                         connectionTracker.StartTracking(connection.ConnectionId, ManagerId, 0);
                         connectionTracker.MarkRecycled(connection.ConnectionId);
-                        statistics.RecordCreated();
                         idleConnections.Enqueue(connection);
                     }
                     catch (Exception ex)
                     {
-                        DiagnosticLog.Error(nameof(PoolingDbConnectionManager), "初始化数据库连接池时发生异常：{Exception}。", ex);
-                        statistics.RecordCreateFailed();
+                        DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "初始化数据库连接池时发生异常：{Exception}。", ex);
 
-                        // Open 失败的连接已由基类释放（connection 为 null）；此处仅覆盖入队/追踪环节抛异常的窄窗口
+                        // Open 失败的连接已由基类释放（connection 为 null）；此处仅覆盖入队/追踪环节抛异常的窄窗口，预创建失败同样不计入请求结局统计
                         connection?.ActualDispose();
                     }
                 }));
             }
 
             if (!Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(30)))
-                DiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "预创建数据库连接池超过 30 秒仍未完成，未完成的连接将转入按需创建。");
+                DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "预创建数据库连接池超过 30 秒仍未完成，未完成的连接将转入按需创建。");
         }
 
         /// <summary>
@@ -132,11 +126,11 @@ namespace Xbc.DbAccess
         /// </summary>
         private void EnsurePoolWarmedUp()
         {
-            // 稳态快速返回：已预热后每次借用仅一次 volatile 读（Exchange 是原子写，不放在稳态热路径上）
+            // 已预热后的稳态每次借用仅一次 volatile 读，Exchange 是原子写不放在稳态热路径上
             if (poolOptions.MinPoolSize == 0 || Volatile.Read(ref poolWarmupStage) == 1)
                 return;
 
-            // 首次触发：Exchange 原子去重，并发借用仅首个执行预热，其余跳过直接按需创建
+            // Exchange 原子去重保证预热仅执行一次，并发借用只有首个执行预热，其余跳过直接按需创建
             if (Interlocked.Exchange(ref poolWarmupStage, 1) == 1)
                 return;
 
@@ -146,18 +140,19 @@ namespace Xbc.DbAccess
 
         #region 获取或创建连接
         /// <summary>
-        /// 获取或创建数据库连接，优先复用空闲连接。
-        /// <para>池满载时阻塞等待连接归还或销毁唤醒；超过等待超时仍无名额则抛 <see cref="DbConnectionExhaustedException"/>。</para>
+        /// 获取或创建连接，优先复用空闲连接。
+        /// <para>池满载时阻塞等待连接归还或销毁唤醒；超过等待超时仍无名额则抛 <see cref="PoolingDbConnectionExhaustedException"/>。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         public override async Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
             EnsurePoolWarmedUp();
+
             statistics.RecordRequest();
             var startTimestamp = StopwatchClock.ElapsedTicks;
 
-            // 快速路径：非阻塞取得许可证（无竞争时的常用路径）
+            // 无竞争时走非阻塞快速路径
             if (connectionSemaphore.Wait(0))// 有名额立即取走，无名额立即失败，不阻塞
                 return await GetIdleOrCreateAsync(startTimestamp, cancellationToken).ConfigureAwait(false);
 
@@ -171,14 +166,14 @@ namespace Xbc.DbAccess
             }
             catch (OperationCanceledException)
             {
-                statistics.RecordCancelled();// 记录取消连接
+                statistics.RecordCancelled();
                 throw;
             }
 
             if (!isAcquired)
             {
-                statistics.RecordExhausted();// 记录连接池耗尽
-                throw new DbConnectionExhaustedException(poolOptions.MaxPoolSize);
+                statistics.RecordExhausted();
+                throw new PoolingDbConnectionExhaustedException(poolOptions.MaxPoolSize);
             }
 
             // 取得许可证后与快速路径相同
@@ -202,14 +197,16 @@ namespace Xbc.DbAccess
             {
                 newConnection = await CreateActiveConnectionAsync(cancellationToken).ConfigureAwait(false) as PoolingDbConnection;
             }
-            catch (Exception ex)
+            catch (OperationCanceledException)
+            {
+                statistics.RecordCancelled();
+                statistics.RecordDestroyedByCancellation();
+                ReleaseLicenseSafely();// 取消与失败同样归还许可证
+                throw;
+            }
+            catch
             {
                 statistics.RecordCreateFailed();
-
-                // 借用者取消导致的创建中断单列统计，连接由基类销毁，请求结局语义仍为创建失败
-                if (ex is OperationCanceledException)
-                    statistics.RecordDestroyedByCancellation();
-
                 ReleaseLicenseSafely();// 创建失败，归还许可证
                 throw;
             }
@@ -262,7 +259,11 @@ namespace Xbc.DbAccess
                 bool activated = false;
                 try
                 {
-                    activated = await connection.ActivateAsync(poolOptions.ValidationSkipInterval, poolOptions.ValidationCommandTimeout, validationQuery, cancellationToken).ConfigureAwait(false);
+                    activated = await connection.ActivateAsync(
+                        poolOptions.ValidationSkipInterval,
+                        poolOptions.MaintenanceCommandTimeout,
+                        validationQuery,
+                        cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -299,7 +300,7 @@ namespace Xbc.DbAccess
                 return;
 
             // 管理器已释放时直接释放连接，不入池
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
             {
                 DisposeConnection(connection);
                 return;
@@ -328,14 +329,14 @@ namespace Xbc.DbAccess
                 return;
             }
 
-            // 会话状态重置：入池前按方言执行复位命令（方言未提供命令时为无操作），清理临时表、SET 选项等会话残留
-            // 在归还线程同步执行（在归还线程与借用者线程之间二选一，放借用侧会破坏快速路径语义，归还侧每次借还周期恰好一次）；
-            // 重置失败视同连接失效，销毁换新，不得让带残留的连接入池
+            // 入池前按方言执行重置命令清理临时表、SET 选项等会话残留，方言未提供命令时为无操作；
+            // 在归还线程同步执行而非借用线程，避免拖慢快速路径，且每次借还周期恰好执行一次；
+            // 重置失败视同连接失效销毁换新，带残留的连接不得入池
             if (poolOptions.EnableSessionStateReset && !string.IsNullOrEmpty(sessionStateResetCommand))
             {
                 try
                 {
-                    connection.ResetSessionState(sessionStateResetCommand, poolOptions.ValidationCommandTimeout);
+                    connection.ResetSessionState(sessionStateResetCommand, poolOptions.MaintenanceCommandTimeout);
                 }
                 catch
                 {
@@ -386,7 +387,7 @@ namespace Xbc.DbAccess
 
             // 正在释放时跳过，Dispose 会先销毁连接再释放信号量，守卫前置避免窗口期对已清空的集合与已销毁的信号量继续操作；
             // 释放竞态窗口内经 ActualDispose 到达此处的连接，追踪已在上一步结束，不会永久滞留
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 return;
 
             // 该 TryRemove 是许可证归还的唯一判别闸。活动连接销毁（借用方持有的连接未走回池）时移除成功，说明名额尚未归还，在此归还；
@@ -394,12 +395,12 @@ namespace Xbc.DbAccess
             // 两处归还以此互斥为前提，新增销毁路径时必须二选一（先移除字典走显式归还，或直接 ActualDispose 走本闸），勿双重归还
             if (activeConnections.TryRemove(connectionId, out _))
             {
-                // 活动连接销毁：归还借用名额，唤醒等待者
+                // 销毁的是活动连接，归还其借用名额唤醒等待者
                 ReleaseLicenseSafely();
             }
             else
             {
-                // 空闲连接销毁：名额已在回收/预创建时归还，无需再归还
+                // 销毁的是空闲连接，名额已在回收或预创建时归还，无需再归还
                 statistics.RecordReleased();
             }
         }
@@ -420,9 +421,9 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放指定的数据库连接。
+        /// 释放指定的连接。
         /// </summary>
-        /// <param name="connection">要释放的数据库连接。</param>
+        /// <param name="connection">要释放的连接。</param>
         public override void Release(DbConnection connection)
         {
             if (connection == null)
@@ -431,12 +432,12 @@ namespace Xbc.DbAccess
             // 直接调用 Dispose 方法，池化连接会自动返回其所属连接池
             if (connection is not PoolingDbConnection poolingConnection)
             {
-                DiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "释放的连接不是池化连接，已忽略：{ConnectionType}。", connection.GetType().ToString());
+                DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "释放的连接不是池化连接，已忽略：{ConnectionType}。", connection.GetType().ToString());
                 return;
             }
 
             // 管理器释放中无法入池，直接销毁归还的连接防滞留，与回收事件的释放中分支同语义；已销毁的连接 ActualDispose 幂等直接返回
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
             {
                 DisposeConnection(poolingConnection);
                 return;
@@ -452,7 +453,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private void CleanupIdleConnections()
         {
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 return;
 
             try
@@ -498,7 +499,7 @@ namespace Xbc.DbAccess
                 }
 
                 // Dispose 等待超时放弃后继续释放，本轮处理期间重新入队的保留连接无人再清理，在此补排空兜住该窗口
-                if (IsDisposing || IsDisposed)
+                if (IsDisposed)
                 {
                     while (idleConnections.TryDequeue(out var connection))
                     {
@@ -508,7 +509,7 @@ namespace Xbc.DbAccess
             }
             catch (Exception ex)
             {
-                DiagnosticLog.Error(nameof(PoolingDbConnectionManager), "清理空闲连接时发生异常：{Exception}。", ex);
+                DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "清理空闲连接时发生异常：{Exception}。", ex);
             }
         }
         #endregion
@@ -677,7 +678,7 @@ namespace Xbc.DbAccess
             }
 
             /// <summary>
-            /// 记录排队等待期间请求被取消。
+            /// 记录借用者取消的请求（排队等待取消与创建中断取消）。
             /// </summary>
             public void RecordCancelled()
             {

@@ -1,12 +1,14 @@
 namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
-    /// Oracle 数据库访问工厂类。
+    /// Oracle 数据库访问工厂。
+    /// <para>以 Oracle 数据库方言组件集装配数据库访问实例，经 ODP.NET 驱动提供连接与命令（参数按名称绑定），
+    /// SQL 生成、自增 ID 取回与批量插入均按 Oracle 语义执行。</para>
     /// </summary>
     public sealed class OracleAccessFactory : DbAccessFactoryBase
     {
         /// <summary>
-        /// Oracle 数据库提供程序工厂。
+        /// Oracle 数据库方言组件集。
         /// </summary>
         public override DbAccessProviderFactory ProviderFactory => OracleAccessProviderFactory.Instance;
 

@@ -5,12 +5,12 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 默认数据库连接管理器。
+    /// 默认连接管理器。
     /// <para>每次请求都需要新建连接，使用完毕后直接释放。</para>
     /// </summary>
     internal sealed class DefaultDbConnectionManager : DbConnectionManagerBase
     {
-        // 活动的数据库连接字典，键为 ConnectionId，值为 DefaultDbConnection
+        // 活动连接字典，键为 ConnectionId，值为 DefaultDbConnection
         private readonly ConcurrentDictionary<Guid, DefaultDbConnection> activeConnections
             = new ConcurrentDictionary<Guid, DefaultDbConnection>();
         private readonly Statistics statistics;
@@ -19,7 +19,7 @@ namespace Xbc.DbAccess
         /// 初始化默认连接管理器。
         /// </summary>
         /// <param name="connectionOptions">连接选项。</param>
-        /// <param name="providerFactory">数据库提供程序工厂。</param>
+        /// <param name="providerFactory">提供程序工厂。</param>
         /// <param name="connectionTracker">连接追踪器。</param>
         public DefaultDbConnectionManager(DbConnectionOptions connectionOptions, DbProviderFactory providerFactory, IDbConnectionTracker connectionTracker)
             : base(connectionOptions, providerFactory, connectionTracker)
@@ -28,7 +28,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取或创建数据库连接。
+        /// 获取或创建连接，每次请求新建（非池化不复用），创建失败计入 CreateFailed 后原样抛出。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         public override async Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default)
@@ -43,6 +43,11 @@ namespace Xbc.DbAccess
             try
             {
                 newConnection = await CreateActiveConnectionAsync(cancellationToken).ConfigureAwait(false) as DefaultDbConnection;
+            }
+            catch (OperationCanceledException)
+            {
+                statistics.RecordCancelled();
+                throw;
             }
             catch
             {
@@ -74,7 +79,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 连接生命周期结束事件处理。
+        /// 连接生命周期结束事件处理，从活动集合移除并结束追踪、递增释放计数（两者成对发生，保证统计恒等式）。
         /// </summary>
         private void Connection_LifecycleEnded(object sender, Guid connectionId)
         {
@@ -82,7 +87,7 @@ namespace Xbc.DbAccess
                 return;
 
             // 管理器已释放时跳过，Dispose 流程会统一清理各连接，迟到的释放事件无需处理
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 return;
 
             if (activeConnections.TryRemove(connectionId, out _))
@@ -93,9 +98,9 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放指定的数据库连接。
+        /// 释放指定的连接。
         /// </summary>
-        /// <param name="connection">要释放的数据库连接。</param>
+        /// <param name="connection">要释放的连接。</param>
         public override void Release(DbConnection connection)
         {
             if (connection == null)
@@ -107,7 +112,7 @@ namespace Xbc.DbAccess
             // 只释放由本管理器创建的连接，防止误传的外部连接被强制释放
             if (connection is not DefaultDbConnection wrapper)
             {
-                DiagnosticLog.Warn(nameof(DefaultDbConnectionManager), "释放的连接不是当前连接管理器创建的连接，已忽略：{ConnectionType}。", connection.GetType().ToString());
+                DbAccessDiagnosticLog.Warn(nameof(DefaultDbConnectionManager), "释放的连接不是当前连接管理器创建的连接，已忽略：{ConnectionType}。", connection.GetType().ToString());
                 return;
             }
 
@@ -176,6 +181,7 @@ namespace Xbc.DbAccess
             private long totalRequests;
             private long totalCreated;
             private long totalCreateFailed;
+            private long totalCancelled;
             private long totalReleased;
 
             /// <summary>
@@ -201,7 +207,7 @@ namespace Xbc.DbAccess
             }
 
             /// <summary>
-            /// 记录连接创建失败。
+            /// 记录连接创建失败（不含借用者取消）。
             /// </summary>
             public void RecordCreateFailed()
             {
@@ -209,6 +215,17 @@ namespace Xbc.DbAccess
                     return;
 
                 Interlocked.Increment(ref totalCreateFailed);
+            }
+
+            /// <summary>
+            /// 记录借用者取消（创建/打开阶段的令牌取消）。
+            /// </summary>
+            public void RecordCancelled()
+            {
+                if (!isEnabled)
+                    return;
+
+                Interlocked.Increment(ref totalCancelled);
             }
 
             /// <summary>
@@ -236,6 +253,7 @@ namespace Xbc.DbAccess
                     TotalRequests = Interlocked.Read(ref totalRequests),
                     TotalCreated = Interlocked.Read(ref totalCreated),
                     TotalCreateFailed = Interlocked.Read(ref totalCreateFailed),
+                    TotalCancelled = Interlocked.Read(ref totalCancelled),
                     TotalReleased = Interlocked.Read(ref totalReleased),
                     ActiveConnections = activeCount,
                 };

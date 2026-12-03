@@ -1,12 +1,14 @@
-namespace Xbc.DbAccess.MySql
+﻿namespace Xbc.DbAccess.MySql
 {
     /// <summary>
-    /// MySQL 数据库访问工厂类。
+    /// MySQL 数据库访问工厂。
+    /// <para>以 MySQL 数据库方言组件集装配数据库访问实例，经 MySqlConnector 驱动提供连接与命令，
+    /// SQL 生成、参数绑定、自增 ID 取回与批量插入均按 MySQL 语义执行。</para>
     /// </summary>
     public sealed class MySqlAccessFactory : DbAccessFactoryBase
     {
         /// <summary>
-        /// MySQL 数据库访问提供程序工厂。
+        /// MySQL 数据库方言组件集。
         /// </summary>
         public override DbAccessProviderFactory ProviderFactory => MySqlAccessProviderFactory.Instance;
 

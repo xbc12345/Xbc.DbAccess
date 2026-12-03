@@ -13,13 +13,7 @@ namespace Xbc.DbAccess
         public bool IsDisposed => disposeState.IsDisposed;
 
         /// <summary>
-        /// 是否正在释放（Dispose() 已开始但尚未完成）。
-        /// <para>防御性检查应同时判断 <see cref="IsDisposed"/> 与此属性，否则释放过程中的并发访问会绕过守卫。</para>
-        /// </summary>
-        public bool IsDisposing => disposeState.IsDisposing;
-
-        /// <summary>
-        /// 检查资源是否已释放或正在释放，若是则抛出 <see cref="ObjectDisposedException"/> 异常。
+        /// 检查资源是否已释放，若是则抛出 <see cref="ObjectDisposedException"/> 异常。
         /// </summary>
         protected virtual void ThrowIfDisposed()
         {
@@ -37,7 +31,7 @@ namespace Xbc.DbAccess
         /// </summary>
         public void Dispose()
         {
-            // 尝试开始释放，只有第一个线程能成功，此时状态为正在释放中
+            // 尝试开始释放，只有第一个线程能成功，其余并发调用直接返回
             if (!disposeState.TryDispose())
                 return;
 
@@ -47,7 +41,6 @@ namespace Xbc.DbAccess
             }
             finally
             {
-                disposeState.Complete();
                 GC.SuppressFinalize(this);
             }
         }

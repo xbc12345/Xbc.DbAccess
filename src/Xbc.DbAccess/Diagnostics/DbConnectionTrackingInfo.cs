@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 数据库连接追踪信息，记录单个连接从创建到释放的完整生命周期。
+    /// 连接追踪信息，记录单个连接从创建到释放的完整生命周期。
     /// <para>状态字段无锁同步，追踪器写入、查询方（FindAll / 指标采集）并发读取，
     /// 观察者最坏读到滞后一帧的状态；泄漏判定与指标统计容忍该抖动，不加锁以避免热路径开销。</para>
     /// </summary>
@@ -117,8 +117,11 @@ namespace Xbc.DbAccess.Diagnostics
         internal TimeSpan ActiveHoldDuration => IsInUse ? StopwatchClock.GetDurationFrom(AcquiredTimestamp) : TimeSpan.Zero;
 
         /// <summary>
-        /// 当前持有连接的时长，按状态取值：①已释放为最近一次获取时间到释放时间；②已回收为最近一次获取时间到回收时间；
-        /// ③使用中为最近一次获取时间到当前；其余（正常路径不可达的防御分支）返回 <see cref="TimeSpan.Zero"/>。
+        /// 当前持有连接的时长。
+        /// <para>已释放的连接为最近一次获取到释放的时长。</para>
+        /// <para>已回收的连接为最近一次获取到回收的时长。</para>
+        /// <para>使用中的连接为最近一次获取到当前的时长。</para>
+        /// <para>其余状态（正常路径不可达的防御分支）返回 <see cref="TimeSpan.Zero"/>。</para>
         /// </summary>
         public TimeSpan CurrentHoldDuration
         {
@@ -152,7 +155,6 @@ namespace Xbc.DbAccess.Diagnostics
         /// 检查连接是否泄漏（正在使用且持有时间超过指定阈值）。
         /// </summary>
         /// <param name="threshold">泄漏检测阈值。</param>
-        /// <returns>正在使用且持有时间超过阈值为 true。</returns>
         public bool IsLeaked(TimeSpan threshold)
         {
             return IsInUse && ActiveHoldDuration > threshold;

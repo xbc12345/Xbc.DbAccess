@@ -21,7 +21,7 @@ namespace Xbc.DbAccess
         private readonly DisposableState disposableState = new DisposableState();
 
         /// <summary>
-        /// 获取关联的数据库连接。
+        /// 获取关联的连接。
         /// </summary>
         protected override DbConnection DbConnection => innerTransaction.Connection;
 
@@ -36,20 +36,9 @@ namespace Xbc.DbAccess
         public Guid ScopeId { get; }
 
         /// <summary>
-        /// 创建事务的线程 ID。
-        /// </summary>
-        public int ThreadId { get; } = Thread.CurrentThread.ManagedThreadId;
-
-        /// <summary>
         /// 是否已释放资源。
         /// </summary>
         public bool IsDisposed => disposableState.IsDisposed;
-
-        /// <summary>
-        /// 是否正在释放资源（Dispose() 已开始但尚未完成）。
-        /// <para>守卫检查需与 <see cref="IsDisposed"/> 同时判断，否则释放过程中的并发访问会绕过守卫。</para>
-        /// </summary>
-        public bool IsDisposing => disposableState.IsDisposing;
 
         /// <summary>
         /// 获取内部事务，仅用于内部操作。
@@ -84,7 +73,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 事务完成事件。
         /// </summary>
-        internal event EventHandler<DbTransactionCompletedEventArgs> Completed;
+        internal event EventHandler<Guid> Completed;
 
         /// <summary>
         /// 是否为根事务（无父事务）。
@@ -95,7 +84,7 @@ namespace Xbc.DbAccess
         /// 初始化根事务。
         /// </summary>
         /// <param name="innerTransaction">内部 ADO.NET 事务对象。</param>
-        /// <param name="innerConnection">数据库连接。</param>
+        /// <param name="innerConnection">连接。</param>
         /// <param name="manageConnection">是否在事务释放时同时释放连接。</param>
         /// <param name="scopeId">作用域唯一标识。</param>
         public NestedDbTransaction(DbTransaction innerTransaction,
@@ -179,13 +168,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private void OnTransactionCompleted()
         {
-            Completed?.Invoke(this, new DbTransactionCompletedEventArgs()
-            {
-                ScopeId = ScopeId,
-                CompletedAt = DateTime.Now,
-                CreatedThreadId = ThreadId,
-                CompletedThreadId = Thread.CurrentThread.ManagedThreadId,
-            });
+            Completed?.Invoke(this, ScopeId);
         }
 
         /// <summary>
@@ -255,24 +238,18 @@ namespace Xbc.DbAccess
             if (!disposableState.TryDispose())
                 return;
 
-            try
+            if (disposing)
             {
-                if (disposing)
+                lock (syncRoot)
                 {
-                    lock (syncRoot)
-                    {
-                        if (IsRootTransaction)
-                            DisposeRoot();
-                        else
-                            DisposeChild();
-                    }
+                    if (IsRootTransaction)
+                        DisposeRoot();
+                    else
+                        DisposeChild();
                 }
             }
-            finally
-            {
-                disposableState.Complete();
-                base.Dispose(disposing);
-            }
+
+            base.Dispose(disposing);
         }
 
         /// <summary>
@@ -290,7 +267,7 @@ namespace Xbc.DbAccess
                     }
                     catch (Exception ex)
                     {
-                        DiagnosticLog.Error(nameof(NestedDbTransaction), "回滚事务时发生异常：{Exception}。", ex);
+                        DbAccessDiagnosticLog.Error(nameof(NestedDbTransaction), "回滚事务时发生异常：{Exception}。", ex);
                     }
                     finally
                     {
@@ -307,7 +284,7 @@ namespace Xbc.DbAccess
                 }
                 catch (Exception ex)
                 {
-                    DiagnosticLog.Error(nameof(NestedDbTransaction), "释放事务时发生异常：{Exception}。", ex);
+                    DbAccessDiagnosticLog.Error(nameof(NestedDbTransaction), "释放事务时发生异常：{Exception}。", ex);
                 }
 
                 // 如果需要管理连接的释放
@@ -329,7 +306,7 @@ namespace Xbc.DbAccess
                 }
                 catch (Exception ex)
                 {
-                    DiagnosticLog.Error(nameof(NestedDbTransaction), "回滚到保存点 '{SavepointName}' 时发生异常：{Exception}。", savepointName, ex);
+                    DbAccessDiagnosticLog.Error(nameof(NestedDbTransaction), "回滚到保存点 '{SavepointName}' 时发生异常：{Exception}。", savepointName, ex);
                 }
                 finally
                 {
@@ -339,11 +316,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 若已释放或正在释放则抛出 <see cref="ObjectDisposedException"/>。
+        /// 若已释放则抛出 <see cref="ObjectDisposedException"/>。
         /// </summary>
         private void ThrowIfDisposed()
         {
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 throw new ObjectDisposedException(GetType().ToString());
         }
     }

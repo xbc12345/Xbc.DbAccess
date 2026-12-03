@@ -4,16 +4,16 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="DbConnection"/> 提供创建数据库命令的扩展方法。
+    /// 为 <see cref="DbConnection"/> 提供命令创建与装配的扩展方法（SQL、参数与事务绑定，嵌套事务自动解包）。
     /// </summary>
     public static class DbConnectionExtensions
     {
         /// <summary>
-        /// 创建数据库命令。
+        /// 创建命令。
         /// </summary>
-        /// <param name="connection">数据库连接。</param>
+        /// <param name="connection">连接。</param>
         /// <param name="sql">SQL 语句。</param>
-        /// <param name="transaction">数据库事务。</param>
+        /// <param name="transaction">事务。</param>
         /// <param name="parameters">参数数组。</param>
         public static DbCommand CreateCommand(
             this DbConnection connection,
@@ -28,12 +28,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建数据库命令。
+        /// 创建命令。
         /// </summary>
-        /// <param name="connection">数据库连接。</param>
+        /// <param name="connection">连接。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
-        /// <param name="transaction">数据库事务。</param>
+        /// <param name="transaction">事务。</param>
         /// <param name="parameters">参数数组。</param>
         public static DbCommand CreateCommand(
             this DbConnection connection,

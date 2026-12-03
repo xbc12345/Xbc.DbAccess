@@ -5,7 +5,7 @@ namespace Xbc.DbAccess.Diagnostics
     /// <summary>
     /// DbAccess ActivitySource，发布 SQL 执行 span（<see cref="ActivityName"/>，ActivityKind.Client），
     /// 承载指标无法承载的 SQL 文本（慢 SQL 定位）。
-    /// <para>tag 遵循 OTel 数据库语义约定，db.system（提供程序名）、db.operation（操作名）、db.statement（SQL 文本）。</para>
+    /// <para>tag 遵循 OTel 数据库语义约定（稳定版），db.system.name（DBMS 标识，取语义约定枚举值）、db.operation.name（操作名）、db.query.text（SQL 文本）。</para>
     /// <para>SQL 文本只进 span 不进指标（高基数限制），且不含参数值（框架全参数化执行）。</para>
     /// <para>未接入 ActivityListener 时 <see cref="ActivitySource.StartActivity(string, ActivityKind)"/> 返回 null，调用方判空，零开销。</para>
     /// </summary>
@@ -23,6 +23,24 @@ namespace Xbc.DbAccess.Diagnostics
 
         private static readonly ActivitySource activitySource = new ActivitySource(Name);
 
+        // 驱动名到 OTel db.system.name 枚举值的映射，键不区分大小写；未收录的驱动按约定回退 other_sql
+        private static readonly Dictionary<string, string> dbSystemNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["SqlClient"] = "microsoft.sql_server",
+            ["MySqlClient"] = "mysql",
+            ["Npgsql"] = "postgresql",
+            ["Oracle"] = "oracle.db",
+            ["SQLite"] = "sqlite",
+        };
+
+        /// <summary>
+        /// 将提供程序名称映射为 OTel db.system.name 枚举值，未收录的驱动返回 other_sql。
+        /// </summary>
+        private static string ToDbSystemName(string provider)
+        {
+            return dbSystemNames.TryGetValue(provider, out var dbSystemName) ? dbSystemName : "other_sql";
+        }
+
         /// <summary>
         /// 开始一次 SQL 执行 span（ActivityKind.Client）。
         /// </summary>
@@ -35,9 +53,9 @@ namespace Xbc.DbAccess.Diagnostics
             var activity = activitySource.StartActivity(ActivityName, ActivityKind.Client);
             if (activity != null)
             {
-                activity.SetTag("db.system", provider);
-                activity.SetTag("db.operation", operation);
-                activity.SetTag("db.statement", sql);
+                activity.SetTag("db.system.name", ToDbSystemName(provider));
+                activity.SetTag("db.operation.name", operation);
+                activity.SetTag("db.query.text", sql);
             }
 
             return activity;
@@ -50,7 +68,8 @@ namespace Xbc.DbAccess.Diagnostics
         /// <param name="exception">执行抛出的异常。</param>
         internal static void RecordException(Activity activity, Exception exception)
         {
-            var exceptionType = exception.GetType().FullName;// OTel 语义约定：exception.type 为异常类型的完整名称（fully qualified name）
+            // OTel 语义约定：exception.type 为异常类型的完整名称（fully qualified name）
+            var exceptionType = exception.GetType().FullName;
             var tags = new ActivityTagsCollection
             {
                 { "exception.type", exceptionType },

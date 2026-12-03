@@ -4,7 +4,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 池化数据库连接，由 <see cref="PoolingDbConnectionManager"/> 管理，释放时回收到连接池而非关闭连接。
+    /// 池化连接，由 <see cref="PoolingDbConnectionManager"/> 管理，每次关闭或释放时都回收到连接池而非物理关闭连接。
     /// </summary>
     internal sealed class PoolingDbConnection : DbConnectionWrapper
     {
@@ -52,28 +52,19 @@ namespace Xbc.DbAccess
             }
         }
 
-        /// <summary>
-        /// 是否正在释放资源，恒与 <see cref="IsDisposed"/> 同值。
-        /// <para><see cref="ActualDispose"/> 先 Exchange 进 Disposed 终态再清理，不存在「正在释放但未完成」的窗口。</para>
-        /// </summary>
-        public override bool IsDisposing => IsDisposed;
-
-        /// <summary>
-        /// 是否已释放资源。
-        /// </summary>
         public override bool IsDisposed => Interlocked.CompareExchange(ref state, 0, 0) == State_Disposed;
 
         /// <summary>
-        /// 初始化池化数据库连接。
+        /// 初始化池化连接。
         /// </summary>
-        /// <param name="innerConnection">内部数据库连接。</param>
+        /// <param name="innerConnection">内部连接。</param>
         public PoolingDbConnection(DbConnection innerConnection) : base(innerConnection)
         {
         }
 
         #region 打开连接
         /// <summary>
-        /// 打开连接。
+        /// 打开连接，首次打开时捕获初始数据库名供激活时重置数据库上下文，已回收或已释放时抛出异常。
         /// </summary>
         public override void Open()
         {
@@ -86,7 +77,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 打开连接。
+        /// 打开连接，首次打开时捕获初始数据库名供激活时重置数据库上下文，已回收或已释放时抛出异常。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         public async override Task OpenAsync(CancellationToken cancellationToken)
@@ -113,7 +104,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private void SetConnectionStateActive()
         {
-            Interlocked.Exchange(ref state, State_Active);// 标记连接为活动状态
+            Interlocked.Exchange(ref state, State_Active);
             Interlocked.Exchange(ref lastActiveTimestamp, StopwatchClock.ElapsedTicks);// 更新最后活动时间，避免长时间闲置而被连接池清理
         }
         #endregion
@@ -134,7 +125,7 @@ namespace Xbc.DbAccess
         protected override void Dispose(bool disposing)
         {
             if (disposing)
-                ReturnToPool();// 主动调用 Dispose 方法时，需要将连接返回到连接池中
+                ReturnToPool();
         }
 
         /// <summary>
@@ -142,12 +133,10 @@ namespace Xbc.DbAccess
         /// </summary>
         private void ReturnToPool()
         {
-            // 尝试将状态从 Active 或 Created 改为 Recycling
-            // 如果已经是 Recycling、Recycled 或 Disposed，直接返回
+            // 先尝试 Active 转 Recycling，未打开过的 Created 连接也允许回收，其余状态（回收中/已回收/已释放）直接返回
             int originalState = Interlocked.CompareExchange(ref state, State_Recycling, State_Active);
             if (originalState != State_Active)
             {
-                // 尝试从 Created 状态转换
                 originalState = Interlocked.CompareExchange(ref state, State_Recycling, State_Created);
                 if (originalState != State_Created)
                     return;
@@ -161,10 +150,8 @@ namespace Xbc.DbAccess
                 return;
             }
 
-            // 触发回收事件，由连接池处理回收逻辑
+            // 回收入队由管理器的回收事件完成
             Recycled?.Invoke(this, ConnectionId);
-
-            // 成功回收，状态改为 Recycled
             Interlocked.CompareExchange(ref state, State_Recycled, State_Recycling);
         }
 
@@ -178,12 +165,12 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 若连接已回收则抛出 <see cref="DbConnectionRecycledException"/>。
+        /// 若连接已回收则抛出 <see cref="PoolingDbConnectionRecycledException"/>。
         /// </summary>
         private void ThrowIfRecycled()
         {
             if (IsRecycled)
-                throw new DbConnectionRecycledException(ConnectionId, $"连接已被回收，连接ID: {ConnectionId}。");
+                throw new PoolingDbConnectionRecycledException(ConnectionId, $"连接已被回收，连接ID: {ConnectionId}。");
         }
         #endregion
 
@@ -208,7 +195,7 @@ namespace Xbc.DbAccess
             if (HasPendingTransaction || HasPendingEnlistment)
                 return false;
 
-            // 快速路径：连接已打开且空闲时长在跳过间隔内，无需验证直接复用
+            // 连接已打开且空闲时长在跳过间隔内，无需验证直接复用
             if (innerConnection.State == ConnectionState.Open && IdleDuration <= validationSkipInterval)
             {
                 try
@@ -229,7 +216,7 @@ namespace Xbc.DbAccess
                 case ConnectionState.Closed:
                     await innerConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
                     break;
-                case ConnectionState.Broken:// 连接已损坏，需要重新打开
+                case ConnectionState.Broken:// 断链连接先关闭再重开
                     innerConnection.Close();
                     await innerConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
                     break;

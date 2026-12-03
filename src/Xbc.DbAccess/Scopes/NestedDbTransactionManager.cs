@@ -5,8 +5,7 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 嵌套事务管理器，管理 <see cref="NestedDbTransaction"/> 的生命周期。
-    /// <para>已存在活动事务时再次开启将创建子事务（保存点实现），复用父事务的连接和事务对象。</para>
+    /// 嵌套数据库事务管理器，维护单个调用链的事务栈，无活动事务时创建根事务，已有活动事务时经保存点创建子事务，复用父事务的连接与事务对象。
     /// <para>事务应按后进先出（LIFO）顺序完成；违例完成的事务及其上层的子事务会被记录日志并一并移除，不抛异常，避免异常从 Dispose 流程逃逸导致内部事务与连接泄漏。</para>
     /// <para>注意：非线程安全，设计为单个调用流程内使用，并发开启事务会相互嵌套进同一个栈，导致保存点语义错误。</para>
     /// </summary>
@@ -33,7 +32,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取当前事务关联的数据库连接，若无活动事务则返回 null。
+        /// 获取当前事务关联的连接，若无活动事务则返回 null。
         /// </summary>
         public DbConnection CurrentConnection
         {
@@ -65,7 +64,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化嵌套事务管理器。
         /// </summary>
-        /// <param name="connectionManager">数据库连接管理器。</param>
+        /// <param name="connectionManager">连接管理器。</param>
         /// <param name="savepointSqlDialect">保存点 SQL 方言。</param>
         public NestedDbTransactionManager(IDbConnectionManager connectionManager, ISavepointSqlDialect savepointSqlDialect)
         {
@@ -125,7 +124,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 使用指定的连接开启事务，已存在活动事务时创建子事务（通过保存点实现），且该连接必须与父事务的连接一致。
         /// </summary>
-        /// <param name="connection">数据库连接。</param>
+        /// <param name="connection">连接。</param>
         /// <param name="scopeId">作用域唯一标识，由调用者在非 async 入口生成。</param>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
@@ -189,14 +188,14 @@ namespace Xbc.DbAccess
         /// 事务完成事件处理，从事务栈中弹出已完成的事务。
         /// </summary>
         /// <param name="sender">事件源。</param>
-        /// <param name="e">事件参数。</param>
-        private void Transaction_Completed(object sender, DbTransactionCompletedEventArgs e)
+        /// <param name="scopeId">已完成的事务作用域唯一标识。</param>
+        private void Transaction_Completed(object sender, Guid scopeId)
         {
             if (sender is not NestedDbTransaction nestedTransaction)
                 return;
 
             // 正在释放时跳过，此时锁可能已销毁，Lock() 会抛 ObjectDisposedException
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 return;
 
             try
@@ -215,7 +214,7 @@ namespace Xbc.DbAccess
 
                     // 事务未按后进先出顺序完成（如根事务先于子事务完成）时不抛异常，否则异常会从 Dispose 完成通知中逃逸，
                     // 跳过内部事务与连接的后续释放造成泄漏，这里记录日志并移除，尽力恢复栈的一致性
-                    DiagnosticLog.Error(nameof(NestedDbTransactionManager), "事务 '{ScopeId}' 未按照后进先出（LIFO）的顺序完成，已从事务栈中移除。", nestedTransaction.ScopeId);
+                    DbAccessDiagnosticLog.Error(nameof(NestedDbTransactionManager), "事务 '{ScopeId}' 未按照后进先出（LIFO）的顺序完成，已从事务栈中移除。", nestedTransaction.ScopeId);
 
                     // 级联弹出违例事务之上的子事务，保持栈与真实嵌套顺序一致，
                     // 持锁时不调用子事务的 Dispose，其完成事件会再次请求本管理器的锁，syncLock 不可重入，会造成死锁，

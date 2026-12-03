@@ -5,12 +5,12 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库连接包装器基类，封装内部数据库连接并提供生命周期管理。
+    /// 连接包装器基类，封装内部连接并提供生命周期管理。
     /// </summary>
     internal abstract class DbConnectionWrapper : DbConnection
     {
         /// <summary>
-        /// 内部数据库连接。
+        /// 内部连接。
         /// </summary>
         protected readonly DbConnection innerConnection;
 
@@ -49,13 +49,6 @@ namespace Xbc.DbAccess
         /// 连接生命周期结束事件，当连接资源被释放时触发。
         /// </summary>
         internal event EventHandler<Guid> LifecycleEnded;
-
-        /// <summary>
-        /// 是否正在释放资源（Dispose() 已开始但尚未完成）。
-        /// <para>守卫检查需与 <see cref="IsDisposed"/> 同时判断；
-        /// 先进入终态再清理的实现（如池化连接）重写为与 <see cref="IsDisposed"/> 同值。</para>
-        /// </summary>
-        public abstract bool IsDisposing { get; }
 
         /// <summary>
         /// 是否已释放资源。
@@ -108,14 +101,14 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化连接包装器。
         /// </summary>
-        /// <param name="innerConnection">内部数据库连接。</param>
+        /// <param name="innerConnection">内部连接。</param>
         public DbConnectionWrapper(DbConnection innerConnection)
         {
             this.innerConnection = innerConnection ?? throw new ArgumentNullException(nameof(innerConnection));
         }
 
         /// <summary>
-        /// 打开连接。
+        /// 打开连接，已释放时抛出异常。
         /// </summary>
         public override void Open()
         {
@@ -124,7 +117,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 打开连接。
+        /// 打开连接，已释放时抛出异常。
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         public async override Task OpenAsync(CancellationToken cancellationToken)
@@ -138,18 +131,18 @@ namespace Xbc.DbAccess
         /// </summary>
         public override void Close()
         {
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 return;
 
             innerConnection.Close();
         }
 
         /// <summary>
-        /// 若已释放或正在释放则抛出 <see cref="ObjectDisposedException"/>。
+        /// 若已释放则抛出 <see cref="ObjectDisposedException"/>。
         /// </summary>
         protected virtual void ThrowIfDisposed()
         {
-            if (IsDisposing || IsDisposed)
+            if (IsDisposed)
                 throw new ObjectDisposedException(GetType().ToString());
         }
 
@@ -172,7 +165,7 @@ namespace Xbc.DbAccess
             }
             catch (Exception ex)
             {
-                DiagnosticLog.Error(GetType().Name, "销毁数据库连接时发生异常：{Exception}。", ex);
+                DbAccessDiagnosticLog.Error(GetType().Name, "销毁数据库连接时发生异常：{Exception}。", ex);
             }
         }
 
