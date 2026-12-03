@@ -1,4 +1,4 @@
-# 可观测性诊断
+﻿# 可观测性诊断
 
 本文介绍框架的可观测性能力：日志路由、慢查询告警、指标（Metrics）、链路追踪（ActivitySource）与连接泄漏追踪，以及连接统计数据的查看方式。
 
@@ -20,22 +20,22 @@
 
 | 通道 | 载体 | 典型用途 | 接入方式 |
 |------|------|----------|----------|
-| 日志 | `ILoggerFactory`（类别 `Xbc.DbAccess`） | 内部 Warn/Error、慢查询告警 | `AddDbAccess` 自动接入或 `ConfigureLogging` |
+| 日志 | `ILoggerFactory`（类别 `Xbc.DbAccess`） | 内部 Warn/Error、慢查询告警 | `AddDbAccess` 自动接入或 `DbAccessDiagnosticLog.Configure` |
 | 指标 | `Meter`（名称 `Xbc.DbAccess`） | SQL 耗时/次数、连接池水位、泄漏仪表 | OpenTelemetry 指标订阅 |
 | 链路 | `ActivitySource`（名称 `Xbc.DbAccess`） | 慢 SQL 定位、分布式追踪串联 | OpenTelemetry Tracing 订阅 |
 | 连接追踪 | 每工厂的连接追踪器 | 泄漏连接定位（含获取堆栈） | `ConnectionTrackingOptions` |
 
-指标与链路遵循 OpenTelemetry 语义约定（`db.system` / `db.operation` / `db.statement` / `error.type` 等），可直接接入 OTel 生态。
+指标与链路遵循 OpenTelemetry 语义约定（`db.system.name` / `db.operation.name` / `db.query.text` / `error.type` 等），可直接接入 OTel 生态。
 
 ## 2. 配置诊断
 
 ### 2.1 DI 场景（推荐）
 
-经 `AddDbAccessDiagnostics` 注册诊断选项，在首次解析数据库工厂时自动应用（幂等）：
+经 `AddDbAccessMetrics` 注册指标选项，在首次解析数据库访问工厂时自动应用（幂等）：
 
 ```csharp
 // Program.cs
-builder.Services.AddDbAccessDiagnostics(options =>
+builder.Services.AddDbAccessMetrics(options =>
 {
     // 慢查询告警阈值；null（默认）禁用
     options.SlowQueryThreshold = TimeSpan.FromSeconds(1);
@@ -48,16 +48,16 @@ builder.Services.AddSqliteDbAccess(connectionString);   // 诊断在首次解析
 
 ### 2.2 非 DI 场景
 
-不使用 DI 时，通过静态 `DbAccessDiagnostics` 配置：
+不使用 DI 时，通过静态 `DbAccessMetrics` 配置：
 
 ```csharp
 using Xbc.DbAccess.Diagnostics;
 
 // 慢查询告警阈值
-DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
 // 配置日志工厂（传 null 停止输出）
-DbAccessDiagnostics.ConfigureLogging(loggerFactory);
+DbAccessDiagnosticLog.Configure(loggerFactory);
 ```
 
 ## 3. 日志输出
@@ -68,14 +68,14 @@ DbAccessDiagnostics.ConfigureLogging(loggerFactory);
 builder.Logging.AddFilter("Xbc.DbAccess", LogLevel.Warning);
 ```
 
-**重要**：显式调用 `ConfigureLogging` 的配置优先于容器自动接入（自动接入只在"从未配置"时填补空窗，不会覆盖显式配置）。
+**重要**：显式调用 `DbAccessDiagnosticLog.Configure` 的配置优先于容器自动接入（自动接入只在"从未配置"时填补空窗，不会覆盖显式配置）。
 
 ## 4. 慢查询告警
 
 `SlowQueryThreshold` 设置后，SQL 执行耗时达到阈值时输出 Warn 日志，内容包含操作名、SQL 文本（参数化占位符形式，不含参数值）与耗时：
 
 ```csharp
-DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 // 达到阈值时的输出示例：
 // warn: Xbc.DbAccess[0]
 //       SQL 执行耗时 1203.45ms，达到慢查询阈值 1000ms：ExecuteNonQueryAsync SELECT * FROM ...
@@ -89,9 +89,9 @@ DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
 | 指标名称 | 类型 | 说明 | Tags |
 |----------|------|------|------|
-| `xbc.dbaccess.sql.duration` | 直方图（ms） | SQL 执行耗时 | provider / operation / status |
-| `xbc.dbaccess.sql.count` | 计数器 | SQL 执行次数 | provider / operation / status |
-| `xbc.dbaccess.connection.acquire` | 直方图（ms） | 连接获取耗时 | provider / status（ok / error） |
+| `xbc.dbaccess.sql.duration` | 直方图（秒） | SQL 执行耗时 | provider / operation / error.type（失败时） |
+| `xbc.dbaccess.sql.count` | 计数器 | SQL 执行次数 | provider / operation / error.type（失败时） |
+| `xbc.dbaccess.connection.acquire` | 直方图（秒） | 连接获取耗时 | provider / error.type（失败时） |
 | `xbc.dbaccess.pool.active_connections` | 仪表 | 当前活动连接数 | provider |
 | `xbc.dbaccess.pool.idle_connections` | 仪表 | 当前空闲连接数（仅连接池模式上报） | provider |
 | `xbc.dbaccess.pool.max_size` | 仪表 | 连接池最大容量（仅连接池模式上报） | provider |
@@ -117,7 +117,7 @@ builder.Services.AddOpenTelemetry()
 框架经 `DbAccessActivitySource`（`ActivitySource` 名称 `Xbc.DbAccess`）发布 SQL 执行 span：
 
 - **span 名称**：`Xbc.DbAccess.Execute`（`ActivityKind.Client`）
-- **OTel 语义约定 tags**：`db.system`（提供程序名，如 SqlClient）、`db.operation`（操作名，如 ExecuteNonQuery）、`db.statement`（SQL 文本）
+- **OTel 语义约定 tags**：`db.system.name`（DBMS 标识，取语义约定枚举值，如 microsoft.sql_server、mysql、postgresql）、`db.operation.name`（操作名，如 ExecuteNonQuery）、`db.query.text`（SQL 文本）
 - **SQL 文本只进 span 不进指标**（指标限高基数），且不含参数值（框架全参数化执行）
 - 失败时记录 OTel 约定的 `exception` 事件（type / message / stacktrace）与 `error.type` tag
 - **零开销**：未接入 `ActivityListener` 时 span 创建直接返回 null，不产生任何分配
@@ -159,7 +159,7 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
 **查询当前泄漏快照**（跨所有工厂，无状态查询）：
 
 ```csharp
-IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessDiagnostics.GetLeakedConnections();
+IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
 
 foreach (var leak in leaks)
 {
@@ -182,7 +182,7 @@ public sealed class LeakMonitorService(IServiceScopeFactory scopeFactory) : Back
     {
         while (!ct.IsCancellationRequested)
         {
-            var critical = DbAccessDiagnostics.GetLeakedConnections()
+            var critical = DbAccessConnectionDiagnostics.GetLeakedConnections()
                 .Where(l => l.IsCritical)
                 .ToList();
 
@@ -224,9 +224,9 @@ using Xbc.DbAccess.Sqlite;
 
 // ---- 启动期配置 ----
 
-// 诊断选项（DI 场景经 AddDbAccessDiagnostics；此处为手动形态）
-DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
-DbAccessDiagnostics.ConfigureLogging(loggerFactory);
+// 指标选项（DI 场景经 AddDbAccessMetrics；此处为手动形态）
+DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnosticLog.Configure(loggerFactory);
 
 // 泄漏追踪需要显式开启
 var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
@@ -247,7 +247,7 @@ var stats = factory.ConnectionManager.GetStatistics();
 Console.WriteLine($"总请求 {stats.TotalRequests}，活动连接 {stats.AliveConnections}");
 
 // 泄漏快照巡检
-var leaks = DbAccessDiagnostics.GetLeakedConnections();
+var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
 foreach (var leak in leaks.Where(l => l.IsCritical))
 {
     Console.WriteLine($"严重泄漏：{leak.TrackingInfo.ConnectionId}，堆栈：{leak.TrackingInfo.AcquireStackTrace}");

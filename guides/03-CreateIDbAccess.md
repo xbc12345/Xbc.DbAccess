@@ -1,4 +1,4 @@
-# 创建 IDbAccess 实例
+﻿# 创建 IDbAccess 实例
 
 ## 什么是 IDbAccess
 
@@ -439,7 +439,7 @@ public class AdvancedDataService
 
 **注册多个命名数据库**
 
-框架支持命名注册，配合 `IDbAccessFactoryProvider` 按名称解析。在各方言扩展上指定名称即可：
+框架支持命名注册，配合 `IDbAccessFactoryRegistry` 按名称解析。在各方言扩展上指定名称即可：
 
 ```csharp
 // appsettings.json
@@ -477,27 +477,27 @@ builder.Services.AddSqliteDbAccess("LogDb", "Data Source=logs.db");
 
 **在服务中按名称使用**
 
-注入 `IDbAccessFactoryProvider`，按名称取工厂或直接创建 `IDbAccess`：
+注入 `IDbAccessFactoryRegistry`，按名称取工厂或直接创建 `IDbAccess`：
 
 ```csharp
 public class MultiDbService
 {
-    private readonly IDbAccessFactoryProvider _factoryProvider;
+    private readonly IDbAccessFactoryRegistry _factoryProvider;
 
-    public MultiDbService(IDbAccessFactoryProvider factoryProvider)
+    public MultiDbService(IDbAccessFactoryRegistry factoryProvider)
     {
         _factoryProvider = factoryProvider;
     }
 
     public async Task ProcessDataAsync()
     {
-        // 按名称创建 IDbAccess 实例，用完释放
-        using (var primaryDb = _factoryProvider.Create("PrimaryDb"))
+        // 按名称解析工厂并创建 IDbAccess 实例，用完释放
+        using (var primaryDb = _factoryProvider.GetFactory("PrimaryDb").Create())
         {
             await using var reader = await primaryDb.ExecuteReaderAsync("SELECT * FROM Users");
         }
 
-        using (var logDb = _factoryProvider.Create("LogDb"))
+        using (var logDb = _factoryProvider.GetFactory("LogDb").Create())
         {
             await logDb.ExecuteNonQueryAsync("INSERT INTO Logs (Message) VALUES ('Operation completed')");
         }
@@ -514,7 +514,7 @@ using var db = factory.Create();
 
 **注意事项**：
 
-- 命名注册只注册 `IDbAccessFactoryProvider`，不提供默认的 `IDbAccessFactory` / `IDbAccess` 注入；如需默认数据库，再额外调用一次不带名称的 `AddXxxDbAccess` 重载
+- 命名注册只注册 `IDbAccessFactoryRegistry`，不提供默认的 `IDbAccessFactory` / `IDbAccess` 注入；如需默认数据库，再额外调用一次不带名称的 `AddXxxDbAccess` 重载
 - `_factoryProvider.Names` 可枚举所有已注册的数据库名称
 - 名称需唯一，重复注册同一名称在构建工厂提供器或调用 `Register` 时抛出 `InvalidOperationException`
 - 多数据库场景下，每个 `IDbAccess` 实例独立管理自己的连接，确保用完释放

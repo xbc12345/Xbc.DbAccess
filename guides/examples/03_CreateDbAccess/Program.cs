@@ -1,4 +1,4 @@
-using Xbc.DbAccess;
+﻿using Xbc.DbAccess;
 using Xbc.DbAccess.Diagnostics;
 using Xbc.DbAccess.Sqlite;
 
@@ -165,14 +165,14 @@ namespace Examples
 
             try
             {
-                // 创建主数据库工厂
+                // 创建主数据库访问工厂
                 var primaryFactory = SqliteAccessFactory.CreateSqliteFactory(options =>
                 {
                     options.ConnectionString = $"Data Source={primaryDbFileName}";
                     options.PoolOptions = new DbConnectionPoolOptions { Enabled = true };
                 });
 
-                // 创建日志数据库工厂
+                // 创建日志数据库访问工厂
                 var logFactory = SqliteAccessFactory.CreateSqliteFactory(options =>
                 {
                     options.ConnectionString = $"Data Source={logDbFileName}";

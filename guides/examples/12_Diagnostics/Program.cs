@@ -37,10 +37,10 @@ namespace DiagnosticsExample
             var loggerFactory = LoggerFactory.Create(builder => builder
                 .AddConsole()
                 .SetMinimumLevel(LogLevel.Warning));
-            DbAccessDiagnostics.ConfigureLogging(loggerFactory);
+            DbAccessDiagnosticLog.Configure(loggerFactory);
 
-            // 慢查询告警阈值（DI 场景经 AddDbAccessDiagnostics 配置）
-            DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromMilliseconds(10);
+            // 慢查询告警阈值（DI 场景经 AddDbAccessMetrics 配置）
+            DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromMilliseconds(10);
 
             var dbFileName = $"diagnostics_logging_{Guid.NewGuid()}.db";
             try
@@ -146,7 +146,7 @@ namespace DiagnosticsExample
                 await Task.Delay(TimeSpan.FromSeconds(2.5));
 
                 // 查询全部工厂的泄漏快照（无状态查询，可由 HostedService 定时巡检接入告警）
-                IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessDiagnostics.GetLeakedConnections();
+                IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
                 Console.WriteLine($"   泄漏连接快照: {leaks.Count} 条");
                 foreach (var leak in leaks)
                 {

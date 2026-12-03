@@ -134,7 +134,7 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
         MaxIdleTime = TimeSpan.FromMinutes(15),             // 最大空闲时间（默认 15 分钟）
         CleanupInterval = TimeSpan.FromMinutes(5),          // 清理间隔（默认 5 分钟）
         ValidationSkipInterval = TimeSpan.FromSeconds(10),  // 跳过健康检查的间隔（默认 10 秒，Zero 表示每次激活都验证）
-        ValidationCommandTimeout = 3                        // 健康检查命令超时秒数（默认 3，0 表示不限时）
+        MaintenanceCommandTimeout = 3                       // 池内维护命令超时秒数（默认 3，0 表示不限时）
     };
 });
 ```
