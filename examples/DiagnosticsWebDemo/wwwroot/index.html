@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Xbc.DbAccess 诊断仪表盘</title>
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: "Microsoft YaHei", sans-serif; background: #0f172a; color: #e2e8f0; padding: 24px; }
+    h1 { font-size: 20px; margin-bottom: 4px; display: inline-block; }
+    .sub { color: #94a3b8; font-size: 12px; margin-bottom: 16px; }
+    .headbtns { float: right; }
+    .headbtns a { background: #0891b2; color: #fff; text-decoration: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; }
+    .headbtns a:hover { background: #0e7490; }
+    .group { font-size: 13px; color: #7dd3fc; margin: 14px 0 8px; }
+    .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+    .card { background: #1e293b; border-radius: 10px; padding: 12px 14px; }
+    .card .label { font-size: 12px; color: #94a3b8; }
+    .card .value { font-size: 24px; font-weight: 600; margin-top: 4px; }
+    .card.warn .value { color: #fbbf24; }
+    .card.danger .value { color: #f87171; }
+    .card.ok .value { color: #4ade80; }
+    .panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .panel { background: #1e293b; border-radius: 10px; padding: 12px 16px; }
+    .panel h3 { font-size: 13px; color: #7dd3fc; font-weight: 500; margin-bottom: 8px; }
+    .panel table { width: 100%; }
+    .panel td { padding: 4px 0; font-size: 12.5px; border: none; }
+    .panel td:last-child { text-align: right; color: #cbd5e1; font-family: Consolas, monospace; }
+    .panel td:first-child { color: #94a3b8; }
+    .btns { display: flex; gap: 10px; margin: 18px 0 8px; flex-wrap: wrap; }
+    button { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font-size: 14px; cursor: pointer; }
+    button:hover { background: #1d4ed8; }
+    button.warn { background: #d97706; } button.warn:hover { background: #b45309; }
+    button.danger { background: #dc2626; } button.danger:hover { background: #b91c1c; }
+    button.green { background: #16a34a; } button.green:hover { background: #15803d; }
+    button.violet { background: #7c3aed; } button.violet:hover { background: #6d28d9; }
+    table.list { width: 100%; background: #1e293b; border-radius: 10px; border-collapse: collapse; overflow: hidden; margin-top: 8px; }
+    .list th, .list td { padding: 10px 14px; text-align: left; font-size: 13px; border-bottom: 1px solid #334155; }
+    .list th { color: #94a3b8; font-weight: 500; }
+    td.mono { font-family: Consolas, monospace; font-size: 12px; color: #cbd5e1; }
+    td.mono a { color: #7dd3fc; text-decoration: none; }
+    td.mono a:hover { text-decoration: underline; }
+    .tag { padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+    .tag.warn { background: #7c2d12; color: #fbbf24; }
+    .tag.crit { background: #7f1d1d; color: #f87171; }
+    .empty { color: #64748b; text-align: center; padding: 16px; }
+    .footer { margin-top: 16px; font-size: 12px; color: #64748b; line-height: 1.8; }
+    .footer code { color: #7dd3fc; font-family: Consolas, monospace; }
+    .toast { position: fixed; right: 24px; bottom: 24px; background: #1e293b; border: 1px solid #334155;
+             border-radius: 8px; padding: 12px 16px; font-size: 13px; opacity: 0; transition: opacity .3s; max-width: 460px; }
+    .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<h1>Xbc.DbAccess 可观测性诊断仪表盘</h1>
+<div class="headbtns"><a href="http://localhost:18888" target="_blank" id="dashboardLink" title="探测中…">Aspire Dashboard（外部可选）↗</a></div>
+<div class="sub">可观测三件套：结构化日志 · 指标 · 链路追踪 —— 三者均经 OTLP(:4317) 导出到 Aspire Dashboard，页面每秒自动刷新快照</div>
+
+<div class="group">连接池即时态</div>
+<div class="cards">
+    <div class="card"><div class="label">总请求</div><div class="value" id="totalRequests">-</div></div>
+    <div class="card"><div class="label">借出中</div><div class="value" id="active">-</div></div>
+    <div class="card"><div class="label">池内空闲</div><div class="value" id="idle">-</div></div>
+    <div class="card"><div class="label">总创建</div><div class="value" id="totalCreated">-</div></div>
+    <div class="card ok"><div class="label">池命中率</div><div class="value" id="hitRate">-</div></div>
+    <div class="card danger"><div class="label">池耗尽（等待超时）</div><div class="value" id="totalExhausted">-</div></div>
+</div>
+
+<div class="group">连接池完整统计（PoolingDbConnectionStatistics）</div>
+<div class="panels">
+    <div class="panel">
+        <h3>池容量配置</h3>
+        <table>
+            <tr><td>MinPoolSize（预热/下限）</td><td id="minPoolSize">-</td></tr>
+            <tr><td>MaxPoolSize（上限）</td><td id="maxPoolSize">-</td></tr>
+            <tr><td>PoolUsageRate（借出/上限）</td><td id="poolUsage">-</td></tr>
+            <tr><td>PoolCapacityRate（含空闲占用）</td><td id="poolCapacity">-</td></tr>
+        </table>
+    </div>
+    <div class="panel">
+        <h3>请求结局（恒等式：请求 = 命中+创建+耗尽+失败+取消）</h3>
+        <table>
+            <tr><td>TotalRequests 总请求</td><td id="pTotalRequests">-</td></tr>
+            <tr><td>TotalHits 命中空闲队列</td><td id="totalHits">-</td></tr>
+            <tr><td>TotalCreated 新建连接</td><td id="pTotalCreated">-</td></tr>
+            <tr><td>TotalCreateFailed 创建失败</td><td id="totalCreateFailed">-</td></tr>
+            <tr><td>TotalCancelled 等待取消</td><td id="pTotalCancelled">-</td></tr>
+            <tr><td>TotalExhausted 池耗尽</td><td id="pTotalExhausted">-</td></tr>
+            <tr><td>TotalQueued 排队请求</td><td id="totalQueued">-</td></tr>
+            <tr><td>TotalReleased 空闲销毁（清理/淘汰）</td><td id="totalReleased">-</td></tr>
+        </table>
+    </div>
+    <div class="panel">
+        <h3>健康比率</h3>
+        <table>
+            <tr><td>HitRate 命中率（高=复用好）</td><td id="pHitRate">-</td></tr>
+            <tr><td>QueueRate 排队率（高=容量紧）</td><td id="queueRate">-</td></tr>
+            <tr><td>CreateFailureRate 创建失败率</td><td id="createFailureRate">-</td></tr>
+            <tr><td>OTel Span 导出数</td><td id="exportedSpans">-</td></tr>
+        </table>
+    </div>
+</div>
+
+<div class="group">OTel 指标与异常（Meter: xbc.dbaccess.* · 失败带 error.type 维度 · 结构化日志含慢查询告警与泄漏告警）</div>
+<div class="cards">
+    <div class="card ok"><div class="label">SQL 成功次数</div><div class="value" id="sqlOk">-</div></div>
+    <div class="card danger"><div class="label">SQL 失败次数（error.type）</div><div class="value" id="sqlFail">-</div></div>
+    <div class="card"><div class="label">平均 SQL 耗时</div><div class="value" id="avgSql">-</div></div>
+    <div class="card"><div class="label">平均获取耗时</div><div class="value" id="avgAcquire">-</div></div>
+    <div class="card warn"><div class="label">总取消（等待池名额时）</div><div class="value" id="totalCancelled">-</div></div>
+    <div class="card danger"><div class="label">泄漏连接</div><div class="value" id="leakCount">-</div></div>
+</div>
+
+<div class="btns">
+    <button onclick="act('/api/query')">执行普通查询</button>
+    <button class="warn" onclick="act('/api/slow')">模拟慢查询（&gt;200ms 告警 + 链路）</button>
+    <button class="danger" onclick="act('/api/error')">执行非法 SQL（制造异常）</button>
+    <button class="violet" onclick="act('/api/cancel')">取消借出（制造总取消）</button>
+    <button class="violet" onclick="act('/api/exhausted')">借满再借（制造池耗尽）</button>
+    <button class="danger" onclick="act('/api/leak')">借出连接不归还（模拟泄漏）</button>
+    <button class="green" onclick="act('/api/return-leaks')">归还全部泄漏连接</button>
+</div>
+
+<div class="group">调用链路瀑布（Web 层 Span → 库层 Xbc.DbAccess.Execute Span；按 TraceId 分组，条长=耗时占比）</div>
+<table class="list">
+    <thead><tr><th style="width:26%">Span</th><th>时间条（组内占比）</th><th style="width:8%">耗时</th><th style="width:30%">SQL 摘要</th></tr></thead>
+    <tbody id="waterfall"><tr><td colspan="4" class="empty">暂无调用 —— 点击上方按钮触发操作后在此查看链路瀑布</td></tr></tbody>
+</table>
+
+<div class="group">泄漏明细</div>
+<table class="list">
+    <thead><tr><th>级别</th><th>提供程序</th><th>连接 ID</th><th>持有时长</th><th>获取堆栈（首帧）</th></tr></thead>
+    <tbody id="leakRows"><tr><td colspan="5" class="empty">暂无泄漏连接 —— 点击「借出连接不归还」并等待超过阈值（3s 可能 / 6s 严重）</td></tr></tbody>
+</table>
+
+<div class="footer">
+    <b>可观测三件套接线</b>（均经 OTLP 导出到 <code>http://localhost:4317</code> 供外部后端消费）：
+    <div><b>Logs</b> — <code>builder.Logging.AddOpenTelemetry(...).AddOtlpExporter()</code>；库内日志经 <code>DbAccessDiagnosticLog.Configure(loggerFactory)</code> 汇入容器一起导出。</div>
+    <div><b>Metrics</b> — <code>Sdk.CreateMeterProviderBuilder().AddMeter("Xbc.DbAccess")</code>；instrument：<code>xbc.dbaccess.sql.duration / sql.count / connection.acquire / pool.*_connections / connection.*_leak</code>，失败带 <code>error.type</code> 维度。</div>
+    <div><b>Traces</b> — <code>Sdk.CreateTracerProviderBuilder().AddSource("Xbc.DbAccess")</code>；库 Span 带 <code>db.system.name / db.operation.name / db.query.text</code> 语义标签。页面瀑布为本示例内置的零依赖可视化，不依赖外部仪表盘。</div>
+    <div><b>外部仪表盘（可选组件，未启动时右上按钮置灰）</b> — <code>4317</code> 是 OTLP 数据接收端口（gRPC 协议，浏览器打开无页面）；人看的界面在 <code>18888</code>。Aspire Dashboard：<code>docker run -d -p 18888:18888 -p 4317:18889 mcr.microsoft.com/dotnet/aspire-dashboard</code>（UI :18888），或 Jaeger / Grafana Tempo + Collector。</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// 最近调用链路（Web 层返回的 TraceId）
+const traces = [];
+
+async function refresh() {
+    try {
+        const r = await fetch('/api/snapshot');
+        const d = await r.json();
+        const set = (id, v) => document.getElementById(id).textContent = v;
+        set('totalRequests', d.totalRequests);
+        set('active', d.activeConnections);
+        set('idle', d.idleConnections);
+        set('totalCreated', d.totalCreated);
+        set('hitRate', d.hitRate + '%');
+        set('totalExhausted', d.totalExhausted);
+        set('minPoolSize', d.minPoolSize);
+        set('maxPoolSize', d.maxPoolSize);
+        set('poolUsage', d.poolUsageRate + '%');
+        set('poolCapacity', d.poolCapacityRate + '%');
+        set('pTotalRequests', d.totalRequests);
+        set('totalHits', d.totalHits);
+        set('pTotalCreated', d.totalCreated);
+        set('totalCreateFailed', d.totalCreateFailed);
+        set('pTotalCancelled', d.totalCancelled);
+        set('pTotalExhausted', d.totalExhausted);
+        set('totalQueued', d.totalQueued);
+        set('totalReleased', d.totalReleased);
+        set('pHitRate', d.hitRate + '%');
+        set('queueRate', d.queueRate + '%');
+        set('createFailureRate', d.createFailureRate + '%');
+        set('exportedSpans', d.exportedSpans);
+        set('sqlOk', d.sqlOk);
+        set('sqlFail', d.sqlFail);
+        set('avgSql', d.avgSqlDurationMs + 'ms');
+        set('avgAcquire', d.avgAcquireMs + 'ms');
+        set('totalCancelled', d.totalCancelled);
+        set('leakCount', d.leakCount);
+        renderWaterfall(d.spans);
+
+        const tbody = document.getElementById('leakRows');
+        tbody.innerHTML = d.leaks.length === 0
+            ? '<tr><td colspan="5" class="empty">暂无泄漏连接 —— 点击「借出连接不归还」并等待超过阈值（3s 可能 / 6s 严重）</td></tr>'
+            : d.leaks.map(l =>
+                `<tr><td><span class="tag ${l.level === '严重' ? 'crit' : 'warn'}">${l.level}</span></td>` +
+                `<td>${l.providerName}</td><td class="mono">${l.connectionId}</td>` +
+                `<td>${l.heldSeconds}s</td><td class="mono">${l.stackFrame}</td></tr>`).join('');
+    } catch (e) { /* 服务未就绪时静默 */ }
+}
+
+function renderWaterfall(spans) {
+    const tbody = document.getElementById('waterfall');
+    if (!spans || spans.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="empty">暂无调用 —— 点击上方按钮触发操作后在此查看链路瀑布</td></tr>';
+        return;
+    }
+    // 按 TraceId 分组，组内按起始时间排序；条长 = span 耗时 / 组内总跨度
+    const groups = {};
+    for (const s of spans) {
+        (groups[s.traceId] ||= []).push(s);
+    }
+    let html = '';
+    for (const [traceId, list] of Object.entries(groups).slice(-8).reverse()) {
+        list.sort((a, b) => a.startTicks - b.startTicks);
+        const t0 = list[0].startTicks;
+        const spanMs = (list[list.length - 1].startTicks - t0) / 10000 + list[list.length - 1].durationMs;
+        html += `<tr><td class="mono" colspan="4" style="color:#7dd3fc;background:#0f2537">Trace ${traceId} · ${list.length} spans · 总跨度 ${spanMs.toFixed(1)}ms</td></tr>`;
+        for (const s of list) {
+            const depth = s.parentSpanId === '0000000000000000' ? 0 : 1;
+            const pct = Math.max(3, s.durationMs / spanMs * 100);
+            const barColor = s.isError ? '#dc2626' : (depth === 0 ? '#2563eb' : '#0891b2');
+            const offset = depth === 0 ? 0 : Math.min(60, (s.startTicks - t0) / 10000 / spanMs * 60);
+            html += `<tr><td style="padding-left:${14 + depth * 22}px">${depth === 0 ? '▶' : '└'} <span class="mono">${s.name}</span></td>` +
+                `<td><div style="background:${barColor};height:10px;width:${pct}%;margin-left:${offset}%;border-radius:5px;opacity:.85"></div></td>` +
+                `<td class="mono" style="color:${s.isError ? '#f87171' : '#cbd5e1'}">${s.durationMs.toFixed(1)}ms${s.isError ? ' ⚠' : ''}</td>` +
+                `<td class="mono" style="color:#94a3b8;font-size:11px">${s.queryText || ''}</td></tr>`;
+        }
+    }
+    tbody.innerHTML = html;
+}
+
+setInterval(refresh, 1000);
+refresh();
+
+// 探测外部 Aspire Dashboard 是否启动：未启动则置灰按钮避免误导
+fetch('http://localhost:18888', { mode: 'no-cors' })
+    .then(() => document.getElementById('dashboardLink').title = '外部仪表盘已启动，点击查看链路/日志/指标')
+    .catch(() => {
+        const link = document.getElementById('dashboardLink');
+        link.style.opacity = '.45';
+        link.style.cursor = 'not-allowed';
+        link.title = 'Aspire Dashboard 未启动（可选组件）——启动方式见页面底部说明；链路可视化已内置在下方瀑布区';
+        link.addEventListener('click', e => e.preventDefault());
+    });
+
+async function act(url) {
+    const r = await fetch(url, { method: 'POST' });
+    const d = await r.json();
+    const t = document.getElementById('toast');
+    t.textContent = url.endsWith('slow') ? `慢查询耗时 ${d.elapsedMs}ms（告警日志 + 链路已记录）`
+                  : url.endsWith('error') ? d.error ? '已触发 SQL 异常（error.type 指标 +1，链路 Span 标 Error）' : '未触发异常？'
+                  : url.endsWith('cancel') ? d.cancelled ? `已取消借出（总取消 +1，占池 ${d.filled} 个已归还）` : '未取消（池有空名额）'
+                  : url.endsWith('exhausted') ? d.exhausted ? `池耗尽异常已抛出（总耗尽 +1，占池 ${d.filled} 个已归还）` : '未耗尽（池有空名额）'
+                  : url.endsWith('leak') ? `已借出连接 ${d.scopeId}，当前持有 ${d.leakedCount} 个`
+                  : url.endsWith('return-leaks') ? `已归还 ${d.returned} 个连接`
+                  : `查询完成，用户总数 ${d.total}（链路瀑布见下方）`;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
