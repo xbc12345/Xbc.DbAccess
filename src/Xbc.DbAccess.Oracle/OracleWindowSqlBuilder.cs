@@ -20,9 +20,9 @@ namespace Xbc.DbAccess.Oracle
         /// 构建方言特定的窗口查询语句（分页与 Skip/Take 共享的核心）：
         /// Oracle 12c+ 用 OFFSET/FETCH，11g 及以下用 ROWNUM 兼容语法。
         /// </summary>
-        /// <param name="querySql">原始查询 SQL 语句（已修剪），不得自带顶层 ORDER BY。</param>
-        /// <param name="offset">跳过的行数（分页换算或 Skip 直传）。</param>
-        /// <param name="fetch">取回的行数（分页为 pageSize，Skip/Take 为查询级 Take）。</param>
+        /// <param name="querySql">原始查询 SQL 语句，不能包含 ORDER BY。</param>
+        /// <param name="offset">跳过的行数。</param>
+        /// <param name="fetch">取回的行数。</param>
         /// <param name="orderBy">ORDER BY 子句。</param>
         /// <param name="appendRowOrder">是否保证输出行序。</param>
         /// <param name="serverInfo">服务器信息。</param>
@@ -51,9 +51,7 @@ namespace Xbc.DbAccess.Oracle
                 // 先放宽到 long 再相加，offset 接近 int.MaxValue 时 int 域相加会回绕为负（窗口静默为空）
                 long endRow = (long)offset + fetch;
 
-                // querySql 由调用方保证不带顶层 ORDER BY，排序在此处唯一追加
-                // 内层别名与行号别名带随机段避让重名：实体列名恰为 t/rn（Oracle 未引用别名折叠为大写 T/RN，
-                // 声明为精确 "T"/"RN" 时相撞）时固定别名会产生内联视图列名重复（ORA-00918）
+                // 别名带随机段避让重名（Oracle 未引用别名折叠为大写，实体列名恰为 t/rn 时会撞 ORA-00918）
                 var innerAlias = SqlIdentifierHelper.Generate("t");
                 var rowNumberAlias = SqlIdentifierHelper.Generate("rn");
 
@@ -67,9 +65,8 @@ namespace Xbc.DbAccess.Oracle
                 sqlBuilder.AppendLine($"    WHERE ROWNUM <= {endRow}");
                 sqlBuilder.AppendLine($") WHERE {rowNumberAlias} > {offset}");
 
-                // 顶层排序契约：行序必须等于排序键序，最外层若不显式 ORDER BY，过滤后行集的行序在 SQL 语义上
-                // 不保证（ROWNUM 的分配序无输出序契约），与 OFFSET/FETCH 路径（有顶层 ORDER BY）一致；
-                // 包裹场景（appendRowOrder=false）行序由外层保证，嵌套派生表结构本身可再包裹，省略尾部排序
+                // 最外层不显式 ORDER BY 则行序无保证（ROWNUM 分配序无输出序契约）；
+                // 包裹场景行序由外层保证，省略尾部排序
                 if (appendRowOrder)
                     sqlBuilder.AppendLine($"ORDER BY {orderBy}");
 

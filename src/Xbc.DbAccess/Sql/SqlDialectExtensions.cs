@@ -7,7 +7,7 @@ namespace Xbc.DbAccess
     {
         /// <summary>
         /// 计算多值插入每批最大行数：参数数量上限除以每行参数数，再与单语句 VALUES 行数上限取较小值，至少为 1。
-        /// 每行参数数为 0 时仅受方言行数上限约束。
+        /// 每行参数数为 0 时（全部为自增列的退化场景）不受参数数量限制，仅受方言行数上限约束。
         /// </summary>
         /// <param name="sqlDialect">SQL 方言。</param>
         /// <param name="parameterCountPerRow">每行参数数（多值插入的列数）。</param>
@@ -18,12 +18,11 @@ namespace Xbc.DbAccess
             if (parameterCountPerRow < 0)
                 throw new ArgumentOutOfRangeException(nameof(parameterCountPerRow), parameterCountPerRow, "每行参数数不能为负数。");
 
-            // 无参数列（全部为自增列的退化场景）时不受参数数量限制，仅受方言行数上限约束
             int maxRowsPerBatch = parameterCountPerRow > 0
                 ? sqlDialect.MaxParameterCount / parameterCountPerRow
                 : int.MaxValue;
 
-            // 单语句 VALUES 行数硬限制（如 SQL Server 1000 行）须一并约束
+            // 单语句 VALUES 行数硬限制（如 SQL Server 1000 行）
             if (sqlDialect.MaxRowsPerInsertValues < maxRowsPerBatch)
                 maxRowsPerBatch = sqlDialect.MaxRowsPerInsertValues;
 
@@ -38,7 +37,7 @@ namespace Xbc.DbAccess
         {
             Guard.ThrowIfNull(sqlDialect, nameof(sqlDialect));
 
-            // IN 子句每个键值仅占 1 个参数：分批上限即参数数量上限；钳制到至少 1，方言实现错误时保证分批仍能推进
+            // 钳制到至少 1：方言实现错误（上限为 0）时保证分批仍能推进
             return Math.Max(1, sqlDialect.MaxParameterCount);
         }
     }

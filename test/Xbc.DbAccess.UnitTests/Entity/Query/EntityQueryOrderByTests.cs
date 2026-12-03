@@ -409,7 +409,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void OrderByDescending_OnIncludable_WhenSqlAlreadyHasOrderBy_ThrowsImmediately()
         {
-            // Includable 侧同款 fail fast；终结端 PrepareWrappableBaseSql 保留同款检测兜底（公共 API 已被构建期拦截）
+            // Includable 侧同款 fail fast；终结端 EnsureBaseSqlNoOrderBy 保留同款检测兜底（公共 API 已被构建期拦截）
             var ex = Assert.Throws<InvalidOperationException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers ORDER BY Name")
                 .Include(u => u.Orders)
                 .OrderByDescending(u => u.Age));

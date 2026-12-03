@@ -1,8 +1,8 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 互斥锁，用于保护含 await 的临界区（lock 体内不允许 await，且 lock 的 Monitor 锁绑定线程，await 跨越点可能切换线程），
-    /// 以信号量实现跨 await 的互斥，支持取消和超时。
+    /// 互斥锁，用于保护含 await 的临界区（lock 体内不允许 await，且 lock 的 Monitor 锁绑定线程，
+    /// await 跨越点可能切换线程），以信号量实现跨 await 的互斥，支持取消和超时。
     /// </summary>
     internal sealed class AsyncLock : DisposableBase
     {

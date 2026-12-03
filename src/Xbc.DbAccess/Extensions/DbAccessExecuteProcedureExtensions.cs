@@ -74,9 +74,9 @@ namespace Xbc.DbAccess
             {
                 foreach (DbParameter parameter in parameters)
                 {
-                    if (parameter.Direction == ParameterDirection.Output ||
-                        parameter.Direction == ParameterDirection.InputOutput ||
-                        parameter.Direction == ParameterDirection.ReturnValue)
+                    if (parameter.Direction == ParameterDirection.Output
+                        || parameter.Direction == ParameterDirection.InputOutput
+                        || parameter.Direction == ParameterDirection.ReturnValue)
                     {
                         outputParameters.Add(parameter);
                     }

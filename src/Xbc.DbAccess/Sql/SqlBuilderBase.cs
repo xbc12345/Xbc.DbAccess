@@ -8,24 +8,13 @@ namespace Xbc.DbAccess
     /// </summary>
     internal abstract class SqlBuilderBase : ISqlBuilder
     {
-        /// <summary>
-        /// INSERT/Upsert 语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载方式相同）。
-        /// </summary>
+        /// <inheritdoc />
         public abstract IInsertUpsertSqlBuilder InsertUpsert { get; }
 
-        /// <summary>
-        /// 窗口查询语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载方式相同）。
-        /// </summary>
+        /// <inheritdoc />
         public abstract IWindowSqlBuilder Window { get; }
 
-        /// <summary>
-        /// 构建 SELECT 查询语句。
-        /// </summary>
-        /// <param name="tableName">表名。</param>
-        /// <param name="columns">列名列表，若为 null 或空列表则查询所有列。</param>
-        /// <param name="whereClause">WHERE 子句。</param>
-        /// <param name="orderBy">ORDER BY 子句，直接拼接进 SQL，禁止包含用户输入（防注入）。</param>
-        /// <param name="distinct">是否使用 DISTINCT 关键字（标准语法，注意 <c>distinct = true</c> 时排序列必须在 <paramref name="columns"/> 投影列集内）。</param>
+        /// <inheritdoc />
         public virtual string BuildSelectSql(string tableName,
             List<string> columns = null,
             string whereClause = null,
@@ -54,7 +43,6 @@ namespace Xbc.DbAccess
                 sqlBuilder.AppendLine($"    {whereClause}");
             }
 
-            // 直接拼接进 SQL，调用方须保证不含用户输入（防注入）
             if (!string.IsNullOrEmpty(orderBy))
             {
                 sqlBuilder.AppendLine("ORDER BY");

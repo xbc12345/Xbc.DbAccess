@@ -5,7 +5,6 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 原生 bulk 插入上下文，描述目标表、列集与行数据。
     /// <para>行数据延迟枚举，是否及如何缓冲由各方言的 bulk 实现决定。</para>
-    /// <para>行值已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与 <see cref="Columns"/> 一一对应。</para>
     /// </summary>
     public sealed class BulkInsertContext
     {
@@ -62,7 +61,7 @@ namespace Xbc.DbAccess
             int rowIndex = 0;
             foreach (var row in Rows)
             {
-                // 长度契约在单次枚举循环内校验，避免 DataTable 静默补 DBNull 落库
+                // 长度契约在单次枚举循环内校验，避免 DataTable 静默补 DBNull 写入数据库
                 if (row.Length != table.Columns.Count)
                     throw new InvalidOperationException($"bulk 插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {Columns.Count} 不一致。");
 

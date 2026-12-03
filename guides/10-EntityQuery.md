@@ -283,7 +283,7 @@ DateTime? earliest = await db.Set<User>().AsQuery().MinAsync(u => u.CreatedAt);
 **规则**：
 
 - 已设置的窗口（Skip/Take）生效（如统计窗口内行数）
-- 基础 SQL 不能包含顶层 `ORDER BY`（派生表包裹限制，含顶层 ORDER BY 时抛 `InvalidOperationException`）
+- 基础 SQL 不能包含 `ORDER BY`（派生表包裹限制，包含时抛 `InvalidOperationException`）
 - 全表聚合请使用 `.AsQuery().SumAsync(...)` 形态（无条件时不要用 `Where` 拼恒真条件）
 
 ## 9. 分组聚合（GroupBy / Having）

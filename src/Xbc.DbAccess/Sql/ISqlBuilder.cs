@@ -7,12 +7,12 @@ namespace Xbc.DbAccess
     public interface ISqlBuilder
     {
         /// <summary>
-        /// INSERT/Upsert 语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载方式相同）。
+        /// INSERT/Upsert 语句组装子协议（独立无状态单例挂载）。
         /// </summary>
         IInsertUpsertSqlBuilder InsertUpsert { get; }
 
         /// <summary>
-        /// 窗口查询语句组装协议（组装子协议，独立无状态单例挂载，与 <see cref="ISqlDialect"/> 的子协议挂载方式相同）。
+        /// 窗口查询语句组装子协议（独立无状态单例挂载）。
         /// </summary>
         IWindowSqlBuilder Window { get; }
 
@@ -22,7 +22,7 @@ namespace Xbc.DbAccess
         /// <param name="tableName">表名。</param>
         /// <param name="columns">列名列表，若为 null 或空列表则查询所有列。</param>
         /// <param name="whereClause">WHERE 子句。</param>
-        /// <param name="orderBy">ORDER BY 子句，直接拼接进 SQL，禁止包含用户输入（防注入）。</param>
+        /// <param name="orderBy">ORDER BY 子句。</param>
         /// <param name="distinct">是否使用 DISTINCT 关键字。</param>
         string BuildSelectSql(string tableName,
             List<string> columns = null,

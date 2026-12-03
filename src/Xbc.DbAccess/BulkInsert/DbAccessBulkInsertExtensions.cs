@@ -123,8 +123,8 @@ namespace Xbc.DbAccess
 
         #region 逐条 Insert
         /// <summary>
-        /// 回退路径执行（逐条策略）：单行 INSERT 在事务内逐条执行，经可复用命令复用同一命令、仅重绑参数值。
-        /// SQL 与参数对象只构建一次；行数据延迟枚举，大集合流式写入。
+        /// 回退路径执行（逐条策略）：单行 INSERT 在事务内逐条执行，经可复用命令租约仅重绑参数值。
+        /// <para>SQL 与参数对象只构建一次；行数据延迟枚举，大集合流式写入。</para>
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="context">bulk 插入上下文。</param>

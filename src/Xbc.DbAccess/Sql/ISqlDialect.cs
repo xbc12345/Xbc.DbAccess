@@ -18,12 +18,9 @@ namespace Xbc.DbAccess
         string ScalarSelectFromClause { get; }
 
         /// <summary>
-        /// 会话状态重置命令：连接归还连接池时执行（单条命令，多语句以分号批合并为单往返），将会话恢复到"干净"状态后再入池复用，
-        /// 概念对标 SQL Server 内置连接池的 <c>sp_reset_connection</c>（该过程仅能由驱动在 TDS 层自动执行，应用代码不可调用）。
-        /// <para>默认返回 null，内置方言当前均未提供重置命令，会话残留由应用自行管理；
-        /// 有需要的方言可重写返回可执行的复位命令（如 PostgreSQL 的 <c>DISCARD ALL</c>）；
-        /// SQL Server 无 T-SQL 可调用的等价命令。</para>
-        /// <para>命令执行失败时，连接按失效处理销毁重建。</para>
+        /// 会话状态重置命令，连接归还连接池时执行，恢复"干净"状态后再入池复用，概念对标 SQL Server 的 <c>sp_reset_connection</c>（仅驱动可调用）。
+        /// <para>默认值为 null（内置方言均未提供，会话残留由应用自行管理）；方言可重写返回复位命令（如 PostgreSQL 的 <c>DISCARD ALL</c>），
+        /// 执行失败时连接按失效销毁重建。</para>
         /// </summary>
         string SessionStateResetCommand { get; }
 
@@ -46,15 +43,12 @@ namespace Xbc.DbAccess
         bool SupportsSchema { get; }
 
         /// <summary>
-        /// 保存点 SQL 生成协议（嵌套子事务的降级协议）：纯 SQL 片段生成的同层子协议，挂载于主方言。
-        /// 各方言恒返回实例；是否支持保存点由 <see cref="ISavepointSqlDialect"/> 声明。
+        /// 保存点 SQL 生成子协议（嵌套子事务），各方言恒返回实例；是否支持由 <see cref="ISavepointSqlDialect"/> 声明。
         /// </summary>
         ISavepointSqlDialect Savepoint { get; }
 
         /// <summary>
-        /// 自增取回协议方言（INSERT 语句自增 ID 的取回方式探测与取回 SQL 生成）：
-        /// 纯 SQL 片段生成的同层子协议，与 <see cref="Savepoint"/> 同方式挂载（独立无状态单例）。
-        /// 各方言恒返回实例。
+        /// 自增取回方言子协议（自增 ID 取回方式探测与取回 SQL 生成），与 <see cref="Savepoint"/> 同方式挂载，各方言恒返回实例。
         /// </summary>
         IInsertIdentityDialect InsertIdentity { get; }
 

@@ -54,7 +54,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ExecuteReaderWithPagination_第一页_偏移量为零()
         {
             // Arrange
-            const string querySql = "SELECT * FROM TestUsers ORDER BY Id";
+            const string querySql = "SELECT * FROM TestUsers";
             const int pageIndex = 1;
             const int pageSize = 5;
 
@@ -123,6 +123,15 @@ namespace Xbc.DbAccess.UnitTests
                 await DbAccess.ExecuteDataSetWithPaginationAsync("SELECT * FROM TestUsers", int.MaxValue, 2, "Id"));
         }
 
+        [Fact]
+        public async Task ExecuteReaderWithPagination_内层含顶层OrderBy_抛出InvalidOperationException()
+        {
+            // 包裹前提校验（SqlStatementHelper.ContainsOrderByClause，与实体查询同规则）：内层 SQL 将作为派生表包裹
+            // 且外层强制追加排序，内层顶层 ORDER BY 与之冲突（SQL Server 直接语法报错，其余方言排序失效）
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await DbAccess.ExecuteReaderWithPaginationAsync("SELECT * FROM TestUsers ORDER BY Id", 1, 10, "Id"));
+        }
+
         #endregion
 
         #region ExecuteReaderWithPaginationAsync 异步分页测试
@@ -162,7 +171,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ExecuteDataSetWithPagination_分页查询_返回数据集()
         {
             // Arrange
-            const string querySql = "SELECT * FROM TestUsers ORDER BY Id";
+            const string querySql = "SELECT * FROM TestUsers";
 
             // Act
             var result = await DbAccess.ExecuteDataSetWithPaginationAsync(querySql, 1, 5, "Id");
@@ -197,7 +206,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ExecuteDataSetWithPaginationAsync_分页查询_返回数据集()
         {
             // Arrange
-            const string querySql = "SELECT * FROM TestUsers ORDER BY Id";
+            const string querySql = "SELECT * FROM TestUsers";
 
             // Act
             var result = await DbAccess.ExecuteDataSetWithPaginationAsync(querySql, 1, 5, "Id");
@@ -229,7 +238,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ExecuteReaderWithPagination_查询并映射_返回映射结果()
         {
             // Arrange
-            const string querySql = "SELECT Id, Name FROM TestUsers ORDER BY Id";
+            const string querySql = "SELECT Id, Name FROM TestUsers";
             var results = new List<object>();
 
             // Act
@@ -274,7 +283,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ExecuteReaderWithPaginationAsync_查询并映射_返回映射结果()
         {
             // Arrange
-            const string querySql = "SELECT Id, Name FROM TestUsers ORDER BY Id";
+            const string querySql = "SELECT Id, Name FROM TestUsers";
             var results = new List<object>();
 
             // Act

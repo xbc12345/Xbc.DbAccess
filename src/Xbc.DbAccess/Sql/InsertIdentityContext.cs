@@ -6,6 +6,21 @@ namespace Xbc.DbAccess
     /// </summary>
     public sealed class InsertIdentityContext
     {
+        /// <summary>
+        /// 标识列名（已引用）。
+        /// </summary>
+        public string IdentityColumn { get; }
+
+        /// <summary>
+        /// 自增 ID 输出参数名（含前缀），仅 RETURNING INTO 子句（Oracle）使用。
+        /// </summary>
+        public string OutputParameterName { get; }
+
+        /// <summary>
+        /// 是否带显式值写入（列在清单中）：true 时需要显式插入标识列的方言生成包裹语句；false 时由数据库生成并取回。
+        /// </summary>
+        public bool IsExplicit { get; }
+
         private InsertIdentityContext(string identityColumn, string outputParameterName, bool isExplicit)
         {
             IdentityColumn = identityColumn;
@@ -27,20 +42,5 @@ namespace Xbc.DbAccess
         /// <param name="identityColumn">标识列名（已引用，且在列清单中）。</param>
         public static InsertIdentityContext ForExplicit(string identityColumn)
             => new InsertIdentityContext(identityColumn, null, isExplicit: true);
-
-        /// <summary>
-        /// 标识列名（已引用）。
-        /// </summary>
-        public string IdentityColumn { get; }
-
-        /// <summary>
-        /// 自增 ID 输出参数名（含前缀），用于 RETURNING INTO 子句的输出占位符；结果集方式（OUTPUT/RETURNING）与显式写入方式不使用。
-        /// </summary>
-        public string OutputParameterName { get; }
-
-        /// <summary>
-        /// 是否带显式值写入（列在清单中）：true 时需要显式插入标识列的方言生成包裹语句；false 时由数据库生成并取回。
-        /// </summary>
-        public bool IsExplicit { get; }
     }
 }

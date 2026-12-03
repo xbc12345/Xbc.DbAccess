@@ -22,8 +22,8 @@ namespace Xbc.DbAccess
         private readonly ConcurrentDictionary<Guid, PoolingDbConnection> activeConnections
             = new ConcurrentDictionary<Guid, PoolingDbConnection>();
 
-        // 可用连接名额信号量，总名额 MaxPoolSize，限制同时在借的连接数；预创建的空闲连接不占名额（免费库存），
-        // 其首个借用者消耗名额，回收连接归还名额
+        // 可用连接名额信号量，总名额 MaxPoolSize，限制同时在借的连接数；
+        // 预创建的空闲连接不占名额（免费库存），其首个借用者消耗名额，回收连接归还名额
         private readonly SemaphoreSlim connectionSemaphore;
         private int poolWarmupStage;// 预创建懒预热标记，0 为未开始，1 为已开始或已完成（含超时后转按需创建）
         private readonly string validationQuery;// 健康检查命令文本（SELECT 1 附加方言 FROM 子句，如 Oracle 的 FROM DUAL）
