@@ -126,18 +126,6 @@ namespace Xbc.DbAccess.UnitTests.Transactions
         }
 
         [Fact]
-        public void ThreadId_Always_ReturnsCurrentThreadId()
-        {
-            var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
-
-            var expectedThreadId = Environment.CurrentManagedThreadId;
-
-            Assert.Equal(expectedThreadId, transaction.ThreadId);
-
-            transaction.Dispose();
-        }
-
-        [Fact]
         public void IsRootTransaction_WhenRoot_ReturnsTrue()
         {
             var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
@@ -203,19 +191,19 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             _mockInnerTransaction.Setup(t => t.Commit());
             var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
             var eventRaised = false;
-            DbTransactionCompletedEventArgs eventArgs = null!;
+            var completedScopeId = Guid.Empty;
 
-            transaction.Completed += (sender, e) =>
+            transaction.Completed += (sender, scopeId) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                completedScopeId = scopeId;
             };
 
             transaction.Commit();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
-            Assert.Equal(transaction.ScopeId, eventArgs.ScopeId);
+            Assert.NotEqual(Guid.Empty, completedScopeId);
+            Assert.Equal(transaction.ScopeId, completedScopeId);
 
             transaction.Dispose();
         }
@@ -299,19 +287,19 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             _ = _mockSavepointDialect.Setup(s => s.ReleaseSavepoint("SAVEPOINT_1")).Returns("RELEASE SAVEPOINT SAVEPOINT_1");
 
             var eventRaised = false;
-            DbTransactionCompletedEventArgs eventArgs = null!;
+            var completedScopeId = Guid.Empty;
 
-            childTransaction.Completed += (sender, e) =>
+            childTransaction.Completed += (sender, scopeId) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                completedScopeId = scopeId;
             };
 
             childTransaction.Commit();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
-            Assert.Equal(childTransaction.ScopeId, eventArgs.ScopeId);
+            Assert.NotEqual(Guid.Empty, completedScopeId);
+            Assert.Equal(childTransaction.ScopeId, completedScopeId);
 
             childTransaction.Dispose();
             rootTransaction.Dispose();
@@ -361,18 +349,18 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             _mockInnerTransaction.Setup(t => t.Rollback());
             var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
             var eventRaised = false;
-            DbTransactionCompletedEventArgs eventArgs = null!;
+            var completedScopeId = Guid.Empty;
 
-            transaction.Completed += (sender, e) =>
+            transaction.Completed += (sender, scopeId) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                completedScopeId = scopeId;
             };
 
             transaction.Rollback();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
+            Assert.NotEqual(Guid.Empty, completedScopeId);
 
             transaction.Dispose();
         }
@@ -522,18 +510,18 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             _mockInnerTransaction.Setup(t => t.Rollback());
             var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
             var eventRaised = false;
-            DbTransactionCompletedEventArgs eventArgs = null!;
+            var completedScopeId = Guid.Empty;
 
-            transaction.Completed += (sender, e) =>
+            transaction.Completed += (sender, scopeId) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                completedScopeId = scopeId;
             };
 
             transaction.Dispose();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
+            Assert.NotEqual(Guid.Empty, completedScopeId);
         }
 
         #endregion
@@ -602,18 +590,18 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             _ = _mockSavepointDialect.Setup(s => s.RollbackToSavepoint("SAVEPOINT_1")).Returns("ROLLBACK TO SAVEPOINT SAVEPOINT_1");
 
             var eventRaised = false;
-            DbTransactionCompletedEventArgs eventArgs = null!;
+            var completedScopeId = Guid.Empty;
 
-            childTransaction.Completed += (sender, e) =>
+            childTransaction.Completed += (sender, scopeId) =>
             {
                 eventRaised = true;
-                eventArgs = e;
+                completedScopeId = scopeId;
             };
 
             childTransaction.Dispose();
 
             Assert.True(eventRaised);
-            Assert.NotNull(eventArgs);
+            Assert.NotEqual(Guid.Empty, completedScopeId);
 
             rootTransaction.Dispose();
         }

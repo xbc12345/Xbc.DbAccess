@@ -181,12 +181,12 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public void ChangeDatabase_AfterRecycle_ThrowsDbConnectionRecycledException()
+        public void ChangeDatabase_AfterRecycle_ThrowsPoolingDbConnectionRecycledException()
         {
             var connection = CreateOpenedConnection();
             connection.Close();
 
-            _ = Assert.Throws<DbConnectionRecycledException>(() => connection.ChangeDatabase("OtherDb"));
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(() => connection.ChangeDatabase("OtherDb"));
         }
 
         [Fact]
@@ -203,22 +203,22 @@ namespace Xbc.DbAccess.UnitTests.Connections
         #region GetSchema 守卫测试
 
         [Fact]
-        public void GetSchema_AfterRecycle_ThrowsDbConnectionRecycledException()
+        public void GetSchema_AfterRecycle_ThrowsPoolingDbConnectionRecycledException()
         {
             var connection = CreateOpenedConnection();
             connection.Close();
 
-            _ = Assert.Throws<DbConnectionRecycledException>(connection.GetSchema);
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(connection.GetSchema);
         }
 
         [Fact]
-        public void GetSchema_Overloads_AfterRecycle_ThrowDbConnectionRecycledException()
+        public void GetSchema_Overloads_AfterRecycle_ThrowPoolingDbConnectionRecycledException()
         {
             var connection = CreateOpenedConnection();
             connection.Close();
 
-            _ = Assert.Throws<DbConnectionRecycledException>(() => connection.GetSchema("Tables"));
-            _ = Assert.Throws<DbConnectionRecycledException>(() => connection.GetSchema("Tables", Array.Empty<string>()));
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(() => connection.GetSchema("Tables"));
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(() => connection.GetSchema("Tables", Array.Empty<string>()));
         }
 
         [Fact]
@@ -242,7 +242,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var connection = CreateOpenedConnection();
             connection.Close();
 
-            _ = Assert.Throws<DbConnectionRecycledException>(connection.CreateCommand);
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(connection.CreateCommand);
 
             connection.ActualDispose();
 
@@ -259,7 +259,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var connection = CreateOpenedConnection();
             connection.Close();
 
-            _ = Assert.Throws<DbConnectionRecycledException>(connection.BeginTransaction);
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(connection.BeginTransaction);
 
             connection.ActualDispose();
 

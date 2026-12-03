@@ -161,6 +161,31 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.TotalCreated);
         }
 
+        [Fact]
+        public async Task Statistics_WhenCreateCancelled_RecordsCancelled()
+        {
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+            var options = ConnectionTestHelper.CreatePoolOptions();
+
+            using var manager = new DefaultDbConnectionManager(options, factory.Object, tracker.Object);
+
+            factory.Setup(static f => f.CreateConnection())
+                .Returns(() => new StubDbConnection { OpenException = new OperationCanceledException("借用者取消") });
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.GetOrCreateAsync(cts.Token));
+
+            // 创建阶段借用者取消：结局单列为取消（与创建失败互斥）
+            var statistics = (DefaultDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(1, statistics.TotalRequests);
+            Assert.Equal(1, statistics.TotalCancelled);
+            Assert.Equal(0, statistics.TotalCreateFailed);
+            Assert.Equal(0, statistics.TotalCreated);
+        }
+
         #endregion
     }
 }

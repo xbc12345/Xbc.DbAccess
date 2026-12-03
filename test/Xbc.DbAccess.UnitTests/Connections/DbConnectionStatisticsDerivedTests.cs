@@ -39,6 +39,32 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
+        public void PoolingStatistics_CancelledRequests_ExcludedFromCreateFailureRate()
+        {
+            // 失败率分母剔除取消（10 - 4 = 6），2/6 ≈ 33.33%
+            var statistics = new PoolingDbConnectionStatistics
+            {
+                TotalRequests = 10,
+                TotalCreateFailed = 2,
+                TotalCancelled = 4,
+            };
+
+            Assert.Equal(33.333333, statistics.CreateFailureRate, 6);
+        }
+
+        [Fact]
+        public void PoolingStatistics_WhenAllRequestsCancelled_CreateFailureRateIsZero()
+        {
+            var statistics = new PoolingDbConnectionStatistics
+            {
+                TotalRequests = 10,
+                TotalCancelled = 10,
+            };
+
+            Assert.Equal(0, statistics.CreateFailureRate, 6);
+        }
+
+        [Fact]
         public void PoolingStatistics_AliveConnections_SumsActiveAndIdle()
         {
             var statistics = new PoolingDbConnectionStatistics
@@ -101,6 +127,20 @@ namespace Xbc.DbAccess.UnitTests.Connections
             };
 
             Assert.Equal(20, statistics.CreateFailureRate, 6);
+        }
+
+        [Fact]
+        public void DefaultStatistics_CancelledRequests_ExcludedFromCreateFailureRate()
+        {
+            // 失败率分母剔除取消（10 - 4 = 6），2/6 ≈ 33.33%
+            var statistics = new DefaultDbConnectionStatistics
+            {
+                TotalRequests = 10,
+                TotalCreateFailed = 2,
+                TotalCancelled = 4,
+            };
+
+            Assert.Equal(33.333333, statistics.CreateFailureRate, 6);
         }
 
         [Fact]

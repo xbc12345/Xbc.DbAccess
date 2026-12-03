@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using Xbc.DbAccess.Diagnostics;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;
@@ -10,7 +11,7 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 诊断面（ActivitySource / Metrics / 慢查询告警 / 泄漏查询）的真库回归，单元层全用 mock，真库执行路径未跑过：
-    /// SQL 执行 span 的 OTel 语义约定 tag（db.system/db.operation/db.statement）、失败 span 的 exception 事件与 error.type、
+    /// SQL 执行 span 的 OTel 语义约定 tag（db.system.name/db.operation.name/db.query.text）、失败 span 的 exception 事件与 error.type、
     /// 池仪表经真实池统计的观测、慢查询阈值触发的 Warn 日志路由、连接追踪开启下泄漏查询的快照可用性。
     /// </summary>
     /// <remarks>
@@ -56,11 +57,11 @@ namespace Xbc.DbAccess.IntegrationTests
 
             // 真库执行路径产生 SQL 执行 span：名称/Kind/OTel 语义约定 tag。
             // listener 按本方言的探针 SQL 过滤（并行测试类的查询不产生同文本 span，串行集合内互不串扰）
-            var span = Assert.Single(spans, s => (s.GetTagItem("db.statement") as string)?.Contains(Qi("it_diag_probe")) == true);
+            var span = Assert.Single(spans, s => (s.GetTagItem("db.query.text") as string)?.Contains(Qi("it_diag_probe")) == true);
             Assert.Equal(DbAccessActivitySource.ActivityName, span.OperationName);
             Assert.Equal(ActivityKind.Client, span.Kind);
-            Assert.False(string.IsNullOrEmpty(span.GetTagItem("db.system") as string));
-            Assert.False(string.IsNullOrEmpty(span.GetTagItem("db.operation") as string));
+            Assert.False(string.IsNullOrEmpty(span.GetTagItem("db.system.name") as string));
+            Assert.False(string.IsNullOrEmpty(span.GetTagItem("db.operation.name") as string));
             Assert.Null(span.GetTagItem("error.type"));
         }
 
@@ -75,7 +76,7 @@ namespace Xbc.DbAccess.IntegrationTests
             await Assert.ThrowsAnyAsync<Exception>(() =>
                 DbAccess.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_diag_not_exists")}"));
 
-            var span = Assert.Single(spans, s => (s.GetTagItem("db.statement") as string)?.Contains(Qi("it_diag_not_exists")) == true);
+            var span = Assert.Single(spans, s => (s.GetTagItem("db.query.text") as string)?.Contains(Qi("it_diag_not_exists")) == true);
             Assert.Equal(DbAccessActivitySource.ActivityName, span.OperationName);
             Assert.False(string.IsNullOrEmpty(span.GetTagItem("error.type") as string));
 
@@ -112,14 +113,46 @@ namespace Xbc.DbAccess.IntegrationTests
         }
 
         [SkippableFact]
+        public async Task Metrics_ConnectionAcquire_RecordsRealAcquire()
+        {
+            SkipIfDialectUnavailable();
+
+            // MeterListener 直接采集连接获取直方图：真库工厂的连接获取路径产生测量（provider tag 与正耗时）。
+            // 本集合串行执行，listener 存活期间仅本测试产生该 instrument 测量
+            var measurements = new List<(double Value, string Provider)>();
+            using var listener = new MeterListener();
+            listener.InstrumentPublished = (instrument, meterListener) =>
+            {
+                if (instrument.Meter.Name == DbAccessMetrics.MeterName && instrument.Name == DbAccessMetrics.ConnectionAcquireMetricName)
+                    meterListener.EnableMeasurementEvents(instrument);
+            };
+            listener.SetMeasurementEventCallback<double>((_, measurement, tags, _) =>
+            {
+                var provider = string.Empty;
+                foreach (var tag in tags)
+                {
+                    if (tag.Key == "provider")
+                        provider = tag.Value as string ?? string.Empty;
+                }
+
+                lock (measurements)
+                    measurements.Add((measurement, provider));            });
+            listener.Start();
+
+            await DbAccess.ExecuteScalarAsync<int>("SELECT 1");
+
+            Assert.Contains(measurements, m => !string.IsNullOrEmpty(m.Provider) && m.Value > 0);
+        }
+
+        [SkippableFact]
         public async Task SlowQueryLogging_WarnsOnRealExecution()
         {
             SkipIfDialectUnavailable();
             var warnings = new List<string>();
             var loggerFactory = new CollectingLoggerFactory(warnings);
-            DbAccessDiagnostics.ConfigureLogging(loggerFactory);
+            DbAccessDiagnosticLog.Configure(loggerFactory);
             // 阈值取零（duration >= 0 恒真）：真库本地执行耗时不稳定（可能 <1ms），保证触发路径可验证
-            DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.Zero;
+            DbAccessMetrics.SlowQueryThreshold = TimeSpan.Zero;
             try
             {
                 await DbAccess.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_diag_probe")}");
@@ -127,13 +160,13 @@ namespace Xbc.DbAccess.IntegrationTests
             finally
             {
                 // 还原全局静态配置，避免影响其他测试
-                DbAccessDiagnostics.SlowQueryThreshold = null;
-                DbAccessDiagnostics.ConfigureLogging(null);
+                DbAccessMetrics.SlowQueryThreshold = null;
+                DbAccessDiagnosticLog.Configure(null);
             }
 
-            // 慢查询告警路由到 DiagnosticLog 的 Warning（类别 = nameof(DbAccessDiagnostics)），
+            // 慢查询告警路由到 DbAccessDiagnosticLog 的 Warning（类别 = nameof(DbAccessMetrics)），
             // 零阈值恒触发，日志内容携带 SQL 文本
-            Assert.Contains(warnings, w => w.Contains("DbAccessDiagnostics") && w.Contains("it_diag_probe") && w.Contains("SQL 执行耗时"));
+            Assert.Contains(warnings, w => w.Contains("DbAccessMetrics") && w.Contains("it_diag_probe") && w.Contains("SQL 执行耗时"));
         }
 
         [SkippableFact]
@@ -149,12 +182,12 @@ namespace Xbc.DbAccess.IntegrationTests
             {
                 await new EntitySet<DiagProbe>(db).InsertAsync(new DiagProbe { Name = "tracked" });
                 // 连接借出未归还（事务占住）：泄漏快照查询不抛错（未达阈值不判泄漏）
-                var leaks = DbAccessDiagnostics.GetLeakedConnections();
+                var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
                 Assert.NotNull(leaks);
                 await tran.CommitAsync();
             }
 
-            Assert.NotNull(DbAccessDiagnostics.GetLeakedConnections());
+            Assert.NotNull(DbAccessConnectionDiagnostics.GetLeakedConnections());
         }
 
         /// <summary>收集 Warning 及以上日志的最简工厂。</summary>

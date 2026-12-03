@@ -148,7 +148,7 @@ namespace Xbc.DbAccess.UnitTests
             };
 
             using var factory = new SqliteAccessFactory(options);
-            var leaks = DbAccessDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
 
             Assert.Empty(leaks);
         }
@@ -176,7 +176,7 @@ namespace Xbc.DbAccess.UnitTests
 
             using var sp = services.BuildServiceProvider();
             var defaultFactory = sp.GetRequiredService<IDbAccessFactory>();
-            var namedFactory = sp.GetRequiredService<IDbAccessFactoryProvider>().GetFactory("order");
+            var namedFactory = sp.GetRequiredService<IDbAccessFactoryRegistry>().GetFactory("order");
 
             Assert.NotSame(defaultFactory, namedFactory);
         }
@@ -190,7 +190,7 @@ namespace Xbc.DbAccess.UnitTests
 
             using var sp = services.BuildServiceProvider();
 
-            Assert.Throws<InvalidOperationException>(() => sp.GetRequiredService<IDbAccessFactoryProvider>());
+            Assert.Throws<InvalidOperationException>(() => sp.GetRequiredService<IDbAccessFactoryRegistry>());
         }
 
         #endregion

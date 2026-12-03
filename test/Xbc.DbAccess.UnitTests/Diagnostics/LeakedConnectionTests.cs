@@ -1,3 +1,4 @@
+using Xbc.DbAccess;
 using Xbc.DbAccess.Diagnostics;
 using Xbc.DbAccess.Sqlite;
 using Xunit;
@@ -5,7 +6,7 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Diagnostics
 {
     /// <summary>
-    /// 连接泄漏查询（<see cref="DbAccessDiagnostics.GetLeakedConnections"/>）的判定与快照行为验证。
+    /// 连接泄漏查询（<see cref="DbAccessConnectionDiagnostics.GetLeakedConnections"/>）的判定与快照行为验证。
     /// <para>测试工厂启用追踪与统计后会注册到全局连接管理器注册表，与直接操作注册表的测试类串行执行。</para>
     /// </summary>
     [Collection("DbAccessMetricsRegistrySerial")]
@@ -22,7 +23,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         {
             // 严重阈值取不可达到的大值，默认工厂只验证可能泄漏级别；严重级别在专属测试中用短阈值工厂验证
             factory = CreateFactory(PossibleThreshold, TimeSpan.FromHours(1));
-            var manager = factory.ConnectionManager;
+            var manager = (IInternalDbConnectionManager)factory.ConnectionManager;
             managerId = manager.ManagerId;
             tracker = manager.ConnectionTracker;
         }
@@ -38,7 +39,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         {
             var id = StartTrackedConnection();
 
-            var leaks = DbAccessDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
 
             Assert.DoesNotContain(leaks, x => x.TrackingInfo.ConnectionId == id);
         }
@@ -63,7 +64,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             var shortThresholdFactory = CreateFactory(PossibleThreshold, TimeSpan.FromMilliseconds(50));
             try
             {
-                var manager = shortThresholdFactory.ConnectionManager;
+                var manager = (IInternalDbConnectionManager)shortThresholdFactory.ConnectionManager;
                 var id = Guid.NewGuid();
                 manager.ConnectionTracker.StartTracking(id, manager.ManagerId, 0);
                 Thread.Sleep(100);
@@ -85,7 +86,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             Thread.Sleep(40);
             tracker.EndTracking(id);
 
-            var leaks = DbAccessDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
 
             Assert.DoesNotContain(leaks, x => x.TrackingInfo.ConnectionId == id);
         }
@@ -97,7 +98,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             tracker.MarkRecycled(id);
             Thread.Sleep(40);
 
-            var leaks = DbAccessDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
 
             Assert.DoesNotContain(leaks, x => x.TrackingInfo.ConnectionId == id);
         }
@@ -129,7 +130,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         /// </summary>
         private static LeakedConnectionInfo FindLeak(Guid connectionId)
         {
-            var leak = DbAccessDiagnostics.GetLeakedConnections()
+            var leak = DbAccessConnectionDiagnostics.GetLeakedConnections()
                 .SingleOrDefault(x => x.TrackingInfo.ConnectionId == connectionId);
             Assert.NotNull(leak);
             return leak;
@@ -157,7 +158,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             var pooledFactory = CreatePooledFactory(TimeSpan.FromMilliseconds(20), TimeSpan.FromHours(1));
             try
             {
-                var manager = pooledFactory.ConnectionManager;
+                var manager = (IInternalDbConnectionManager)pooledFactory.ConnectionManager;
 
                 // 借用一次触发热身预创建（MinPoolSize=2），随后归还；此时空闲队列含两个连接，
                 // 一个是归还的（应处于 Recycled 状态），一个是从未借出的预创建库存
@@ -172,7 +173,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 // 空闲库存与归还连接均不得进入泄漏判定；池内全部连接应处于已回收待复用状态
                 Assert.Equal(2, statistics.IdleConnections);
                 Assert.Empty(manager.ConnectionTracker.FindAll(x => x.IsLeaked(possibleThreshold)));
-                Assert.Empty(DbAccessDiagnostics.GetLeakedConnections()
+                Assert.Empty(DbAccessConnectionDiagnostics.GetLeakedConnections()
                     .Where(x => x.TrackingInfo.ManagerId == managerId));
                 Assert.All(manager.ConnectionTracker.FindAll(),
                     x => Assert.Equal(DbConnectionTrackingState.Recycled, x.State));

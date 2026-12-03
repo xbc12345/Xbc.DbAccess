@@ -289,15 +289,15 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         /// <summary>
-        /// 等待管理器进入释放中状态（IsDisposing），为 Dispose 与归还/销毁事件的竞态窗口测试建立确定性前提。
+        /// 等待管理器进入已释放状态（IsDisposed 置位），为 Dispose 与归还/销毁事件的竞态窗口测试建立确定性前提。
         /// </summary>
         public static void WaitForDisposing(DisposableBase manager)
         {
             var stopwatch = Stopwatch.StartNew();
-            while (!manager.IsDisposing && stopwatch.ElapsedMilliseconds < 5000)
+            while (!manager.IsDisposed && stopwatch.ElapsedMilliseconds < 5000)
                 Thread.Sleep(5);
 
-            Assert.True(manager.IsDisposing, "管理器未进入释放中状态，竞态窗口测试前提不成立。");
+            Assert.True(manager.IsDisposed, "管理器未进入已释放状态，竞态窗口测试前提不成立。");
         }
     }
 }

@@ -244,7 +244,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
         #region 连接池耗尽测试
 
         [Fact]
-        public async Task GetOrCreate_WhenPoolExhausted_ThrowsDbConnectionExhaustedException()
+        public async Task GetOrCreate_WhenPoolExhausted_ThrowsPoolingDbConnectionExhaustedException()
         {
             // 使用最大连接数为 1 的配置
             DbConnectionOptions options = new DbConnectionOptions
@@ -265,7 +265,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             DbConnection connection = await manager.GetOrCreateAsync();
 
             // 再次获取应该抛出异常
-            _ = await Assert.ThrowsAsync<DbConnectionExhaustedException>(() => manager.GetOrCreateAsync());
+            _ = await Assert.ThrowsAsync<PoolingDbConnectionExhaustedException>(() => manager.GetOrCreateAsync());
         }
 
         #endregion

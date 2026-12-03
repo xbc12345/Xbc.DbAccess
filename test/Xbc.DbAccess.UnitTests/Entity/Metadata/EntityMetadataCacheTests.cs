@@ -973,23 +973,23 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
     /// <summary>
     /// 无主键实体构建验证：元数据正常构建、不产生告警日志。
-    /// <para>DiagnosticLog 路由是全局静态状态，与 DiagnosticLogTests 同 Collection 串行执行，避免并行污染。</para>
+    /// <para>DbAccessDiagnosticLog 路由是全局静态状态，与 DbAccessDiagnosticLogTests 同 Collection 串行执行，避免并行污染。</para>
     /// </summary>
-    [Collection("DiagnosticLogSerial")]
+    [Collection("DbAccessDiagnosticLogSerial")]
     public class EntityMetadataNoKeyWarnTests : IDisposable
     {
         private readonly CapturingLogger logger = new CapturingLogger();
 
         public EntityMetadataNoKeyWarnTests()
         {
-            DiagnosticLog.Configure(new CapturingLoggerFactory(logger));
+            DbAccessDiagnosticLog.Configure(new CapturingLoggerFactory(logger));
         }
 
         /// <inheritdoc />
         public void Dispose()
         {
             // 恢复全局默认路由，避免影响其他测试
-            DiagnosticLog.Configure(null);
+            DbAccessDiagnosticLog.Configure(null);
         }
 
         [Fact]

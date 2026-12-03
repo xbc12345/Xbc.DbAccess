@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 连接池的真库回归（单元层全用 mock 连接，池行为只有真实提供程序连接才有意义）：
     /// 预热与借还循环的统计计数（TotalRequests/TotalHits/TotalCreated 互斥恒等式）、
     /// 并发借用的排队复用（Max 池容量约束下连接数不超限、归还后回收）、
-    /// 池耗尽等待超时抛 <see cref="DbConnectionExhaustedException"/>、
+    /// 池耗尽等待超时抛 <see cref="PoolingDbConnectionExhaustedException"/>、
     /// 事务借出/提交归还后连接回空闲队列且数据可见。
     /// <para>池实例由 <see cref="RealDbTestBase.CreatePooledDbAccessFactory"/> 自建（基类主实例固定禁池）。</para>
     /// </summary>
@@ -112,7 +112,7 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task Pool_Exhaustion_WaitsThenThrowsExhaustedException()
         {
             SkipIfDialectUnavailable();
-            // Max=1 + 0.5 秒等待：唯一连接被事务占住，第二个请求排队等待超时 → DbConnectionExhaustedException
+            // Max=1 + 0.5 秒等待：唯一连接被事务占住，第二个请求排队等待超时 → PoolingDbConnectionExhaustedException
             using var factory = CreatePooledDbAccessFactory(minPoolSize: 1, maxPoolSize: 1, connectionWaitTimeout: TimeSpan.FromMilliseconds(500));
             var baseline = await TriggerWarmupAndBaselineAsync(factory, minPoolSize: 1);
 
@@ -122,7 +122,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 Assert.Equal(1, GetPoolStats(factory).ActiveConnections);
 
                 using var blocked = factory.Create();
-                await Assert.ThrowsAsync<DbConnectionExhaustedException>(() =>
+                await Assert.ThrowsAsync<PoolingDbConnectionExhaustedException>(() =>
                     blocked.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_pool_probe")}"));
 
                 Assert.Equal(baseline.Exhausted + 1, GetPoolStats(factory).TotalExhausted);

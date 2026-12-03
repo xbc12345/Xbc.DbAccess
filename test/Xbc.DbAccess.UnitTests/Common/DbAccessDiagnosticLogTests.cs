@@ -5,31 +5,31 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Common
 {
     /// <summary>
-    /// 诊断日志路由是全局静态状态，与其他使用 DiagnosticLog 的测试类并行会互相污染，需串行执行。
+    /// 诊断日志路由是全局静态状态，与其他使用 DbAccessDiagnosticLog 的测试类并行会互相污染，需串行执行。
     /// </summary>
-    [CollectionDefinition("DiagnosticLogSerial", DisableParallelization = true)]
-    public class DiagnosticLogSerialCollection
+    [CollectionDefinition("DbAccessDiagnosticLogSerial", DisableParallelization = true)]
+    public class DbAccessDiagnosticLogSerialCollection
     {
     }
 
     /// <summary>
-    /// DiagnosticLog 的 ILogger 路由验证。
+    /// DbAccessDiagnosticLog 的 ILogger 路由验证。
     /// </summary>
-    [Collection("DiagnosticLogSerial")]
-    public class DiagnosticLogTests : IDisposable
+    [Collection("DbAccessDiagnosticLogSerial")]
+    public class DbAccessDiagnosticLogTests : IDisposable
     {
         private readonly CapturingLogger logger = new CapturingLogger();
 
-        public DiagnosticLogTests()
+        public DbAccessDiagnosticLogTests()
         {
-            DiagnosticLog.Configure(new CapturingLoggerFactory(logger));
+            DbAccessDiagnosticLog.Configure(new CapturingLoggerFactory(logger));
         }
 
         /// <inheritdoc />
         public void Dispose()
         {
             // 恢复全局默认路由，避免影响其他测试
-            DiagnosticLog.Configure(null);
+            DbAccessDiagnosticLog.Configure(null);
         }
 
         [Fact]
@@ -37,33 +37,33 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             var ex = new InvalidOperationException("测试异常");
 
-            DiagnosticLog.Error(nameof(DiagnosticLogTests), "单元测试异常消息：{Exception}。", ex);
+            DbAccessDiagnosticLog.Error(nameof(DbAccessDiagnosticLogTests), "单元测试异常消息：{Exception}。", ex);
 
             var entry = Assert.Single(logger.Entries.Where(x => x.Message.Contains("单元测试异常消息")));
             Assert.Equal(LogLevel.Error, entry.Level);
-            Assert.Contains("[DiagnosticLogTests]", entry.Message);
+            Assert.Contains("[DbAccessDiagnosticLogTests]", entry.Message);
             Assert.Contains("单元测试异常消息：System.InvalidOperationException: 测试异常", entry.Message);
         }
 
         [Fact]
         public void Warn_路由到ILogger的Warning级别并渲染模板参数()
         {
-            DiagnosticLog.Warn(nameof(DiagnosticLogTests), "单元测试警告 {Count}：{Name}。", 42, "Xbc");
+            DbAccessDiagnosticLog.Warn(nameof(DbAccessDiagnosticLogTests), "单元测试警告 {Count}：{Name}。", 42, "Xbc");
 
             var entry = Assert.Single(logger.Entries.Where(x => x.Message.Contains("单元测试警告")));
             Assert.Equal(LogLevel.Warning, entry.Level);
-            Assert.Contains("[DiagnosticLogTests]", entry.Message);
+            Assert.Contains("[DbAccessDiagnosticLogTests]", entry.Message);
             Assert.Contains("单元测试警告 42：Xbc", entry.Message);
         }
 
         [Fact]
         public void 传null停止日志输出_不再进入ILogger()
         {
-            DiagnosticLog.Configure(null);
+            DbAccessDiagnosticLog.Configure(null);
 
             var before = logger.Entries.Count;
-            DiagnosticLog.Warn(nameof(DiagnosticLogTests), "未配置时不输出日志");
-            DiagnosticLog.Error(nameof(DiagnosticLogTests), "未配置时不输出日志");
+            DbAccessDiagnosticLog.Warn(nameof(DbAccessDiagnosticLogTests), "未配置时不输出日志");
+            DbAccessDiagnosticLog.Error(nameof(DbAccessDiagnosticLogTests), "未配置时不输出日志");
 
             Assert.Equal(before, logger.Entries.Count);
         }

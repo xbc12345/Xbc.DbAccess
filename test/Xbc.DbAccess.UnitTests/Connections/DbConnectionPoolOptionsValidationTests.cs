@@ -98,13 +98,13 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public void Validate_WhenValidationCommandTimeoutNegative_ThrowsArgumentOutOfRangeException()
+        public void Validate_WhenMaintenanceCommandTimeoutNegative_ThrowsArgumentOutOfRangeException()
         {
-            var options = new DbConnectionPoolOptions { ValidationCommandTimeout = -1 };
+            var options = new DbConnectionPoolOptions { MaintenanceCommandTimeout = -1 };
 
             var exception = Assert.Throws<ArgumentOutOfRangeException>(options.Validate);
 
-            Assert.Equal("ValidationCommandTimeout", exception.ParamName);
+            Assert.Equal("MaintenanceCommandTimeout", exception.ParamName);
         }
 
         [Fact]

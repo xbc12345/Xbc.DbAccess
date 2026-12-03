@@ -7,39 +7,39 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Diagnostics
 {
     /// <summary>
-    /// 诊断配置是全局静态状态，与其他使用 DiagnosticLog 的测试类并行会互相污染，需串行执行。
+    /// 诊断配置是全局静态状态，与其他使用 DbAccessDiagnosticLog 的测试类并行会互相污染，需串行执行。
     /// </summary>
-    [CollectionDefinition("DbAccessDiagnosticsSerial", DisableParallelization = true)]
-    public class DbAccessDiagnosticsSerialCollection
+    [CollectionDefinition("DbAccessMetricsSerial", DisableParallelization = true)]
+    public class DbAccessMetricsSerialCollection
     {
     }
 
     /// <summary>
-    /// DbAccessDiagnostics 的日志路由与慢查询告警验证。
+    /// DbAccessMetrics 的慢查询告警与 DbAccessDiagnosticLog 日志路由验证。
     /// </summary>
-    [Collection("DbAccessDiagnosticsSerial")]
-    public class DbAccessDiagnosticsTests : SqliteTestBase
+    [Collection("DbAccessMetricsSerial")]
+    public class DbAccessMetricsTests : SqliteTestBase
     {
         private readonly CapturingLogger logger = new CapturingLogger();
 
-        public DbAccessDiagnosticsTests()
+        public DbAccessMetricsTests()
         {
-            DbAccessDiagnostics.ConfigureLogging(new CapturingLoggerFactory(logger));
+            DbAccessDiagnosticLog.Configure(new CapturingLoggerFactory(logger));
         }
 
         /// <inheritdoc />
         public override void Dispose()
         {
             // 恢复全局默认状态（含“已配置”标志，保证自动接入类测试从干净状态开始），避免影响其他测试
-            DbAccessDiagnostics.SlowQueryThreshold = null;
-            DiagnosticLog.ResetForTest();
+            DbAccessMetrics.SlowQueryThreshold = null;
+            DbAccessDiagnosticLog.ResetForTest();
             base.Dispose();
         }
 
         [Fact]
         public void 阈值未设置时不输出慢查询告警()
         {
-            DbAccessDiagnostics.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMinutes(1));
+            DbAccessMetrics.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMinutes(1));
 
             Assert.Empty(logger.Entries);
         }
@@ -47,9 +47,9 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 耗时低于阈值时不输出慢查询告警()
         {
-            DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+            DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
-            DbAccessDiagnostics.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMilliseconds(100));
+            DbAccessMetrics.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMilliseconds(100));
 
             Assert.Empty(logger.Entries);
         }
@@ -57,13 +57,13 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 耗时达到阈值时输出含操作名SQL与耗时的告警()
         {
-            DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+            DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
-            DbAccessDiagnostics.WarnIfSlowQuery("ExecuteScalarAsync", "SELECT COUNT(*) FROM TestUsers", TimeSpan.FromSeconds(2));
+            DbAccessMetrics.WarnIfSlowQuery("ExecuteScalarAsync", "SELECT COUNT(*) FROM TestUsers", TimeSpan.FromSeconds(2));
 
             var entry = Assert.Single(logger.Entries);
             Assert.Equal(LogLevel.Warning, entry.Level);
-            Assert.Contains("[DbAccessDiagnostics]", entry.Message);
+            Assert.Contains("[DbAccessMetrics]", entry.Message);
             Assert.Contains("ExecuteScalarAsync", entry.Message);
             Assert.Contains("SELECT COUNT(*) FROM TestUsers", entry.Message);
             Assert.Contains("2000", entry.Message);
@@ -72,7 +72,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public async Task 执行SQL耗时达到阈值时经ILogger输出慢查询告警()
         {
-            DbAccessDiagnostics.SlowQueryThreshold = TimeSpan.Zero;// 阈值为零，所有执行均告警
+            DbAccessMetrics.SlowQueryThreshold = TimeSpan.Zero;// 阈值为零，所有执行均告警
 
             await DbAccess.ExecuteScalarAsync("SELECT COUNT(*) FROM TestUsers");
 
@@ -84,7 +84,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void AddDbAccess解析工厂时自动接入容器日志()
         {
-            DiagnosticLog.ResetForTest();
+            DbAccessDiagnosticLog.ResetForTest();
 
             var services = new ServiceCollection()
                 .AddSingleton<ILoggerFactory>(new CapturingLoggerFactory(logger))
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 provider.GetRequiredService<IDbAccessFactory>();
             }
 
-            DiagnosticLog.Warn(nameof(DbAccessDiagnosticsTests), "自动接入验证");
+            DbAccessDiagnosticLog.Warn(nameof(DbAccessMetricsTests), "自动接入验证");
 
             Assert.Contains(logger.Entries, x => x.Message.Contains("自动接入验证"));
         }
@@ -102,7 +102,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 容器无日志工厂时保持未配置()
         {
-            DiagnosticLog.ResetForTest();
+            DbAccessDiagnosticLog.ResetForTest();
 
             var services = new ServiceCollection().AddDbAccess(Factory);
             using (var provider = services.BuildServiceProvider())
@@ -110,7 +110,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 provider.GetRequiredService<IDbAccessFactory>();
             }
 
-            Assert.False(DiagnosticLog.IsConfigured);
+            Assert.False(DbAccessDiagnosticLog.IsConfigured);
         }
 
         [Fact]
@@ -126,43 +126,43 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 provider.GetRequiredService<IDbAccessFactory>();
             }
 
-            DiagnosticLog.Warn(nameof(DbAccessDiagnosticsTests), "显式优先验证");
+            DbAccessDiagnosticLog.Warn(nameof(DbAccessMetricsTests), "显式优先验证");
 
             Assert.Contains(logger.Entries, x => x.Message.Contains("显式优先验证"));
             Assert.Empty(containerLogger.Entries);
         }
 
         [Fact]
-        public void AddDbAccessDiagnostics解析工厂时应用慢查询阈值()
+        public void AddDbAccessMetrics解析工厂时应用慢查询阈值()
         {
-            DbAccessDiagnostics.SlowQueryThreshold = null;
+            DbAccessMetrics.SlowQueryThreshold = null;
 
             var services = new ServiceCollection()
-                .AddDbAccessDiagnostics(o => o.SlowQueryThreshold = TimeSpan.FromMilliseconds(500))
+                .AddDbAccessMetrics(o => o.SlowQueryThreshold = TimeSpan.FromMilliseconds(500))
                 .AddDbAccess(Factory);
             using (var provider = services.BuildServiceProvider())
             {
                 provider.GetRequiredService<IDbAccessFactory>();
             }
 
-            Assert.Equal(TimeSpan.FromMilliseconds(500), DbAccessDiagnostics.SlowQueryThreshold);
+            Assert.Equal(TimeSpan.FromMilliseconds(500), DbAccessMetrics.SlowQueryThreshold);
         }
 
         [Fact]
         public void 命名注册解析工厂提供器时自动接入容器日志()
         {
-            DiagnosticLog.ResetForTest();
+            DbAccessDiagnosticLog.ResetForTest();
 
             var services = new ServiceCollection()
                 .AddSingleton<ILoggerFactory>(new CapturingLoggerFactory(logger))
                 .AddDbAccess("sqlite-test", Factory);
             using (var provider = services.BuildServiceProvider())
             {
-                var factoryProvider = provider.GetRequiredService<IDbAccessFactoryProvider>();
+                var factoryProvider = provider.GetRequiredService<IDbAccessFactoryRegistry>();
                 Assert.Equal("sqlite-test", Assert.Single(factoryProvider.Names));
             }
 
-            DiagnosticLog.Warn(nameof(DbAccessDiagnosticsTests), "命名注册自动接入验证");
+            DbAccessDiagnosticLog.Warn(nameof(DbAccessMetricsTests), "命名注册自动接入验证");
 
             Assert.Contains(logger.Entries, x => x.Message.Contains("命名注册自动接入验证"));
         }

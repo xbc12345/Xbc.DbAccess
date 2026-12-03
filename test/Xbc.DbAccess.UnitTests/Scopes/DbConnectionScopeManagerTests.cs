@@ -221,7 +221,9 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         [Fact]
         public async Task Scope_DisposeOutOfOrder_RemovesScopeFromStackWithoutThrowing()
         {
-            _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
+            // 连接释放次数用 StubDbConnection 计数验证，Mock<DbConnection> 的无参 Dispose 非虚不可验证
+            var stubConnection = new StubDbConnection();
+            _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(stubConnection);
             var rootScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
             var childScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
 
@@ -231,12 +233,20 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             rootScope.Dispose();
 
             Assert.Null(_manager.CurrentScope);
+
+            // 级联清理的僵尸子作用域再释放无副作用，生命周期结束事件订阅已随级联取消，
+            // 不会重复影响管理器状态，连接也只随根作用域释放一次
+            childScope.Dispose();
+
+            Assert.Null(_manager.CurrentScope);
+            Assert.Equal(1, stubConnection.DisposeCallCount);
         }
 
         [Fact]
         public async Task Scope_DisposeMiddleOutOfOrder_CascadesAboveAndKeepsBelow()
         {
-            _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
+            var stubConnection = new StubDbConnection();
+            _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(stubConnection);
             var rootScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
             var middleScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
             var childScope = (DbConnectionScope)await _manager.CreateScopeAsync(Guid.NewGuid());
@@ -247,7 +257,16 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 
             Assert.Same(rootScope, _manager.CurrentScope);
 
+            // 级联清理的僵尸作用域（middle 与 child）再释放无副作用，栈顶保持根作用域不变
+            childScope.Dispose();
+            middleScope.Dispose();
+
+            Assert.Same(rootScope, _manager.CurrentScope);
+
             rootScope.Dispose();
+
+            // 连接只随根作用域释放一次，僵尸作用域不重复释放
+            Assert.Equal(1, stubConnection.DisposeCallCount);
         }
 
         #endregion

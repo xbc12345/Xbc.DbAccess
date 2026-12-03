@@ -35,6 +35,23 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         [Fact]
+        public void 未收录驱动_映射回退other_sql()
+        {
+            var (listener, stopped) = AttachListener();
+            try
+            {
+                using var activity = DbAccessActivitySource.StartExecution("UnknownDriver", "ExecuteNonQuery", "SELECT 1");
+
+                Assert.NotNull(activity);
+                Assert.Equal("other_sql", activity.GetTagItem("db.system.name"));
+            }
+            finally
+            {
+                listener.Dispose();
+            }
+        }
+
+        [Fact]
         public async Task 成功执行_产生携带OTel语义tag的Ok状态span()
         {
             var (listener, stopped) = AttachListener();
@@ -43,14 +60,14 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 const string sql = "UPDATE TestUsers SET Age = 26 WHERE Name = 'Alice'";
                 await DbAccess.ExecuteNonQueryAsync(sql);
 
-                // listener 为进程级，其他并行测试类的 span 也会进入采集袋，按 db.statement 过滤本次执行
-                var span = Assert.Single(stopped.Where(a => a.GetTagItem("db.statement") as string == sql));
+                // listener 为进程级，其他并行测试类的 span 也会进入采集袋，按 db.query.text 过滤本次执行
+                var span = Assert.Single(stopped.Where(a => a.GetTagItem("db.query.text") as string == sql));
                 Assert.Equal(DbAccessActivitySource.ActivityName, span.OperationName);
                 Assert.Equal(ActivityKind.Client, span.Kind);
                 Assert.Equal(ActivityStatusCode.Ok, span.Status);
-                Assert.Equal("SQLite", span.GetTagItem("db.system"));
-                Assert.Equal("ExecuteNonQueryAsync", span.GetTagItem("db.operation"));
-                Assert.Equal(sql, span.GetTagItem("db.statement"));
+                Assert.Equal("sqlite", span.GetTagItem("db.system.name"));
+                Assert.Equal("ExecuteNonQueryAsync", span.GetTagItem("db.operation.name"));
+                Assert.Equal(sql, span.GetTagItem("db.query.text"));
             }
             finally
             {
@@ -67,11 +84,11 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 const string sql = "THIS IS NOT A VALID SQL STATEMENT";
                 await Assert.ThrowsAnyAsync<Exception>(() => DbAccess.ExecuteNonQueryAsync(sql));
 
-                // listener 为进程级，其他并行测试类的 span 也会进入采集袋，按 db.statement 过滤本次执行
-                var span = Assert.Single(stopped.Where(a => a.GetTagItem("db.statement") as string == sql));
+                // listener 为进程级，其他并行测试类的 span 也会进入采集袋，按 db.query.text 过滤本次执行
+                var span = Assert.Single(stopped.Where(a => a.GetTagItem("db.query.text") as string == sql));
                 Assert.Equal(DbAccessActivitySource.ActivityName, span.OperationName);
                 Assert.Equal(ActivityStatusCode.Error, span.Status);
-                Assert.Equal("ExecuteNonQueryAsync", span.GetTagItem("db.operation"));
+                Assert.Equal("ExecuteNonQueryAsync", span.GetTagItem("db.operation.name"));
             }
             finally
             {
@@ -88,8 +105,8 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 const string sql = "THIS IS ALSO NOT A VALID SQL STATEMENT";
                 var thrown = await Assert.ThrowsAnyAsync<Exception>(() => DbAccess.ExecuteNonQueryAsync(sql));
 
-                // listener 为进程级，其他并行测试类的 span 也会进入采集袋，按 db.statement 过滤本次执行
-                var span = Assert.Single(stopped.Where(a => a.GetTagItem("db.statement") as string == sql));
+                // listener 为进程级，其他并行测试类的 span 也会进入采集袋，按 db.query.text 过滤本次执行
+                var span = Assert.Single(stopped.Where(a => a.GetTagItem("db.query.text") as string == sql));
                 Assert.Equal(ActivityStatusCode.Error, span.Status);
 
                 // OTel 约定：失败 span 携带 exception 事件（exception.type / exception.message）与 error.type tag

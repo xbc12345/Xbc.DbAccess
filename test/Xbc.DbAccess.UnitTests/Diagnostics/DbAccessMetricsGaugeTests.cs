@@ -1,4 +1,5 @@
 using Moq;
+using Xbc.DbAccess;
 using Xbc.DbAccess.Diagnostics;
 using Xunit;
 
@@ -19,7 +20,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
     public class DbAccessMetricsGaugeTests : IDisposable
     {
         private readonly Guid managerId = Guid.NewGuid();
-        private readonly Mock<IDbConnectionManager> mockManager = new Mock<IDbConnectionManager>();
+        private readonly Mock<IInternalDbConnectionManager> mockManager = new Mock<IInternalDbConnectionManager>();
         private readonly Mock<IDbConnectionTracker> mockTracker = new Mock<IDbConnectionTracker>();
 
         public DbAccessMetricsGaugeTests()
@@ -33,7 +34,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         /// <inheritdoc />
         public void Dispose()
         {
-            DbAccessMetrics.UnregisterManager(managerId);
+            DbAccessManagerRegistry.UnregisterManager(managerId);
         }
 
         /// <summary>
@@ -41,7 +42,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         /// </summary>
         private void RegisterManager(TimeSpan possibleLeakThreshold, TimeSpan criticalLeakThreshold)
         {
-            DbAccessMetrics.RegisterManager(mockManager.Object, "SqliteClient", possibleLeakThreshold, criticalLeakThreshold);
+            DbAccessManagerRegistry.RegisterManager(mockManager.Object, "SqliteClient", possibleLeakThreshold, criticalLeakThreshold);
         }
 
         /// <summary>
@@ -176,7 +177,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             });
             RegisterManager(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
 
-            DbAccessMetrics.UnregisterManager(managerId);
+            DbAccessManagerRegistry.UnregisterManager(managerId);
 
             Assert.Empty(DbAccessMetrics.ObservePoolActiveConnections());
             Assert.Empty(DbAccessMetrics.ObservePossibleLeakConnections());

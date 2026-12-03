@@ -169,13 +169,13 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public void Open_WhenRecycled_ThrowsDbConnectionRecycledException()
+        public void Open_WhenRecycled_ThrowsPoolingDbConnectionRecycledException()
         {
             _ = _mockInnerConnection.Setup(static c => c.Open());
             _connection.Open();
             _connection.Close();
 
-            _ = Assert.Throws<DbConnectionRecycledException>(_connection.Open);
+            _ = Assert.Throws<PoolingDbConnectionRecycledException>(_connection.Open);
         }
 
         #endregion

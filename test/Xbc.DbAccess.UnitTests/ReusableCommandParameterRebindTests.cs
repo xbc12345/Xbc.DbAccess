@@ -37,12 +37,16 @@ namespace Xbc.DbAccess.UnitTests
             var lease = ((DbAccess)dbAccess).CreateReusableCommand();
             try
             {
-                var first = CreateParameters("a", 1, "b", 2);
-                await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, first);
+                // 作用域内连接恒定，命令对象复用（重绑热路径的前提）
+                using (await ((DbAccess)dbAccess).BeginConnectionScopeAsync())
+                {
+                    var first = CreateParameters("a", 1, "b", 2);
+                    await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, first);
 
-                // 同 SQL、同数量、不同参数名（模拟异构列集恰好同列数），值重绑若按下标拷贝会把 9/8 写进 @a/@b
-                var second = CreateParameters("x", 9, "y", 8);
-                await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, second);
+                    // 同 SQL、同数量、不同参数名（模拟异构列集恰好同列数），值重绑若按下标拷贝会把 9/8 写进 @a/@b
+                    var second = CreateParameters("x", 9, "y", 8);
+                    await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, second);
+                }
 
                 // 参数名不一致触发全量重建后，SQL 变量 @a/@b 在集合中缺失，绑定结果由驱动判定
                 // （SQLite 复用命令上对缺失变量绑 NULL 不抛异常，部分驱动如 SqlClient 执行期抛参数不足），两者均可，
@@ -64,12 +68,16 @@ namespace Xbc.DbAccess.UnitTests
             var lease = ((DbAccess)dbAccess).CreateReusableCommand();
             try
             {
-                var first = CreateParameters("a", 1, "b", 2);
-                await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, first);
+                // 作用域内连接恒定，命令对象复用（值重绑热路径生效前提）
+                using (await ((DbAccess)dbAccess).BeginConnectionScopeAsync())
+                {
+                    var first = CreateParameters("a", 1, "b", 2);
+                    await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, first);
 
-                // 同名不同值命中值重绑热路径（列集一致的批量写入场景）
-                var second = CreateParameters("a", 3, "b", 4);
-                await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, second);
+                    // 同名不同值命中值重绑热路径（列集一致的批量写入场景）
+                    var second = CreateParameters("a", 3, "b", 4);
+                    await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, second);
+                }
 
                 var countFirst = await dbAccess.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM RebindProbe WHERE a = 1 AND b = 2");
                 var countSecond = await dbAccess.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM RebindProbe WHERE a = 3 AND b = 4");

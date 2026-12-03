@@ -72,7 +72,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             InvokeWarmup(manager);
 
             statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
-            Assert.Equal(3, statistics.TotalCreated);
+            Assert.Equal(0, statistics.TotalCreated);
             Assert.Equal(3, statistics.IdleConnections);
             Assert.Equal(0, statistics.ActiveConnections);
             Assert.Equal(3, statistics.MinPoolSize);
@@ -93,17 +93,17 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var first = (PoolingDbConnection)await manager.GetOrCreateAsync();
 
-            // 首借自动触发懒预热：预创建 3 条，借用者命中预创建库存取走 1 条
+            // 首借自动触发懒预热：预创建 3 条（库存优化不计入请求结局统计），借用者命中预创建库存取走 1 条
             Assert.False(first.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
-            Assert.Equal(3, statistics.TotalCreated);
+            Assert.Equal(0, statistics.TotalCreated);
             Assert.Equal(1, statistics.TotalHits);
             Assert.Equal(2, statistics.IdleConnections);
             Assert.Equal(1, statistics.ActiveConnections);
         }
 
         [Fact]
-        public void Warmup_WhenCreateConnectionThrows_RecordsCreateFailed()
+        public void Warmup_WhenCreateConnectionThrows_DisposesAndSkipsWithoutStatistics()
         {
             var factory = new Mock<DbProviderFactory>();
             factory.Setup(static f => f.CreateConnection())
@@ -116,7 +116,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             InvokeWarmup(manager);
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
-            Assert.Equal(2, statistics.TotalCreateFailed);
+            Assert.Equal(0, statistics.TotalCreateFailed);
             Assert.Equal(0, statistics.TotalCreated);
             Assert.Equal(0, statistics.IdleConnections);
         }
@@ -136,9 +136,9 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
 
-            // 记账在追踪之后，追踪失败时连接尚未入队，兜底销毁后不留残余；生命周期结束事件按空闲销毁统计
+            // 预创建环节失败不计入请求结局统计，追踪失败时连接尚未入队，兜底销毁后不留残余；生命周期结束事件按空闲销毁统计
             Assert.Equal(0, statistics.TotalCreated);
-            Assert.Equal(1, statistics.TotalCreateFailed);
+            Assert.Equal(0, statistics.TotalCreateFailed);
             Assert.Equal(0, statistics.IdleConnections);
             Assert.Equal(1, statistics.TotalReleased);
             tracker.Verify(
@@ -278,7 +278,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             using var manager = new PoolingDbConnectionManager(options, factory.Object, tracker.Object);
 
             _ = await manager.GetOrCreateAsync();
-            _ = await Assert.ThrowsAsync<DbConnectionExhaustedException>(() => manager.GetOrCreateAsync());
+            _ = await Assert.ThrowsAsync<PoolingDbConnectionExhaustedException>(() => manager.GetOrCreateAsync());
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(2, statistics.TotalRequests);
@@ -582,7 +582,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var connection = (PoolingDbConnection)await manager.GetOrCreateAsync();
 
-            // 直接置位释放中状态（不启动 Dispose 循环，避免与循环清理的退订时序竞态，保证断言确定性）
+            // 直接置位已释放状态（不启动 Dispose 循环，避免与循环清理的退订时序竞态，保证断言确定性）
             var disposeStateField = typeof(DisposableBase).GetField("disposeState", BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.NotNull(disposeStateField);
             var disposeState = (DisposableState)disposeStateField.GetValue(manager);
@@ -647,10 +647,11 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.GetOrCreateAsync(cts.Token));
 
-            // 创建阶段借用者取消：结局为创建失败，连接销毁单独计入取消销毁统计
+            // 创建阶段借用者取消：结局单列为取消（与创建失败互斥），连接销毁单独计入取消销毁统计
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(1, statistics.TotalRequests);
-            Assert.Equal(1, statistics.TotalCreateFailed);
+            Assert.Equal(1, statistics.TotalCancelled);
+            Assert.Equal(0, statistics.TotalCreateFailed);
             Assert.Equal(1, statistics.TotalDestroyedByCancellation);
             Assert.Equal(0, statistics.TotalCreated);
         }
@@ -802,10 +803,10 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var connection = (PoolingDbConnection)await manager.GetOrCreateAsync();
 
-            // 借用时发现库存超龄：激活前销毁，现场重建，不命中空闲队列
+            // 借用时发现库存超龄：激活前销毁，现场重建，不命中空闲队列；预创建库存不计入请求结局统计
             Assert.False(connection.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
-            Assert.Equal(2, statistics.TotalCreated);
+            Assert.Equal(1, statistics.TotalCreated);
             Assert.Equal(0, statistics.TotalHits);
             Assert.Equal(1, statistics.TotalReleased);
             Assert.Equal(0, statistics.IdleConnections);
@@ -832,7 +833,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.True(connection.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(0, statistics.IdleConnections);
-            Assert.Equal(2, statistics.TotalCreated);
+            Assert.Equal(0, statistics.TotalCreated);
             Assert.Equal(0, statistics.TotalRecycled);
             Assert.Equal(2, statistics.TotalReleased);
         }

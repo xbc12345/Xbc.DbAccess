@@ -292,9 +292,9 @@ namespace Xbc.DbAccess.UnitTests
                         await transaction.CommitAsync();
                     }
 
-                    // Act & Assert：回收的连接包装器在命令创建点抛 DbConnectionRecycledException，
+                    // Act & Assert：回收的连接包装器在命令创建点抛 PoolingDbConnectionRecycledException，
                     // 不静默执行、不与池中后续借用者共享物理连接
-                    await Assert.ThrowsAsync<DbConnectionRecycledException>(() => dbAccess.ExecuteScalarAsync("SELECT 1"));
+                    await Assert.ThrowsAsync<PoolingDbConnectionRecycledException>(() => dbAccess.ExecuteScalarAsync("SELECT 1"));
                 }
                 finally
                 {

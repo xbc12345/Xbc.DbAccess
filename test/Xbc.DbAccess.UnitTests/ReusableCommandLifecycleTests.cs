@@ -5,7 +5,8 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// 可复用命令租约生命周期的单元测试：无执行上下文释放、跨上下文释放时的连接释放职责判定（SQLite 内存外临时库）。
+    /// 可复用命令租约生命周期的单元测试：连接与事务跟随上下文的行为（上下文连接变化时重建命令、
+    /// 连接借还由执行核心承担，SQLite 内存外临时库）。
     /// </summary>
     public class ReusableCommandLifecycleTests : IDisposable
     {
@@ -27,37 +28,68 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         [Fact]
-        public async Task Dispose_无执行上下文_归还连接不抛异常()
+        public async Task ExecuteCore_事务内租约复用_连接恒定命令复用()
         {
-            // 独立借出连接并交给租约（模拟首次执行时无作用域/事务的解析结果），
-            // 全程未调用任何公共执行入口，dbAccess 的 AsyncLocal 上下文为 null
-            var connection = await factory.ConnectionManager.GetOrCreateAsync();
+            // 事务内连接恒定：租约复用同一命令对象（不因执行次数增长连接与命令）
             var lease = dbAccess.CreateReusableCommand();
-            // 与执行核心一致，首次执行时记录连接释放职责（独立借出，无作用域/事务上下文）
-            lease.Configure(connection, "SELECT 1", null, null, manageConnection: true);
+            using (var transaction = await dbAccess.BeginTransactionAsync())
+            {
+                await dbAccess.ExecuteNonQueryAsync(lease, "CREATE TABLE IF NOT EXISTS t_lease_tx (id INTEGER)");
 
-            lease.Dispose();
+                var commandAfterFirst = lease.CommandForTest;
+                await dbAccess.ExecuteNonQueryAsync(lease, "INSERT INTO t_lease_tx (id) VALUES (1)");
+
+                Assert.Equal(0, factory.ConnectionManager.GetStatistics().ActiveConnections - 1);// 仅事务连接借出
+                Assert.Same(commandAfterFirst, lease.CommandForTest);// 命令对象复用
+            }
 
             Assert.Equal(0, factory.ConnectionManager.GetStatistics().ActiveConnections);
         }
 
         [Fact]
-        public async Task Dispose_作用域内释放独立获取的连接_连接不滞留()
+        public async Task ExecuteCore_跨上下文复用租约_跟随新上下文重建命令正确执行()
         {
-            // 先在无上下文时独立借出连接并交给租约，再开启作用域后释放：
-            // 归属应按首次执行时刻判定为独立获取，由租约归还，不被误判为作用域所有
-            var connection = await factory.ConnectionManager.GetOrCreateAsync();
+            // 事务内首次执行（命令绑定事务连接）→ 事务结束后无上下文执行：连接变化，租约重建命令并正确执行，
+            // 不因旧命令绑定已归还连接而抛驱动错误
             var lease = dbAccess.CreateReusableCommand();
-            // 与执行核心一致，首次执行时记录连接释放职责（独立借出，无作用域/事务上下文）
-            lease.Configure(connection, "SELECT 1", null, null, manageConnection: true);
+            using (var transaction = await dbAccess.BeginTransactionAsync())
+            {
+                await dbAccess.ExecuteNonQueryAsync(lease, "CREATE TABLE IF NOT EXISTS t_lease_ctx (id INTEGER)");
+                transaction.Commit();// 提交建表，事务外复用租约执行才可见
+            }
+
+            await dbAccess.ExecuteNonQueryAsync(lease, "INSERT INTO t_lease_ctx (id) VALUES (1)");
+            var count = (long)(await dbAccess.ExecuteScalarAsync(lease, "SELECT COUNT(*) FROM t_lease_ctx"))!;
+            Assert.Equal(1L, count);
+        }
+
+        [Fact]
+        public async Task ExecuteCore_作用域内租约复用_跑在作用域连接上()
+        {
+            // 无上下文首次执行（独立连接借还）→ 开作用域后复用租约：租约换到作用域连接上重建命令执行，
+            // 作用域内借出连接数仍为 1（仅作用域连接，租约不额外借出）
+            var lease = dbAccess.CreateReusableCommand();
+            await dbAccess.ExecuteNonQueryAsync(lease, "SELECT 1");
 
             using (await dbAccess.BeginConnectionScopeAsync())
             {
-                lease.Dispose();
-
-                // 仅剩作用域自己的连接在借出状态，租约连接滞留则为 2
+                await dbAccess.ExecuteNonQueryAsync(lease, "SELECT 2");
                 Assert.Equal(1, factory.ConnectionManager.GetStatistics().ActiveConnections);
             }
+
+            Assert.Equal(0, factory.ConnectionManager.GetStatistics().ActiveConnections);
+        }
+
+        [Fact]
+        public async Task Dispose_释放租约_连接归还由执行核心承担不受影响()
+        {
+            // 租约不再持有连接：无上下文执行时连接由执行核心借还，租约释放只清理命令
+            var lease = dbAccess.CreateReusableCommand();
+            await dbAccess.ExecuteNonQueryAsync(lease, "SELECT 1");
+            Assert.Equal(0, factory.ConnectionManager.GetStatistics().ActiveConnections);// 连接已随执行归还
+
+            lease.Dispose();
+            Assert.Null(lease.CommandForTest);
         }
 
         public void Dispose()
