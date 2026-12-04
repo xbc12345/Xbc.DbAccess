@@ -31,6 +31,10 @@ namespace Xbc.DbAccess.Diagnostics
             {
                 Manager = manager,
                 ProviderTag = new KeyValuePair<string, object>("provider", provider ?? "unknown"),
+
+                // 仪表测量的实例维度：同 provider 多管理器（如读写分离双工厂）时区分测量，
+                // 否则导出层同 label 聚合 last-wins 互相覆盖
+                ManagerIdTag = new KeyValuePair<string, object>("manager.id", manager.ManagerId.ToString()),
                 ProviderName = provider ?? "unknown",
                 PossibleLeakHoldTimeThreshold = possibleLeakHoldTimeThreshold,
                 CriticalLeakHoldTimeThreshold = criticalLeakHoldTimeThreshold,
@@ -64,6 +68,9 @@ namespace Xbc.DbAccess.Diagnostics
 
             /// <summary>提供程序名称 tag。</summary>
             public KeyValuePair<string, object> ProviderTag { get; set; }
+
+            /// <summary>管理器实例维度 tag（manager.id），同 provider 多管理器时区分仪表测量。</summary>
+            public KeyValuePair<string, object> ManagerIdTag { get; set; }
 
             /// <summary>提供程序名称。</summary>
             public string ProviderName { get; set; }

@@ -154,6 +154,59 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         [Fact]
+        public void 同provider多管理器_仪表携带管理器维度区分测量()
+        {
+            // Arrange：同 provider 注册两个管理器，池容量不同。
+            // 若测量仅带 provider 维度，导出层同 label 聚合 last-wins 会互相覆盖（如读写分离双工厂）
+            var managerIdA = Guid.NewGuid();
+            var managerIdB = Guid.NewGuid();
+            var mockA = new Mock<IInternalDbConnectionManager>();
+            mockA.Setup(m => m.ManagerId).Returns(managerIdA);
+            mockA.Setup(m => m.ConnectionTracker).Returns(mockTracker.Object);
+            mockA.Setup(m => m.GetStatistics()).Returns(new PoolingDbConnectionStatistics { ActiveConnections = 1, MaxPoolSize = 3 });
+            var mockB = new Mock<IInternalDbConnectionManager>();
+            mockB.Setup(m => m.ManagerId).Returns(managerIdB);
+            mockB.Setup(m => m.ConnectionTracker).Returns(mockTracker.Object);
+            mockB.Setup(m => m.GetStatistics()).Returns(new PoolingDbConnectionStatistics { ActiveConnections = 2, MaxPoolSize = 5 });
+            DbAccessManagerRegistry.RegisterManager(mockA.Object, "SqliteClient", TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
+            DbAccessManagerRegistry.RegisterManager(mockB.Object, "SqliteClient", TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
+
+            try
+            {
+                // Act
+                var measurements = DbAccessMetrics.ObservePoolMaxSize().ToList();
+
+                // Assert：两条测量凭 manager.id 维度可区分且值各对应其管理器（Tags 为 ReadOnlySpan，需手动遍历）
+                Assert.Equal(2, measurements.Count);
+                var byManager = new Dictionary<string, int>();
+                foreach (var measurement in measurements)
+                {
+                    string managerTag = null;
+                    string providerTag = null;
+                    foreach (var tag in measurement.Tags)
+                    {
+                        if (tag.Key == "manager.id")
+                            managerTag = tag.Value?.ToString();
+                        else if (tag.Key == "provider")
+                            providerTag = tag.Value?.ToString();
+                    }
+
+                    Assert.NotNull(managerTag);
+                    Assert.Equal("SqliteClient", providerTag);
+                    byManager[managerTag] = measurement.Value;
+                }
+
+                Assert.Equal(3, byManager[managerIdA.ToString()]);
+                Assert.Equal(5, byManager[managerIdB.ToString()]);
+            }
+            finally
+            {
+                DbAccessManagerRegistry.UnregisterManager(managerIdA);
+                DbAccessManagerRegistry.UnregisterManager(managerIdB);
+            }
+        }
+
+        [Fact]
         public void 管理器正在释放时_池仪表采集跳过该管理器不抛异常()
         {
             // 工厂释放先注销管理器再释放，但采集回调可能已持有管理器快照，

@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Xbc.DbAccess.Diagnostics.Tests
@@ -221,6 +222,51 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             Assert.Single(activeConnections);
             Assert.DoesNotContain(activeConnections, c => c.ConnectionId == connectionId1);
             Assert.Contains(activeConnections, c => c.ConnectionId == connectionId2);
+        }
+
+        [Fact]
+        public void MarkReacquired_刷新获取堆栈_反映最近一次借出调用点()
+        {
+            // Arrange：池化复用场景下借出堆栈应更新为最近一次 MarkReacquired 的调用点，
+            // 否则泄漏告警展示的堆栈停留在首次创建（预创建路径），无法定位真正泄漏的借用者
+            var tracker = new DefaultDbConnectionTracker(new DbConnectionTrackingOptions { RecordStackTrace = true });
+            var connectionId = Guid.NewGuid();
+
+            // Act：经不同方法分别完成首次追踪与重新获取
+            StartTrackingFromMethodA(tracker, connectionId);
+            tracker.MarkRecycled(connectionId);
+            MarkReacquiredFromMethodB(tracker, connectionId);
+
+            // Assert：堆栈含最近借出调用点 B，且不再含首次创建调用点 A
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
+            Assert.Contains(nameof(MarkReacquiredFromMethodB), info.AcquireStackTrace);
+            Assert.DoesNotContain(nameof(StartTrackingFromMethodA), info.AcquireStackTrace);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void StartTrackingFromMethodA(DefaultDbConnectionTracker tracker, Guid connectionId)
+            => tracker.StartTracking(connectionId, Guid.NewGuid(), 0);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void MarkReacquiredFromMethodB(DefaultDbConnectionTracker tracker, Guid connectionId)
+            => tracker.MarkReacquired(connectionId, 0);
+
+        [Fact]
+        public void MarkReacquired_清空上一借用者残留的SQL()
+        {
+            // Arrange：上一借用者执行过 SQL，连接归还后重新借出，新借用者尚未执行任何 SQL
+            var tracker = new DefaultDbConnectionTracker(null);
+            var connectionId = Guid.NewGuid();
+            var info = tracker.StartTracking(connectionId, Guid.NewGuid(), 0);
+            tracker.MarkActive(connectionId, "SELECT * FROM PreviousBorrower");
+            Assert.Equal("SELECT * FROM PreviousBorrower", info.Sql);
+            tracker.MarkRecycled(connectionId);
+
+            // Act
+            tracker.MarkReacquired(connectionId, 0);
+
+            // Assert：Sql 不应残留上一借用者的语句误导排查
+            Assert.Null(info.Sql);
         }
 
         [Fact]

@@ -107,6 +107,13 @@ namespace Xbc.DbAccess.Diagnostics
                 info.AcquiredTimestamp = StopwatchClock.ElapsedTicks;
                 info.AcquireDurationMs = acquireDurationMs;
                 info.ReacquireCount++;
+
+                // 借出堆栈刷新为最近一次从池中取出的调用点（泄漏定位依据），否则停留在首次创建路径；
+                // 未开启堆栈记录时置 null 防残留
+                info.AcquireStackTrace = trackingOptions.RecordStackTrace ? GetStackTrace() : null;
+
+                // 新借用者尚未执行 SQL，清空上一借用者的残留语句，避免追踪快照误导排查
+                info.Sql = null;
             }
             else
             {
@@ -140,25 +147,32 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 获取当前堆栈信息，跳过追踪器自身的调用帧，最多记录指定帧数。
         /// </summary>
-        /// <param name="skipFrames">跳过的帧数，默认值为 2（GetStackTrace + 调用方方法）。</param>
         /// <param name="maxFrames">最大记录帧数，默认值为 10。</param>
         /// <returns>堆栈文本，无法获取时为 null。</returns>
-        private string GetStackTrace(int skipFrames = 2, int maxFrames = 10)
+        private string GetStackTrace(int maxFrames = 10)
         {
             try
             {
-                var stackTrace = new StackTrace(skipFrames, true);
-                var frames = stackTrace.GetFrames();
+                var frames = new StackTrace(true).GetFrames();
                 if (frames == null)
                     return null;
 
                 var sb = new StringBuilder();
-                for (int i = 0; i < Math.Min(maxFrames, frames.Length); i++)
+                var recorded = 0;
+
+                foreach (var frame in frames)
                 {
-                    sb.AppendLine(frames[i].ToString());
+                    // 跳过追踪器自身帧（GetStackTrace 与各 Mark* 方法）：
+                    // 按声明类型过滤而非 skipFrames 计数，对 JIT 内联免疫（被内联的帧不出现在栈回溯中）
+                    if (frame.GetMethod()?.DeclaringType == typeof(DefaultDbConnectionTracker))
+                        continue;
+
+                    sb.AppendLine(frame.ToString());
+                    if (++recorded >= maxFrames)
+                        break;
                 }
 
-                return sb.ToString();
+                return recorded == 0 ? null : sb.ToString();
             }
             catch
             {

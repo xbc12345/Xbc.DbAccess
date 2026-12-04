@@ -676,13 +676,10 @@ namespace Xbc.DbAccess
         /// <returns>指标计时的起始时间戳。</returns>
         private long BeginExecution(DbConnection connection, string sql, string operation)
         {
-            Guid connectionId;
+            // 非 wrapper 连接没有追踪记录（无 ConnectionId 可对应），跳过标记，
+            // 避免对不存在的 id（如 Guid.Empty）反复输出误导性告警
             if (connection is DbConnectionWrapper dbConnectionWrapper)
-                connectionId = dbConnectionWrapper.ConnectionId;
-            else
-                connectionId = Guid.Empty;
-
-            connectionTracker?.MarkActive(connectionId, sql);
+                connectionTracker?.MarkActive(dbConnectionWrapper.ConnectionId, sql);
 
             // 开始 SQL 执行 span（承载 SQL 文本供慢 SQL 定位）；未接监听器时返回 null，
             // 跳过 AsyncLocal 写入（写会复制执行上下文，未接监听时是纯开销）

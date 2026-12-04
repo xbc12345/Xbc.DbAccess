@@ -7,6 +7,15 @@ namespace Xbc.DbAccess.Diagnostics
     /// </summary>
     public class DbConnectionTrackingInfo
     {
+        // 时间戳/耗时字段由追踪器线程写入、观察者线程（FindAll / 泄漏判定 / 快照查询）并发读取，
+        // 32 位平台上 8 字节赋值被拆成两条 4 字节写指令，撕裂读会扭曲持有时长进而误判泄漏，
+        // 故一律经 Interlocked 原子读写；两个可空时间戳以 0 作未设置哨兵（Stopwatch 时钟自进程启动递增，正常取值恒为正）
+        private long createdTimestamp;
+        private double acquireDurationMs;
+        private long acquiredTimestamp;
+        private long recycledTimestamp;
+        private long releasedTimestamp;
+
         /// <summary>
         /// 连接唯一标识。
         /// </summary>
@@ -25,7 +34,11 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 连接创建时的高精度时间戳，仅供 <see cref="TotalLifetime"/> 计算时长使用，不对应实际时间点。
         /// </summary>
-        internal long CreatedTimestamp { get; set; }
+        internal long CreatedTimestamp
+        {
+            get => Interlocked.Read(ref createdTimestamp);
+            set => Interlocked.Exchange(ref createdTimestamp, value);
+        }
 
         /// <summary>
         /// 最近一次获取连接的时间（首次创建或连接池复用时更新）。
@@ -35,12 +48,21 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 最近一次获取连接时的高精度时间戳，仅供 <see cref="CurrentHoldDuration"/> 和 <see cref="ActiveHoldDuration"/> 计算时长使用，不对应实际时间点。
         /// </summary>
-        internal long AcquiredTimestamp { get; set; }
+        internal long AcquiredTimestamp
+        {
+            get => Interlocked.Read(ref acquiredTimestamp);
+            set => Interlocked.Exchange(ref acquiredTimestamp, value);
+        }
 
         /// <summary>
         /// 最近一次获取连接的耗时（毫秒）；连接池模式下含等待空闲连接与创建新连接的时间。
         /// </summary>
-        public double AcquireDurationMs { get; internal set; }
+        public double AcquireDurationMs
+        {
+            // CompareExchange(ref x, 0, 0)：原值恒写回同值，仅借原子性读取
+            get => Interlocked.CompareExchange(ref acquireDurationMs, 0d, 0d);
+            set => Interlocked.Exchange(ref acquireDurationMs, value);
+        }
 
         /// <summary>
         /// 连接复用次数（仅连接池模式下有意义，表示连接被重新获取的次数）。
@@ -55,7 +77,15 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 最近一次回收时的高精度时间戳，仅供 <see cref="CurrentHoldDuration"/> 计算时长使用，不对应实际时间点。
         /// </summary>
-        internal long? RecycledTimestamp { get; set; }
+        internal long? RecycledTimestamp
+        {
+            get
+            {
+                var value = Interlocked.Read(ref recycledTimestamp);
+                return value == 0 ? (long?)null : value;
+            }
+            set => Interlocked.Exchange(ref recycledTimestamp, value ?? 0);
+        }
 
         /// <summary>
         /// 连接释放时间（连接被彻底关闭，不再归还连接池）。
@@ -65,7 +95,15 @@ namespace Xbc.DbAccess.Diagnostics
         /// <summary>
         /// 连接释放时的高精度时间戳，仅供 <see cref="TotalLifetime"/> 和 <see cref="CurrentHoldDuration"/> 计算时长使用，不对应实际时间点。
         /// </summary>
-        internal long? ReleasedTimestamp { get; set; }
+        internal long? ReleasedTimestamp
+        {
+            get
+            {
+                var value = Interlocked.Read(ref releasedTimestamp);
+                return value == 0 ? (long?)null : value;
+            }
+            set => Interlocked.Exchange(ref releasedTimestamp, value ?? 0);
+        }
 
         /// <summary>
         /// 连接当前追踪状态。

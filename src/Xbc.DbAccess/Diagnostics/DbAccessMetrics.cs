@@ -181,7 +181,7 @@ namespace Xbc.DbAccess.Diagnostics
             foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
-                    yield return new Measurement<int>(pooling.MaxPoolSize, entry.ProviderTag);
+                    yield return new Measurement<int>(pooling.MaxPoolSize, entry.ProviderTag, entry.ManagerIdTag);
             }
         }
 
@@ -194,7 +194,7 @@ namespace Xbc.DbAccess.Diagnostics
             {
                 var statistics = TryGetStatistics(entry.Manager);
                 if (statistics != null)
-                    yield return new Measurement<int>(statistics.ActiveConnections, entry.ProviderTag);
+                    yield return new Measurement<int>(statistics.ActiveConnections, entry.ProviderTag, entry.ManagerIdTag);
             }
         }
 
@@ -206,7 +206,7 @@ namespace Xbc.DbAccess.Diagnostics
             foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 if (TryGetStatistics(entry.Manager) is PoolingDbConnectionStatistics pooling)
-                    yield return new Measurement<int>(pooling.IdleConnections, entry.ProviderTag);
+                    yield return new Measurement<int>(pooling.IdleConnections, entry.ProviderTag, entry.ManagerIdTag);
             }
         }
 
@@ -234,7 +234,7 @@ namespace Xbc.DbAccess.Diagnostics
             foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 var leakCount = CountLeaks(entry.Manager, entry.PossibleLeakHoldTimeThreshold);
-                yield return new Measurement<int>(leakCount, entry.ProviderTag);
+                yield return new Measurement<int>(leakCount, entry.ProviderTag, entry.ManagerIdTag);
             }
         }
 
@@ -246,7 +246,7 @@ namespace Xbc.DbAccess.Diagnostics
             foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
                 var leakCount = CountLeaks(entry.Manager, entry.CriticalLeakHoldTimeThreshold);
-                yield return new Measurement<int>(leakCount, entry.ProviderTag);
+                yield return new Measurement<int>(leakCount, entry.ProviderTag, entry.ManagerIdTag);
             }
         }
 

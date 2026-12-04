@@ -210,6 +210,17 @@ int ReleaseAll(ConcurrentDictionary<Guid, ScopeEntry> container)
     return released;
 }
 
+// 从获取堆栈中取第一帧库外（借用者）代码帧展示：库内帧（at Xbc.DbAccess. 开头）对泄漏定位无价值；
+// 未开启堆栈记录时 AcquireStackTrace 为 null（其他工厂也可能注册进泄漏快照），返回空串防 NRE
+static string FirstBorrowerFrame(string stackTrace)
+{
+    return string.IsNullOrEmpty(stackTrace)
+        ? ""
+        : stackTrace.Split('\n')
+            .Select(line => line.Trim())
+            .FirstOrDefault(line => line.Length > 0 && !line.Contains("at Xbc.DbAccess.")) ?? "";
+}
+
 // 6. 诊断快照接口：池化统计（含取消/创建失败）+ OTel 指标聚合 + 泄漏快照
 //    （无状态查询，也可由 HostedService 定时巡检接入告警）
 app.MapGet("/api/snapshot", () =>
@@ -273,7 +284,7 @@ app.MapGet("/api/snapshot", () =>
             leak.ProviderName,
             leak.TrackingInfo.ConnectionId,
             Math.Round(leak.TrackingInfo.CurrentHoldDuration.TotalSeconds, 1),
-            leak.TrackingInfo.AcquireStackTrace.Split('\n').FirstOrDefault()?.Trim() ?? "")).ToList()));
+            FirstBorrowerFrame(leak.TrackingInfo.AcquireStackTrace))).ToList()));
 });
 
 app.MapPost("/api/query", async () =>
