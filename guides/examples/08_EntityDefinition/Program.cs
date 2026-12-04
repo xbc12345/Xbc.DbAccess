@@ -348,10 +348,10 @@ namespace EntityDefinitionExample
     }
 
     /// <summary>
-    /// 带 DBNull 处理的用户实体 - 演示 UseDefaultValue
+    /// 带 DBNull 处理的用户实体 - 演示 SkipAssignment
     /// </summary>
     [Table("Users")]
-    public class UserWithDefaultValue
+    public class UserWithSkipAssignment
     {
         [PrimaryKey("user_id")]
         public int Id { get; set; }
@@ -362,8 +362,8 @@ namespace EntityDefinitionExample
         [Column("email")]
         public string Email { get; set; } = string.Empty;
 
-        // 非可空类型，DBNull 时使用默认值 0
-        [Column("age", DbNullHandling = DbNullHandling.UseDefaultValue)]
+        // 非可空类型且无初始化器，DBNull 时保持初始值 default(int) = 0
+        [Column("age", DbNullHandling = DbNullHandling.SkipAssignment)]
         public int Age { get; set; }
 
         // 可空类型，DBNull 时保持为 null（SkipAssignment 默认行为）

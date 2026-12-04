@@ -3,10 +3,12 @@ using System.Collections.Concurrent;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 数据库值转换器注册表，管理全局自定义数据库值转换器，支持按类型注册和查找转换器。
-    /// <para>全局转换器的优先级低于列级自定义转换器（[Column(ConverterType)]），高于默认类型转换。</para>
-    /// <para>谓词语义（含 T 为 string 的全局转换器）：值域形态（等值/比较/IN/LIKE/判空/字符串变换）
-    /// 的比较值经转换链与存储值同域比较；计数域值（Length/日期部分数值/Math 的数值）原样绑定不经转换链。</para>
+    /// 数据库值转换器注册表，管理全局自定义数据库值转换器，支持按类型注册和查找转换器，同类型重复注册覆盖先前注册。
+    /// <para>全局转换器的优先级低于列级自定义转换器（[Column(ConverterType)]），高于默认类型转换；注册变更立即生效。</para>
+    /// <para><b>谓词语义</b>：存储值与属性值可能不同，包裹列的谓词语义一致性由转换器实现方保证。
+    /// 值域谓词（等值/比较/IN/判空/字符串变换/LIKE）的比较值经转换链与存储值同域比较；
+    /// 计数域谓词（Length/日期部分/Math）的数值比较值原样绑定，SQL 函数作用于存储值，
+    /// 与列级转换器（<see cref="ColumnAttribute.ConverterType"/>）语义一致。</para>
     /// </summary>
     public static class DbValueConverterRegistry
     {
@@ -24,13 +26,13 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 获取注册表的当前版本号。注册、取消注册或清空操作使其递增（未发生实际变更的操作不递增）。
-        /// <para>实体映射缓存键纳入该版本号，消除"编译期间注册变更、旧语义委托回写缓存"的竞态窗口。</para>
+        /// <para>实体映射缓存键纳入该版本号，消除「编译期间注册变更、旧语义委托回写缓存」的竞态窗口。</para>
         /// </summary>
         internal static int Version => version;
 
         /// <summary>
         /// 注册表发生变更（注册、取消注册、清空）后触发的事件。
-        /// <para>供框架内部（如实体映射委托缓存）订阅，在转换器变更时联动失效已固化的缓存。</para>
+        /// <para>由供框架内部（如实体映射委托缓存）订阅，在转换器变更时联动失效已固化的缓存。</para>
         /// </summary>
         internal static event Action Changed;
 
@@ -43,11 +45,11 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 注册数据库值转换器。
+        /// 注册目标属性类型的全局数据库值转换器（实例形态）。
         /// </summary>
         /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包规则一致，
         /// <c>Register&lt;int?&gt;</c> 与 <c>Register&lt;int&gt;</c> 互为同键）。</typeparam>
-        /// <param name="converter">转换器实例。</param>
+        /// <param name="converter">转换器实例，不能为 null。</param>
         public static void Register<T>(IDbValueConverter<T> converter)
         {
             Guard.ThrowIfNull(converter, nameof(converter));
@@ -68,12 +70,12 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 注册数据库值转换器（使用委托）。
+        /// 以双向委托注册目标属性类型的全局数据库值转换器，免实现类的便捷重载，NULL 处置与版本联动行为与实例重载一致。
         /// </summary>
         /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包规则一致，
         /// <c>Register&lt;int?&gt;</c> 与 <c>Register&lt;int&gt;</c> 互为同键）。</typeparam>
-        /// <param name="convertFrom">数据库值转换为实体类型的函数。</param>
-        /// <param name="convertTo">实体类型转换为数据库值的函数。</param>
+        /// <param name="convertFrom">数据库值转换为属性类型值的函数，不能为 null。</param>
+        /// <param name="convertTo">属性类型值转换为数据库值的函数，不能为 null。</param>
         public static void Register<T>(Func<object, T> convertFrom, Func<T, object> convertTo)
         {
             Guard.ThrowIfNull(convertFrom, nameof(convertFrom));
@@ -93,9 +95,9 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 取消注册数据库值转换器。
+        /// 取消注册目标属性类型的全局数据库值转换器，未注册时无操作（不递增版本、不触发变更事件）。
         /// </summary>
-        /// <typeparam name="T">目标属性类型。</typeparam>
+        /// <typeparam name="T">目标属性类型。可空类型按基础类型解析（与注册规则一致）。</typeparam>
         public static void Unregister<T>()
         {
             // 仅在确实移除了转换器时才递增版本并触发变更事件，避免无谓的映射缓存失效
@@ -111,10 +113,9 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 获取数据库值转换为实体类型的转换器。
+        /// 获取数据库值转换为属性类型的转换器委托，未注册时返回 null。
         /// </summary>
         /// <param name="type">目标属性类型（可空类型按基础类型查表，与注册规则一致）。</param>
-        /// <returns>转换器委托，如果不存在则返回 null。</returns>
         public static Func<object, object> GetFromDbValueConverter(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -125,10 +126,9 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 获取实体类型转换为数据库值的转换器。
+        /// 获取属性类型转换为数据库值的转换器委托，未注册时返回 null。
         /// </summary>
         /// <param name="type">源属性类型（可空类型按基础类型查表，与注册规则一致）。</param>
-        /// <returns>转换器委托，如果不存在则返回 null。</returns>
         public static Func<object, object> GetToDbValueConverter(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -149,7 +149,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 清空所有注册的转换器。
+        /// 清空所有注册的转换器，注册表为空时无操作（不递增版本、不触发变更事件）。
         /// </summary>
         public static void Clear()
         {

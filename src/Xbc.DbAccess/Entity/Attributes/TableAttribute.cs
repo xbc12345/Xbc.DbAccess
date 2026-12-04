@@ -1,8 +1,7 @@
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 表特性，用于指定实体类对应的数据库表名和架构名。
-    /// <para>若未标记此特性，默认使用实体类名的复数形式作为表名。</para>
+    /// 表特性，指定实体类对应的数据库表名与架构名，未标记此特性时默认使用实体类名的复数形式作为表名。
     /// </summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = false, AllowMultiple = false)]
     public sealed class TableAttribute : Attribute
@@ -13,12 +12,12 @@ namespace Xbc.DbAccess.Entity
         public string Name { get; }
 
         /// <summary>
-        /// 架构名。
+        /// 架构名（例如 "dbo" 或 "public"），未指定时不带架构前缀，按数据库默认架构解析。
         /// </summary>
         public string Schema { get; set; }
 
         /// <summary>
-        /// 初始化表特性，并指定表名。
+        /// 使用指定表名初始化表特性。
         /// </summary>
         /// <param name="name">表名。</param>
         public TableAttribute(string name)

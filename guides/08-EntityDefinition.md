@@ -304,32 +304,9 @@ public class User
 }
 ```
 
-**`UseDefaultValue`（使用默认值）：**
-
-当数据库列值为 `NULL` 时，使用类型的默认值（数值类型为 0、布尔类型为 false、日期类型为 DateTime.MinValue、引用类型为 null 等）。
-
-```csharp
-public class User
-{
-    public int Id { get; set; }
-    
-    // 数据库列值为 NULL 时，使用 null（string 的默认值）
-    [Column(DbNullHandling = DbNullHandling.UseDefaultValue)]
-    public string Bio { get; set; }
-    
-    // 数据库列值为 NULL 时，使用 0（int 的默认值）
-    [Column(DbNullHandling = DbNullHandling.UseDefaultValue)]
-    public int Age { get; set; }
-
-    // 数据库列值为 NULL 时，使用 DateTime.MinValue（DateTime 的默认值）
-    [Column(DbNullHandling = DbNullHandling.UseDefaultValue)]
-    public DateTime LastLoginAt { get; set; }
-}
-```
-
 **`SkipAssignment`（跳过赋值）：**
 
-当数据库列值为 `NULL` 时，跳过属性赋值，保持属性为初始值。
+当数据库列值为 `NULL` 时，跳过属性赋值，保持属性为初始值。属性无初始化器时，初始值即类型的默认值（数值类型为 0、布尔类型为 false、引用类型为 null 等）。
 
 ```csharp
 public class User
@@ -343,6 +320,14 @@ public class User
     // 数据库列值为 NULL 时，保持属性值为 100
     [Column(DbNullHandling = DbNullHandling.SkipAssignment)]
     public int VisitCount { get; set; } = 100;
+    
+    // 数据库列值为 NULL 时，保持属性值为 null（无初始化器，即 string 的默认值）
+    [Column(DbNullHandling = DbNullHandling.SkipAssignment)]
+    public string Bio { get; set; }
+    
+    // 数据库列值为 NULL 时，保持属性值为 0（无初始化器，即 int 的默认值）
+    [Column(DbNullHandling = DbNullHandling.SkipAssignment)]
+    public int Age { get; set; }
 }
 ```
 
@@ -376,8 +361,7 @@ public class User
 | ----------------- | ------------------------------ | ------------------ | ---------------------------- |
 | Default           | 根据类型自动选择处理方式         | 所有未指定的属性   | 推荐，行为安全且合理         |
 | ThrowException    | 抛出异常 | -                  | 必填字段，数据完整性要求高   |
-| UseDefaultValue   | 使用类型默认值（0、false、null） | -                  | 可选字段，允许使用类型默认值 |
-| SkipAssignment    | 跳过赋值，保持属性值为初始值     | 可空类型（Default）   | 需要自定义默认值或保持初始值 |
+| SkipAssignment    | 跳过赋值，保持属性初始值（无初始化器时即类型默认值） | 可空类型（Default）   | 需要自定义默认值或使用类型默认值 |
 | ProviderException | 不检查 NULL 直接读取（不调用 IsDBNull），NULL 失败形态由读取通道决定 | 非可空值类型（Default） | 带有 NOT NULL 约束的列，追求读取性能 |
 
 ### 4.4 指定 DbType
@@ -408,6 +392,8 @@ public class User
 ### 4.5 自定义类型转换器
 
 使用 `[Column(ConverterType = typeof(...))]` 指定自定义类型转换器，用于处理特殊类型的映射。
+
+转换器类型必须实现与属性类型匹配的 `IDbValueConverter<T>` 接口并提供公共无参构造函数（`T` 为属性类型，可空属性兼容 `T` 为基础类型，两种形态同时实现时精确匹配优先）；未实现或缺无参构造函数在构建实体元数据时抛出异常。
 
 **示例：JSON 字符串与对象的转换**
 
@@ -482,7 +468,33 @@ public class CountConverter : IDbValueConverter<int>
 }
 ```
 
-`T` 为 `string` 时建议继承 `StringValueConverter`，由基类统一 `null`/`DBNull`/空串的双向守卫，转换核心只处理业务值。全局注册的转换器与属性级转换器的 NULL 语义完全一致（注册表不做读侧转换）。
+`T` 为 `string` 时（文本到文本转换器）推荐在实现中统一 `null`/`DBNull`/空串的双向守卫——判空谓词与空串内联规则依赖该稳定性，推荐形态如下（可按需裁剪）：
+
+```csharp
+/// <summary>文本到文本转换器示例：null/DBNull/空串双向守卫，非空业务值交由核心逻辑变换。</summary>
+public abstract class TextConverterBase : IDbValueConverter<string>
+{
+    // 核心变换由子类实现，仅处理非空业务值
+    protected abstract string ConvertToCore(string value);
+    protected abstract string ConvertFromCore(string value);
+
+    public object ConvertTo(string value)
+    {
+        if (value == null) return null;          // null 走框架 DBNull 通道
+        if (value.Length == 0) return value;     // 空串恒空串
+        return ConvertToCore(value);
+    }
+
+    public string ConvertFrom(object dbValue)
+    {
+        if (dbValue == null || dbValue is DBNull) return null;   // 数据库 NULL 映射回 null
+        if (dbValue is string text && text.Length == 0) return text; // 空串恒空串
+        return ConvertFromCore((string)dbValue);
+    }
+}
+```
+
+全局注册的转换器与属性级转换器的 NULL 语义完全一致（注册表不做读侧转换）。
 
 **全局注册转换器：**
 
@@ -781,7 +793,7 @@ public class User
     [Column("created_at")]
     public DateTime CreatedAt { get; set; }
     
-    [Column("updated_at", DbNullHandling = DbNullHandling.UseDefaultValue)]
+    [Column("updated_at")]
     public DateTime? UpdatedAt { get; set; }
     
     [NotMapped]
