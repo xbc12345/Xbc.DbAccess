@@ -215,9 +215,10 @@ namespace Xbc.DbAccess
         /// <param name="parameters">参数数组。</param>
         internal DbCommand CreateConfiguredCommand(DbConnection connection, string sql, CommandType commandType, DbTransaction transaction, DbParameter[] parameters)
         {
-            var command = connection.CreateCommand(sql, commandType, transaction, parameters);
+            DbCommand command = null;
             try
             {
+                command = connection.CreateCommand(sql, commandType, transaction, parameters);
                 ProviderFactory.ConfigureCommand(command);
                 return command;
             }
@@ -615,7 +616,8 @@ namespace Xbc.DbAccess
 
                 return await Task.Run(() =>
                 {
-                    using (var command = CreateConfiguredCommand(connection, sql, commandType, transaction, parameters))
+                    var command = CreateConfiguredCommand(connection, sql, commandType, transaction, parameters);
+                    try
                     {
                         using (var adapter = ProviderFactory.CreateDataAdapter())
                         {
@@ -625,12 +627,28 @@ namespace Xbc.DbAccess
                             adapter.SelectCommand = command;
                             adapter.Fill(dataSet);
 
-                            // 释放前解除参数归属，调用方参数数组可再次提交
+                            // 须在适配器释放前解除归属（仅 Clear 不 Dispose，释放由 finally 统一收口）：
+                            // 适配器 Dispose 会连带释放 SelectCommand，SQLite 等驱动进入 finally 后已禁止访问
+                            // 参数集合，其容错 Clear 失效，此处是成功路径唯一有效的归属解除点
                             command.Parameters.Clear();
 
                             RecordExecutionSuccess(operation, sql, startTimestamp);
                             return dataSet;
                         }
+                    }
+                    finally
+                    {
+                        // 适配器 Dispose 会连带释放 SelectCommand（BCL 行为），此处容错清理仅覆盖失败路径，
+                        // 命令已被连带释放时归属随释放消失，跳过 Clear 仅执行幂等 Dispose
+                        try
+                        {
+                            command.Parameters.Clear();
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                        }
+
+                        command.Dispose();
                     }
                 }, cancellationToken).ConfigureAwait(false);
             }

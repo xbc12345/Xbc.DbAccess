@@ -154,6 +154,11 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public Exception ExecuteScalarException { get; set; }
 
         /// <summary>
+        /// ExecuteNonQuery 执行的延迟时长，用于拓宽归还线程会话重置的窗口（归还与 Dispose 竞态测试）。
+        /// </summary>
+        public TimeSpan NonQueryDelay { get; set; }
+
+        /// <summary>
         /// ExecuteNonQuery 抛出的异常，null 表示执行成功。
         /// </summary>
         public Exception ExecuteNonQueryException { get; set; }
@@ -204,6 +209,10 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public override int ExecuteNonQuery()
         {
             NonQueryLog.Add(CommandText);
+
+            if (NonQueryDelay > TimeSpan.Zero)
+                Thread.Sleep(NonQueryDelay);
+
             if (ExecuteNonQueryException != null)
                 throw ExecuteNonQueryException;
 

@@ -165,6 +165,15 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
+        /// 预创建/回补连接未经借用直接入库，跳过借还回收流程直接置已回收状态，与入池语义一致；
+        /// 正常归还仍走 <see cref="ReturnToPool"/> 的状态机转换。
+        /// </summary>
+        internal void MarkRecycledState()
+        {
+            Interlocked.Exchange(ref state, State_Recycled);
+        }
+
+        /// <summary>
         /// 若连接已回收则抛出 <see cref="PoolingDbConnectionRecycledException"/>。
         /// </summary>
         private void ThrowIfRecycled()

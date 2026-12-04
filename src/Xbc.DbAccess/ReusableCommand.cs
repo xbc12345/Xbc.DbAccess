@@ -106,7 +106,18 @@ namespace Xbc.DbAccess
 
             // 重建命令（首次调用时命令尚不存在，DisposeCommand 对 null 无操作）；事务已由创建过程绑定，同步记录
             DbAccess.DisposeCommand(command);
-            command = owner.CreateConfiguredCommand(connection, sql, CommandType.Text, transaction, parameters);
+            try
+            {
+                command = owner.CreateConfiguredCommand(connection, sql, CommandType.Text, transaction, parameters);
+            }
+            catch
+            {
+                // 重建失败时旧命令已释放，残留的已释放命令与旧连接会让后续同连接复用路径返回失效命令，
+                // 清空租约状态后下次调用重新走重建路径
+                Reset();
+                throw;
+            }
+
             commandConnection = connection;
             currentSql = sql;
             appliedTransaction = transaction;
@@ -145,6 +156,15 @@ namespace Xbc.DbAccess
         {
             // 先清空参数集合解除参数归属（AddRange 进来的调用方参数可再次提交，见 DbAccess.DisposeCommand）
             DbAccess.DisposeCommand(command);
+            Reset();
+        }
+
+        /// <summary>
+        /// 清空租约状态，命令/连接/SQL/事务记录一并失效；命令本身的释放由调用方先行完成，本方法不负责释放
+        /// （重建失败路径旧命令已释放，Dispose 路径释放后清空）。
+        /// </summary>
+        private void Reset()
+        {
             command = null;
             commandConnection = null;
             currentSql = null;

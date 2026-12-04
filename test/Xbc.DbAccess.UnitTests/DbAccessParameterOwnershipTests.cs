@@ -6,9 +6,11 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// 一次性执行的命令装配失败路径测试：装配期抛出时命令须释放且参数归属解除，调用方参数数组可再次提交。
+    /// 一次性执行的命令失败路径测试：装配失败、DataSet 填充失败与读取器命令释放失败时，
+    /// 命令须释放且参数归属解除（连接不因命令释放失败而泄漏），调用方参数数组可再次提交。
     /// <para>参数跨集合提交会被部分真实驱动拒绝（SqlClient），SQLite 不校验归属，
-    /// 契约行为以带归属校验的模拟管道复现；装配失败经 ConfigureCommand 覆写与参数添加两个注入点触发。</para>
+    /// 契约行为以带归属校验的模拟管道复现；失败经 ConfigureCommand 覆写、参数添加、
+    /// 适配器 Fill 与命令 Dispose 四个注入点触发。</para>
     /// </summary>
     public class DbAccessParameterOwnershipTests
     {
@@ -140,6 +142,94 @@ namespace Xbc.DbAccess.UnitTests
             Assert.Equal(0, rowsAffected);
         }
 
+        [Fact]
+        public async Task ExecuteDataSet_Fill失败_参数归属解除_可再次提交()
+        {
+            using var dbAccess = CreateDbAccess();
+            var parameters = CreateParameters(dbAccess);
+
+            // 命令装配成功后适配器 Fill 失败：失败路径同样须解除参数归属（此前仅成功路径显式 Clear）
+            OwnershipFakeDbDataAdapter.FillException = new InvalidOperationException("模拟 Fill 失败。");
+            try
+            {
+                var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+                    dbAccess.ExecuteDataSetAsync(InsertSql, parameters));
+                Assert.IsType<InvalidOperationException>(exception);
+            }
+            finally
+            {
+                OwnershipFakeDbDataAdapter.FillException = null;
+            }
+
+            var rowsAffected = await dbAccess.ExecuteNonQueryAsync(InsertSql, parameters);
+            Assert.Equal(0, rowsAffected);
+        }
+
+        [Fact]
+        public async Task ReusableCommand_重建失败_租约状态重置_可继续执行()
+        {
+            var factory = new OwnershipFakeDbAccessFactory();
+            using var dbAccess = (DbAccess)factory.Create();
+            var parameters = CreateParameters(dbAccess);
+            var lease = dbAccess.CreateReusableCommand();
+
+            // 事务内租约首建命令（绑定事务连接）
+            DbCommand firstCommand;
+            using (var transaction = await dbAccess.BeginTransactionAsync())
+            {
+                await dbAccess.ExecuteNonQueryAsync(lease, InsertSql, parameters);
+                firstCommand = lease.CommandForTest;
+                Assert.NotNull(firstCommand);
+                transaction.Commit();
+            }
+
+            // 无上下文执行：借到新连接触发重建，注入命令装配失败
+            OwnershipFakeProviderFactory.ThrowOnConfigure = true;
+            try
+            {
+                var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+                    dbAccess.ExecuteNonQueryAsync(lease, InsertSql, parameters));
+                Assert.IsType<InvalidOperationException>(exception);
+
+                // 修复契约：重建失败后租约不得残留已释放命令，下次调用重新走重建路径
+                Assert.Null(lease.CommandForTest);
+            }
+            finally
+            {
+                OwnershipFakeProviderFactory.ThrowOnConfigure = false;
+            }
+
+            // 新事务（新连接）继续执行：重建成功且参数数组可再次提交
+            using (var transaction = await dbAccess.BeginTransactionAsync())
+            {
+                await dbAccess.ExecuteNonQueryAsync(lease, InsertSql, parameters);
+                Assert.NotSame(firstCommand, lease.CommandForTest);
+            }
+        }
+
+        [Fact]
+        public async Task ExecuteReader_命令释放失败_连接仍归还()
+        {
+            var factory = new OwnershipFakeDbAccessFactory();
+            using var dbAccess = (DbAccess)factory.Create();
+            var parameters = CreateParameters(dbAccess);
+
+            var reader = await dbAccess.ExecuteReaderAsync("SELECT * FROM t", parameters);
+            OwnershipFakeDbCommand.ThrowOnDispose = true;
+            try
+            {
+                // 修复契约：命令释放失败不得跳过连接归还（修复前 reader.Dispose 抛出且独立借出的连接泄漏）
+                var exception = Record.Exception(() => reader.Dispose());
+                Assert.Null(exception);
+            }
+            finally
+            {
+                OwnershipFakeDbCommand.ThrowOnDispose = false;
+            }
+
+            Assert.Equal(0, factory.ConnectionManager.GetStatistics().ActiveConnections);
+        }
+
         public static TheoryData<object> ScalarCarriers => new TheoryData<object>
         {
             "误传字符串", 100, 3.14, true, 123.45m,
@@ -183,6 +273,7 @@ namespace Xbc.DbAccess.UnitTests
             : base(new DbConnectionOptions
             {
                 ConnectionString = "Data Source=ownership-fake",
+                EnableStatistics = true,// 读取器测试断言 ActiveConnections 归还，须启用统计
                 PoolOptions = { Enabled = false }
             })
         {
@@ -255,6 +346,8 @@ namespace Xbc.DbAccess.UnitTests
         public override DbCommand CreateCommand() => new OwnershipFakeDbCommand();
 
         public override DbParameter CreateParameter() => new OwnershipFakeDbParameter();
+
+        public override DbDataAdapter CreateDataAdapter() => new OwnershipFakeDbDataAdapter();
     }
 
     /// <summary>
@@ -360,6 +453,34 @@ namespace Xbc.DbAccess.UnitTests
         public override int ExecuteNonQuery() => 0;
 
         public override object ExecuteScalar() => 1;
+
+        /// <summary>置 true 时 Dispose 抛出，模拟驱动命令释放失败。</summary>
+        public static bool ThrowOnDispose { get; set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && ThrowOnDispose)
+                throw new InvalidOperationException("模拟命令释放失败。");
+
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>
+    /// 模拟数据适配器：Fill 可注入异常，用于驱动 ExecuteDataSet 的填充失败路径。
+    /// </summary>
+    internal sealed class OwnershipFakeDbDataAdapter : DbDataAdapter
+    {
+        /// <summary>置为非 null 时 Fill 抛出，模拟适配器填充失败（驱动拒绝执行、连接中断等）。</summary>
+        public static Exception FillException { get; set; }
+
+        public override int Fill(DataSet dataSet)
+        {
+            if (FillException != null)
+                throw FillException;
+
+            return 0;
+        }
     }
 
     /// <summary>

@@ -169,11 +169,19 @@ namespace Xbc.DbAccess
                 }
 
                 // 释放命令（如果持有）：先清空参数集合解除参数的集合归属，调用方持有的
-                // 参数数组/查询对象可再次提交执行（多数驱动 Dispose 不解除归属）
+                // 参数数组/查询对象可再次提交执行（多数驱动 Dispose 不解除归属）；
+                // 命令清理异常仅记录日志，不让异常跳过后续连接释放（连接泄漏比命令清理失败更严重）
                 if (innerCommand != null)
                 {
-                    innerCommand.Parameters.Clear();
-                    innerCommand.Dispose();
+                    try
+                    {
+                        innerCommand.Parameters.Clear();
+                        innerCommand.Dispose();
+                    }
+                    catch (Exception ex)
+                    {
+                        DbAccessDiagnosticLog.Error(nameof(DbDataReaderWrapper), "释放命令时发生异常：{Exception}。", ex);
+                    }
                 }
 
                 // 如果需要管理连接，则在释放读取器时释放连接，其释放异常由连接包装器内部处理

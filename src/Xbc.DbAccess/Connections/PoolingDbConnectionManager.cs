@@ -7,8 +7,9 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 池化连接管理器，维护连接池以复用连接。
     /// <para>以信号量限制同时在借的连接数，每次借用消耗一个名额，归还入池时返还；等待名额由连接回收或销毁时返还唤醒，不做超时轮询。</para>
-    /// <para>借用时先用空闲连接，无可用空闲才新建，名额先扣后取，存活连接总数恒不超过 MaxPoolSize；预热连接不消耗名额，由首个借用者消耗，保证名额数恒等于 MaxPoolSize 减在借连接数。</para>
-    /// <para>MinPoolSize 决定预热创建的连接数并作为空闲清理下限；MaxPoolSize 限制同时在借的连接数。</para>
+    /// <para>借用时先用空闲连接，无可用空闲连接时才新建，名额先扣后取；预热/回补连接不消耗名额（免费库存），由首个借用者消耗，名额数恒等于 MaxPoolSize 减在借连接数。</para>
+    /// <para>MaxPoolSize 限制同时在借的连接数，空闲免费库存不计入该上限，存活连接总数最多可达 MinPoolSize + MaxPoolSize，超限库存由空闲清理与超龄淘汰收敛。</para>
+    /// <para>MinPoolSize 决定预热创建的连接数并作为空闲清理下限；定时清理后库存低于下限时异步回补。</para>
     /// </summary>
     internal sealed class PoolingDbConnectionManager : DbConnectionManagerBase
     {
@@ -26,6 +27,7 @@ namespace Xbc.DbAccess
         // 预创建的空闲连接不占名额（免费库存），其首个借用者消耗名额，回收连接归还名额
         private readonly SemaphoreSlim connectionSemaphore;
         private int poolWarmupStage;// 预创建懒预热标记，0 为未开始，1 为已开始或已完成（含超时后转按需创建）
+        private int refillStage;// 库存回补进行中标记，0 空闲 1 进行中（定时器回调可能重叠执行，防并发回补）
         private readonly string validationQuery;// 健康检查命令文本（SELECT 1 附加方言 FROM 子句，如 Oracle 的 FROM DUAL）
         private readonly string sessionStateResetCommand;// 会话状态重置命令（按方言提供，回池时执行；null 表示该方言无复位命令）
         private readonly Timer cleanupTimer;// 清理定时器
@@ -69,56 +71,6 @@ namespace Xbc.DbAccess
 
         #region 预创建连接池
         /// <summary>
-        /// 预创建 <see cref="DbConnectionPoolOptions.MinPoolSize"/> 个空闲连接。
-        /// <para>由 <see cref="EnsurePoolWarmedUp"/> 在首次借用请求时同步触发（不阻塞构造），最长阻塞 30 秒并记录超时日志；
-        /// 单条连接创建失败仅记录日志并跳过，后续按需创建。</para>
-        /// </summary>
-        private void InitializePool()
-        {
-            var tasks = new List<Task>();
-            for (int i = 0; i < poolOptions.MinPoolSize; i++)
-            {
-                tasks.Add(Task.Run(async () =>
-                {
-                    PoolingDbConnection connection = null;
-
-                    try
-                    {
-                        connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
-
-                        // 预热超时转按需创建后，预热任务可能在名额被按需创建耗尽后才完成，此时入库会使
-                        // 存活连接超出 MaxPoolSize 上限；名额已耗尽时退订生命周期事件后直接销毁，不留
-                        // 统计与追踪痕迹。判断与入库间无原子性，极端并发下仍可能短暂超限少量连接，由空闲清理与超龄淘汰收敛
-                        if (connectionSemaphore.CurrentCount == 0)
-                        {
-                            connection.LifecycleEnded -= Connection_LifecycleEnded;
-                            connection.ActualDispose();
-                            return;
-                        }
-
-                        // 预创建连接未经借用直接入池（免费库存），登记追踪后立即标记回收，状态与入池语义一致，
-                        // 滞留 Acquired 会被泄漏判定按借出未还误报；先追踪再入队，避免并发借用者取走刚入队
-                        // 的连接时 MarkReacquired 落空（连接尚未登记，产生误报日志且丢失复用计数）。
-                        // 预创建是库存优化而非请求结局，不计入请求结局统计，恒等式不受预热影响
-                        connectionTracker.StartTracking(connection.ConnectionId, ManagerId, 0);
-                        connectionTracker.MarkRecycled(connection.ConnectionId);
-                        idleConnections.Enqueue(connection);
-                    }
-                    catch (Exception ex)
-                    {
-                        DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "初始化数据库连接池时发生异常：{Exception}。", ex);
-
-                        // Open 失败的连接已由基类释放（connection 为 null）；此处仅覆盖入队/追踪环节抛异常的窄窗口，预创建失败同样不计入请求结局统计
-                        connection?.ActualDispose();
-                    }
-                }));
-            }
-
-            if (!Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(30)))
-                DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "预创建数据库连接池超过 30 秒仍未完成，未完成的连接将转入按需创建。");
-        }
-
-        /// <summary>
         /// 按需预热连接池（预创建 MinPoolSize 个空闲连接）。
         /// <para>预创建移出构造函数以避免阻塞构造，首个借用请求触发同步预热；并发请求经 Exchange 去重后
         /// 跳过预热直接按需创建，不等待预热完成。已预热稳态经 volatile 读快速返回（借用热路径无原子写）。</para>
@@ -135,6 +87,109 @@ namespace Xbc.DbAccess
                 return;
 
             InitializePool();
+        }
+
+        /// <summary>
+        /// 预创建 <see cref="DbConnectionPoolOptions.MinPoolSize"/> 个空闲连接，首次借用请求时同步触发（不阻塞构造）。
+        /// <para>最长阻塞 30 秒并记录超时日志；单条连接创建失败仅记录日志并跳过，后续按需创建。</para>
+        /// </summary>
+        private void InitializePool()
+        {
+            var tasks = new List<Task>();
+            for (int i = 0; i < poolOptions.MinPoolSize; i++)
+            {
+                tasks.Add(Task.Run(async () =>
+                {
+                    // 管理器已释放即停止建连（提前退出省无谓建连开销）
+                    if (IsDisposed)
+                        return;
+
+                    PoolingDbConnection connection = null;
+
+                    try
+                    {
+                        connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
+                        EnqueuePrecreatedConnection(connection);
+                    }
+                    catch (Exception ex)
+                    {
+                        // Open 失败已由基类自清理（connection 为 null）；入库环节抛异常时连接尚未入库（追踪器可注入），在此兜底销毁
+                        connection?.ActualDispose();
+                        DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "初始化数据库连接池时发生异常：{Exception}。", ex);
+                    }
+                }));
+            }
+
+            if (!Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(30)))
+                DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "预创建数据库连接池超过 30 秒仍未完成，未完成的连接将转入按需创建。");
+        }
+
+        /// <summary>
+        /// 预创建/回补连接入库（免费库存，不消耗名额）：管理器已释放或名额耗尽时直接销毁，否则标记回收后入空闲队列。
+        /// <para>入库前复查 <see cref="DisposableBase.IsDisposed"/>：释放后 <see cref="SemaphoreSlim.CurrentCount"/>
+        /// 仍可能读到释放前的值，不复查会把连接滞留在无人排空的空闲队列。</para>
+        /// <para>名额判定与入库间无原子性，极端并发可能短暂超限少量库存，由空闲清理与超龄淘汰收敛；不计入请求结局统计。</para>
+        /// </summary>
+        private void EnqueuePrecreatedConnection(PoolingDbConnection connection)
+        {
+            if (IsDisposed || connectionSemaphore.CurrentCount == 0)
+            {
+                connection.LifecycleEnded -= Connection_LifecycleEnded;
+                connection.ActualDispose();
+                return;
+            }
+
+            // 先追踪再入队：并发借用者取走刚入队的连接时 MarkReacquired 才有追踪记录可更新
+            connectionTracker.StartTracking(connection.ConnectionId, ManagerId, 0);
+            connectionTracker.MarkRecycled(connection.ConnectionId);
+            connection.MarkRecycledState();
+            idleConnections.Enqueue(connection);
+        }
+
+        /// <summary>
+        /// 异步回补空闲库存至 <see cref="DbConnectionPoolOptions.MinPoolSize"/>。
+        /// <para>定时清理末尾触发（超龄淘汰不受下限保护，低流量下库存会塌陷）；回补任务在后台执行、不等待完成，
+        /// 建连耗时不会阻塞清理回调；防重入标记保证同一时刻只有一轮回补；缺口启动时快照，并发归还造成的少量过量由空闲清理收敛。</para>
+        /// </summary>
+        private void RefillPoolToMinPoolSize()
+        {
+            if (IsDisposed || poolOptions.MinPoolSize == 0 || Volatile.Read(ref poolWarmupStage) == 0)
+                return;
+
+            int deficit = poolOptions.MinPoolSize - idleConnections.Count;
+            if (deficit <= 0 || Interlocked.CompareExchange(ref refillStage, 1, 0) != 0)
+                return;
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    // 管理器已释放即停止建连（提前退出省无谓建连开销）
+                    if (IsDisposed)
+                        return;
+
+                    for (int i = 0; i < deficit; i++)
+                    {
+
+                        PoolingDbConnection connection = null;
+                        try
+                        {
+                            connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
+                            EnqueuePrecreatedConnection(connection);
+                        }
+                        catch (Exception ex)
+                        {
+                            // Open 失败已由基类自清理（connection 为 null）；入库环节抛异常时连接尚未入库（追踪器可注入），在此兜底销毁
+                            connection?.ActualDispose();
+                            DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "回补连接池库存时发生异常：{Exception}。", ex);
+                        }
+                    }
+                }
+                finally
+                {
+                    Volatile.Write(ref refillStage, 0);
+                }
+            });
         }
         #endregion
 
@@ -213,9 +268,8 @@ namespace Xbc.DbAccess
 
             // 登记与记账环节不进上方 catch，连接已计入活动集合，吞异常会经活动销毁分支叠加归还造成超发
             activeConnections.TryAdd(newConnection.ConnectionId, newConnection);
-            statistics.RecordCreated();
-
             connectionTracker.StartTracking(newConnection.ConnectionId, ManagerId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
+            statistics.RecordCreated();
             return newConnection;
         }
 
@@ -350,6 +404,14 @@ namespace Xbc.DbAccess
             connectionTracker.MarkRecycled(connectionId);
             connection.RestartIdleClock();
             statistics.RecordRecycled();
+
+            // 归还收尾期间管理器可能已释放，入队前复查；复查后仍有无锁窗口，滞留连接由 GC 兜底；
+            // 释放中名额无需归还（信号量随管理器销毁），直接销毁连接
+            if (IsDisposed)
+            {
+                DisposeConnection(connection);
+                return;
+            }
 
             // 入队时连接状态可能是 Open、Broken 或 Closed
             idleConnections.Enqueue(connection);
@@ -505,7 +567,12 @@ namespace Xbc.DbAccess
                     {
                         DisposeConnection(connection);
                     }
+
+                    return;
                 }
+
+                // 清理后空闲库存可能因超龄淘汰塌陷到 MinPoolSize 之下，异步回补兜住下限
+                RefillPoolToMinPoolSize();
             }
             catch (Exception ex)
             {

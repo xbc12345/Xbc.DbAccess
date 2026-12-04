@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
+using System.Diagnostics;
 using System.Reflection;
 using Moq;
 using Xbc.DbAccess.Diagnostics;
@@ -10,7 +11,8 @@ namespace Xbc.DbAccess.UnitTests.Connections
 {
     /// <summary>
     /// PoolingDbConnectionManager 并发账目守恒测试：多线程借还压力下验证名额信号量守恒、
-    /// 请求结局恒等式与连接集合收敛，防止并发路径引入名额超发或连接泄漏回归。
+    /// 请求结局恒等式与连接集合收敛，防止并发路径引入名额超发或连接泄漏回归；
+    /// 并覆盖预热/归还窗口期释放、预热入库状态与库存回补等生命周期并发行为。
     /// </summary>
     public class PoolingDbConnectionManagerConcurrencyTests
     {
@@ -22,6 +24,30 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var field = typeof(PoolingDbConnectionManager).GetField(fieldName, BindingFlags.NonPublic | BindingFlags.Instance);
             Assert.NotNull(field);
             return (T)field.GetValue(manager)!;
+        }
+
+        /// <summary>
+        /// 通过反射调用私有预热方法，模拟首个借用请求触发的懒预热。
+        /// </summary>
+        private static void InvokeWarmup(PoolingDbConnectionManager manager)
+        {
+            var method = typeof(PoolingDbConnectionManager).GetMethod(
+                "EnsurePoolWarmedUp", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            Assert.NotNull(method);
+            method.Invoke(manager, null);
+        }
+
+        /// <summary>
+        /// 通过反射调用私有清理方法，避免依赖分钟级定时器间隔。
+        /// </summary>
+        private static void InvokeCleanupIdleConnections(PoolingDbConnectionManager manager)
+        {
+            var method = typeof(PoolingDbConnectionManager).GetMethod(
+                "CleanupIdleConnections", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            Assert.NotNull(method);
+            method.Invoke(manager, null);
         }
 
         [Fact]
@@ -104,7 +130,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(1, statistics.TotalReleased);
             Assert.Equal(2, statistics.TotalRequests);
             Assert.Equal(0, statistics.TotalHits);
-            Assert.Equal(1, statistics.TotalCreated);
+            Assert.Equal(2, statistics.TotalCreated);
             Assert.Equal(0, statistics.TotalCreateFailed);
             Assert.Equal(0, statistics.TotalExhausted);
             Assert.Equal(0, statistics.TotalCancelled);
@@ -148,6 +174,133 @@ namespace Xbc.DbAccess.UnitTests.Connections
             // 名额账目：唯一名额由服务后的连接持有
             var semaphore = GetPrivateField<SemaphoreSlim>(manager, "connectionSemaphore");
             Assert.Equal(0, semaphore.CurrentCount);
+        }
+
+        [Fact]
+        public async Task Warmup_WhenManagerDisposedDuringOpen_DiscardsConnectionInsteadOfEnqueue()
+        {
+            // Open 延迟 1 秒，为「预热任务阻塞在打开连接期间管理器完成释放」的竞态窗口建立确定性前提；
+            // 信号量 Dispose 不清零内部计数，CurrentCount 仍读到 MaxPoolSize>0，无复查时预热连接会滞留空闲队列
+            var stubs = new List<StubDbConnection>();
+            var factory = new Mock<DbProviderFactory>();
+            factory.Setup(static f => f.CreateConnection()).Returns(() =>
+            {
+                var stub = new StubDbConnection { OpenDelay = TimeSpan.FromSeconds(1) };
+                lock (stubs)
+                    stubs.Add(stub);
+                return stub;
+            });
+
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            using var manager = new PoolingDbConnectionManager(
+                ConnectionTestHelper.CreatePoolOptions(minPoolSize: 2, maxPoolSize: 10), factory.Object, tracker.Object);
+
+            // 后台线程触发懒预热（WaitAll 阻塞其任务线程），主线程等待预热任务进入 Open 后释放管理器
+            var warmupTask = Task.Run(() => InvokeWarmup(manager));
+
+            var stopwatch = Stopwatch.StartNew();
+            bool openStarted = false;
+            while (!openStarted && stopwatch.ElapsedMilliseconds < 5000)
+            {
+                Thread.Sleep(5);
+                lock (stubs)
+                    openStarted = stubs.Any(s => s.OpenCallCount > 0);
+            }
+            Assert.Contains(stubs, s => s.OpenCallCount > 0);
+
+            manager.Dispose();
+            await warmupTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // 预热连接必须被丢弃而非滞留在已释放管理器的空闲队列
+            var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
+            Assert.Empty(idleConnections);
+
+            lock (stubs)
+                Assert.All(stubs, s => Assert.True(s.DisposeCallCount > 0, "预热连接未被销毁，物理资源泄漏。"));
+        }
+
+        [Fact]
+        public async Task Release_WhenManagerDisposedDuringSessionReset_DiscardsConnectionInsteadOfEnqueue()
+        {
+            // 会话重置延迟 500ms，归还线程在其间管理器完成释放；入队前复查 IsDisposed 后连接被销毁而非滞留
+            var dialect = new Mock<ISqlDialect>();
+            dialect.Setup(static d => d.SessionStateResetCommand).Returns("RESET_SESSION");
+
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            var options = ConnectionTestHelper.CreatePoolOptions(minPoolSize: 0, maxPoolSize: 10);
+            using var manager = new PoolingDbConnectionManager(options, factory.Object, tracker.Object, dialect.Object);
+
+            var connection = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            var stub = (StubDbConnection)connection.UnderlyingConnection;
+            stub.CommandStub.NonQueryDelay = TimeSpan.FromMilliseconds(500);
+
+            // 后台线程归还（归还流程阻塞在会话重置），主线程等重置命令开始后释放管理器
+            var releaseTask = Task.Run(() => manager.Release(connection));
+
+            var stopwatch = Stopwatch.StartNew();
+            while (stub.CommandStub.NonQueryLog.Count == 0 && stopwatch.ElapsedMilliseconds < 5000)
+                Thread.Sleep(5);
+            Assert.NotEmpty(stub.CommandStub.NonQueryLog);
+
+            manager.Dispose();
+            await releaseTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // 归还中的连接必须被销毁而非滞留在已释放管理器的空闲队列
+            var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
+            Assert.Empty(idleConnections);
+            Assert.True(connection.IsDisposed);
+        }
+
+        [Fact]
+        public void Warmup_PrecreatedConnectionsEnterIdleAsRecycledState()
+        {
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            using var manager = new PoolingDbConnectionManager(
+                ConnectionTestHelper.CreatePoolOptions(minPoolSize: 2, maxPoolSize: 5), factory.Object, tracker.Object);
+
+            InvokeWarmup(manager);
+
+            // 预热连接未经借用直接入库，入队前应置已回收状态与入池语义一致（此前为 Active）
+            var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
+            Assert.Equal(2, idleConnections.Count);
+            Assert.All(idleConnections, c => Assert.True(c.IsRecycled, "预热连接入库时未置已回收状态。"));
+        }
+
+        [Fact]
+        public async Task CleanupIdleConnections_WhenInventoryBelowMinPoolSize_RefillsAsynchronously()
+        {
+            // Open 延迟 300ms：回补创建慢于清理返回，使「库存清空」断言有稳定的观测窗口
+            var factory = new Mock<DbProviderFactory>();
+            factory.Setup(static f => f.CreateConnection())
+                .Returns(static () => new StubDbConnection { OpenDelay = TimeSpan.FromMilliseconds(300) });
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            // MaxLifetime 压到 1 秒使预热库存整体超龄，清理不受 MinPoolSize 下限保护会清空库存
+            var options = ConnectionTestHelper.CreatePoolOptions(
+                minPoolSize: 3, maxPoolSize: 10, maxLifetime: TimeSpan.FromSeconds(1));
+            using var manager = new PoolingDbConnectionManager(options, factory.Object, tracker.Object);
+
+            InvokeWarmup(manager);
+            var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
+            Assert.Equal(3, idleConnections.Count);
+
+            // 等待预热库存整体超龄后触发清理：超龄连接无条件淘汰，库存清零
+            await Task.Delay(1200);
+            InvokeCleanupIdleConnections(manager);
+            Assert.Empty(idleConnections);
+
+            // 清理末尾异步回补至 MinPoolSize 下限
+            var refillWait = Stopwatch.StartNew();
+            while (idleConnections.Count < 3 && refillWait.ElapsedMilliseconds < 10000)
+                Thread.Sleep(20);
+
+            Assert.Equal(3, idleConnections.Count);
+            Assert.All(idleConnections, c => Assert.True(c.IsRecycled, "回补连接入库时未置已回收状态。"));
         }
     }
 }
