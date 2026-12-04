@@ -113,6 +113,9 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
 
             Assert.NotNull(leak.TrackingInfo.AcquireStackTrace);
             Assert.Contains(nameof(LeakedConnectionTests), leak.TrackingInfo.AcquireStackTrace);
+            // 库自身帧（管理器/追踪器）已按命名空间过滤，堆栈不含库内类型名
+            Assert.DoesNotContain(nameof(DefaultDbConnectionManager), leak.TrackingInfo.AcquireStackTrace);
+            Assert.DoesNotContain(nameof(DefaultDbConnectionTracker), leak.TrackingInfo.AcquireStackTrace);
         }
 
         /// <summary>

@@ -145,7 +145,7 @@ namespace Xbc.DbAccess.Diagnostics
         }
 
         /// <summary>
-        /// 获取当前堆栈信息，跳过追踪器自身的调用帧，最多记录指定帧数。
+        /// 获取当前堆栈信息，跳过库自身帧（追踪器与各管理器/连接类型），最多记录指定帧数。
         /// </summary>
         /// <param name="maxFrames">最大记录帧数，默认值为 10。</param>
         /// <returns>堆栈文本，无法获取时为 null。</returns>
@@ -162,9 +162,12 @@ namespace Xbc.DbAccess.Diagnostics
 
                 foreach (var frame in frames)
                 {
-                    // 跳过追踪器自身帧（GetStackTrace 与各 Mark* 方法）：
-                    // 按声明类型过滤而非 skipFrames 计数，对 JIT 内联免疫（被内联的帧不出现在栈回溯中）
-                    if (frame.GetMethod()?.DeclaringType == typeof(DefaultDbConnectionTracker))
+                    // 跳过库自身帧（借出路径的库内帧对泄漏定位是噪音），过滤后首帧即借用者代码，
+                    // 消费方无需再按文本解析堆栈：StackFrame.ToString 对异步状态机帧输出
+                    // "MoveNext at offset ..." 而非 "at 类型.方法" 形式，字符串匹配不可靠；
+                    // 按定义程序集过滤而非命名空间前缀/帧计数：命名空间匹配会误伤同名前缀的消费方代码
+                    // （如本库测试项目），帧计数对 JIT 内联敏感（被内联的帧不出现在栈回溯中）
+                    if (frame.GetMethod()?.DeclaringType?.Assembly == typeof(DefaultDbConnectionTracker).Assembly)
                         continue;
 
                     sb.AppendLine(frame.ToString());

@@ -210,15 +210,17 @@ int ReleaseAll(ConcurrentDictionary<Guid, ScopeEntry> container)
     return released;
 }
 
-// 从获取堆栈中取第一帧库外（借用者）代码帧展示：库内帧（at Xbc.DbAccess. 开头）对泄漏定位无价值；
-// 未开启堆栈记录时 AcquireStackTrace 为 null（其他工厂也可能注册进泄漏快照），返回空串防 NRE
+// 泄漏堆栈展示：库侧 GetStackTrace 已过滤库内帧，此处取第一个带源文件信息的业务帧——
+// async 基础设施帧（AsyncTaskMethodBuilder.Start 等）穿插在异步调用链中且无文件信息，
+// 格式固定为 "<filename unknown>:0:0"，按此占位符跳过；未开启堆栈记录时 AcquireStackTrace
+// 为 null（其他工厂也可能注册进泄漏快照），返回空串防 NRE
 static string FirstBorrowerFrame(string stackTrace)
 {
     return string.IsNullOrEmpty(stackTrace)
         ? ""
         : stackTrace.Split('\n')
             .Select(line => line.Trim())
-            .FirstOrDefault(line => line.Length > 0 && !line.Contains("at Xbc.DbAccess.")) ?? "";
+            .FirstOrDefault(line => line.Length > 0 && !line.Contains("<filename unknown>")) ?? "";
 }
 
 // 6. 诊断快照接口：池化统计（含取消/创建失败）+ OTel 指标聚合 + 泄漏快照
