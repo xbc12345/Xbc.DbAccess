@@ -12,8 +12,8 @@ namespace Xbc.DbAccess.IntegrationTests
     /// SQL Server 与 MySQL 的原生 bulk 路径把行数据物化为 <see cref="System.Data.DataTable"/>，
     /// DataTable 建列类型须与行值运行时类型一致——若建列用属性域 ClrType（byte[]）而行值是转换产物（string），
     /// Rows.Add 即抛 ArgumentException（客户端失败，未触库）。
-    /// <para>bulk 上下文的列 CLR 类型对齐为「实际绑定类型」（列级转换器列取 ConvertTo 方法返回类型，
-    /// 全局转换器列经实体集合探测产物类型），三条方言路径均成功写入；
+    /// <para>bulk 上下文的列 CLR 类型对齐为「实际绑定类型」（转换器列——列级与全局——经实体集合探测产物类型，
+    /// 接口签名的返回类型为 object 无法静态确定），三条方言路径均成功写入；
     /// PostgreSQL 的 COPY 按行值运行时类型（string → text）流式写入，行为不变。</para>
     /// 建表列类型与转换器存储形态匹配（文本列：text / nvarchar / varchar），保证单条插入与 COPY 路径的存储正确。
     /// </summary>
@@ -174,10 +174,10 @@ namespace Xbc.DbAccess.IntegrationTests
         }
 
         /// <summary>回归用列级转换器：byte[] 属性域 ↔ string（base64）存储域双向转换。</summary>
-        public sealed class Base64TextConverter
+        public sealed class Base64TextConverter : IDbValueConverter<byte[]>
         {
             /// <summary>属性域 → 存储域：字节转 base64 文本。</summary>
-            public string ConvertTo(byte[] value)
+            public object ConvertTo(byte[] value)
             {
                 return Convert.ToBase64String(value);
             }

@@ -1,4 +1,4 @@
-﻿using Npgsql;
+using Npgsql;
 using System.Data.Common;
 
 namespace Xbc.DbAccess.Npgsql

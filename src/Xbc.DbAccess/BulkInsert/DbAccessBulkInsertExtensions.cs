@@ -10,11 +10,11 @@ namespace Xbc.DbAccess
     {
         /// <summary>
         /// bulk 插入行数据，返回已插入的行数。
-        /// <para>方言有原生批量写入 API 时走原生路径，否则回退批量 INSERT（多值 INSERT 自动分批，或事务内逐条 + 命令复用）。
-        /// 行值须已转换为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与列集一一对应；自增列不回填生成的 ID；
-        /// 整批在事务中执行（已有活动事务时嵌套为保存点子事务），<paramref name="options"/> 仅原生路径生效。</para>
-        /// <para>原生路径行为边界随方言不同，如 SQL Server 的 SqlBulkCopy 默认不校验 CHECK/FK 约束、不触发触发器，
-        /// PostgreSQL 的 COPY 强制校验约束，跨方言迁移须留意。</para>
+        /// <para>方言有原生批量 API 时走原生路径，否则回退批量 INSERT（多值自动分批，或事务内逐条 + 命令复用）。
+        /// 行值须为数据库值（null 统一为 <see cref="DBNull"/>），数组长度与列集一一对应；自增列不回填生成的 ID。
+        /// 整批在事务中执行（已有活动事务时嵌套为保存点子事务）；<paramref name="options"/> 仅原生路径生效。
+        /// 原生路径行为边界随方言不同（如 SqlBulkCopy 默认不校验 CHECK/FK 约束、不触发触发器）；
+        /// 自定义 <see cref="IDbAccess"/> 实现（如装饰器）在逐条回退路径下退化为逐次独立执行。</para>
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="context">bulk 插入上下文（目标表、列集与行数据）。</param>
@@ -160,8 +160,10 @@ namespace Xbc.DbAccess
 
             long totalAffectedRows = 0;
 
+            // 自定义 IDbAccess 实现（如装饰器）无租约优化可用，优雅降级为逐次独立执行；
+            // 租约为 null 时执行分发助手走接口路径，正确性不变，仅失去命令与参数复用
             using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
-            using (var insertCommand = ((DbAccess)dbAccess).CreateReusableCommand())
+            using (var insertCommand = (dbAccess as DbAccess)?.CreateReusableCommand())
             {
                 foreach (var row in context.Rows)
                 {
@@ -173,7 +175,9 @@ namespace Xbc.DbAccess
                         parameters[c].Value = row[c] ?? DBNull.Value;
                     }
 
-                    totalAffectedRows += await insertCommand.Owner.ExecuteNonQueryAsync(insertCommand, sql, parameters, cancellationToken).ConfigureAwait(false);
+                    totalAffectedRows += insertCommand != null
+                        ? await insertCommand.ExecuteNonQueryAsync(sql, parameters, cancellationToken).ConfigureAwait(false)
+                        : await dbAccess.ExecuteNonQueryAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
                 }
 
                 transaction.Commit();

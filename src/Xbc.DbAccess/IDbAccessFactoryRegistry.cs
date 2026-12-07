@@ -1,7 +1,11 @@
-﻿namespace Xbc.DbAccess
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库访问工厂注册表，用于多数据库场景下按名称注册与解析 <see cref="IDbAccessFactory"/>。
+    /// <para>通过 DI（<see cref="DbAccessServiceCollectionExtensions.AddDbAccess(IServiceCollection, string, IDbAccessFactory)"/> 等重载）创建的注册表在容器释放时统一释放所辖工厂（登记即托管），
+    /// 调用方无需自行释放；经 <see cref="Register"/> 运行期登记的工厂同样纳入释放范围。</para>
     /// </summary>
     public interface IDbAccessFactoryRegistry
     {

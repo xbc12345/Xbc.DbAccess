@@ -164,6 +164,29 @@ namespace Xbc.DbAccess.UnitTests.Common
             _asyncLock.Dispose(); // Should not throw
         }
 
+        [Fact]
+        public void ReleaserDispose_AfterLockDisposed_DoesNotThrow()
+        {
+            // 管理器随宿主（如 DbAccess）释放而销毁锁时，在途调用者可能已持有释放器，
+            // 其后续 Dispose 归还信号量不得抛异常，否则异常从 using 释放路径逃逸到调用方
+            var releaser = _asyncLock.Lock();
+            _asyncLock.Dispose();
+
+            var exception = Record.Exception(() => releaser.Dispose());
+            Assert.Null(exception);
+        }
+
+        [Fact]
+        public async Task ReleaserDispose_AfterLockDisposed_InFlightCaller_DoesNotThrow()
+        {
+            // 模拟在途调用：持有锁期间锁被销毁，释放器晚于锁销毁到达
+            var releaser = await _asyncLock.LockAsync();
+            _asyncLock.Dispose();
+
+            var exception = Record.Exception(() => releaser.Dispose());
+            Assert.Null(exception);
+        }
+
         #endregion
 
         #region 超时与 Dispose 守卫补测

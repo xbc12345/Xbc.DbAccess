@@ -26,11 +26,6 @@ namespace Xbc.DbAccess
             this.owner = owner ?? throw new ArgumentNullException(nameof(owner));
         }
 
-        /// <summary>
-        /// 所属的数据库访问实例。
-        /// </summary>
-        internal DbAccess Owner => owner;
-
 #if DEBUG
         /// <summary>
         /// 当前持有的命令，仅供单元测试断言复用行为。
@@ -148,6 +143,24 @@ namespace Xbc.DbAccess
 
             return false;
         }
+
+        /// <summary>
+        /// 经执行核心执行非查询 SQL（命令复用由本租约承担），返回受影响的行数。
+        /// </summary>
+        /// <param name="sql">SQL 语句。</param>
+        /// <param name="parameters">参数数组。</param>
+        /// <param name="cancellationToken">取消令牌。</param>
+        internal Task<int> ExecuteNonQueryAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+            => owner.ExecuteNonQueryAsync(this, sql, parameters, cancellationToken);
+
+        /// <summary>
+        /// 经执行核心执行查询 SQL（命令复用由本租约承担），返回结果集中第一行第一列的值。
+        /// </summary>
+        /// <param name="sql">SQL 语句。</param>
+        /// <param name="parameters">参数数组。</param>
+        /// <param name="cancellationToken">取消令牌。</param>
+        internal Task<object> ExecuteScalarAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+            => owner.ExecuteScalarAsync(this, sql, parameters, cancellationToken);
 
         /// <summary>
         /// 释放复用的命令；连接由执行核心按执行时的上下文解析与归还，不在本类管理范围。

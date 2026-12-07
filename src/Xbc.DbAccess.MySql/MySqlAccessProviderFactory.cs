@@ -1,4 +1,4 @@
-﻿using MySqlConnector;
+using MySqlConnector;
 using System.Data.Common;
 
 namespace Xbc.DbAccess.MySql

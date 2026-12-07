@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;
 using Xunit;

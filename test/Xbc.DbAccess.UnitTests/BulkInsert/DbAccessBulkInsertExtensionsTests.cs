@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using Xbc.DbAccess.UnitTests.Entity;
 using Xunit;
 
@@ -137,6 +139,82 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             Assert.Equal(1L, await DbAccess.ExecuteScalarAsync("SELECT COUNT(*) FROM L2Users"));
+        }
+
+        [Fact]
+        public async Task BulkInsert_CustomIdbAccessDecorator_FallbackPathDegradesGracefully()
+        {
+            // 自定义 IDbAccess 实现（装饰器委托框架实例）走逐条回退路径时不应硬转换抛 InvalidCastException，
+            // 优雅降级为逐次独立命令执行（无命令复用优化），插入结果与框架实现一致
+            var decorator = new DelegatingDbAccess((DbAccess)Factory.Create());
+            var rows = new List<object[]>
+            {
+                new object[] { 1, "Alice", 20 },
+                new object[] { 2, "Bob", 21 }
+            };
+
+            var affectedRows = await decorator.BulkInsertAsync(CreateContext(rows));
+
+            Assert.Equal(2, affectedRows);
+            Assert.Equal(2L, await DbAccess.ExecuteScalarAsync("SELECT COUNT(*) FROM L2Users"));
+            Assert.Equal("Bob", await DbAccess.ExecuteScalarAsync("SELECT Name FROM L2Users WHERE Id = 2"));
+
+            decorator.Dispose();
+        }
+
+        /// <summary>
+        /// 测试用 IDbAccess 装饰器：全成员委托给内部实现，模拟用户把框架实例包装进自己架构的场景。
+        /// </summary>
+        private sealed class DelegatingDbAccess : IDbAccess
+        {
+            private readonly IDbAccess inner;
+
+            public DelegatingDbAccess(IDbAccess inner)
+            {
+                this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            }
+
+            public DbAccessProviderFactory ProviderFactory => inner.ProviderFactory;
+
+            public IDbAccessFactory Factory => inner.Factory;
+
+            public int? CommandTimeout
+            {
+                get => inner.CommandTimeout;
+                set => inner.CommandTimeout = value;
+            }
+
+            public Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
+                => inner.BeginConnectionScopeAsync(cancellationToken);
+
+            public Task<DbTransaction> BeginTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
+                => inner.BeginTransactionAsync(isolationLevel, cancellationToken);
+
+            public Task<int> ExecuteNonQueryAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteNonQueryAsync(sql, parameters, cancellationToken);
+
+            public Task<int> ExecuteNonQueryAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteNonQueryAsync(sql, commandType, parameters, cancellationToken);
+
+            public Task<object> ExecuteScalarAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteScalarAsync(sql, parameters, cancellationToken);
+
+            public Task<object> ExecuteScalarAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteScalarAsync(sql, commandType, parameters, cancellationToken);
+
+            public Task<DbDataReader> ExecuteReaderAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteReaderAsync(sql, parameters, cancellationToken);
+
+            public Task<DbDataReader> ExecuteReaderAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteReaderAsync(sql, commandType, parameters, cancellationToken);
+
+            public Task<DataSet> ExecuteDataSetAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteDataSetAsync(sql, parameters, cancellationToken);
+
+            public Task<DataSet> ExecuteDataSetAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default)
+                => inner.ExecuteDataSetAsync(sql, commandType, parameters, cancellationToken);
+
+            public void Dispose() => inner.Dispose();
         }
     }
 }

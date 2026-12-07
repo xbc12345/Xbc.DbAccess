@@ -193,6 +193,55 @@ namespace Xbc.DbAccess.UnitTests
             Assert.Throws<InvalidOperationException>(() => sp.GetRequiredService<IDbAccessFactoryRegistry>());
         }
 
+        [Fact]
+        public void GetFactory_未注册名称_异常信息附已注册名称列表()
+        {
+            // 名称区分大小写（Ordinal），多库场景名字拼写/大小写踩点时错误信息须能自纠
+            var services = new ServiceCollection();
+            services.AddDbAccess("OrderDb", SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"));
+            services.AddDbAccess("LogDb", SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"));
+
+            using var sp = services.BuildServiceProvider();
+            var registry = sp.GetRequiredService<IDbAccessFactoryRegistry>();
+
+            var exception = Assert.Throws<InvalidOperationException>(() => registry.GetFactory("Orderdb"));
+
+            Assert.Contains("OrderDb", exception.Message);
+            Assert.Contains("LogDb", exception.Message);
+        }
+
+        #endregion
+
+        #region 容器释放传导
+
+        [Fact]
+        public void AddDbAccess_容器释放_默认工厂随容器释放()
+        {
+            var services = new ServiceCollection();
+            var factory = SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:");
+            services.AddDbAccess(factory);
+
+            var sp = services.BuildServiceProvider();
+            sp.GetRequiredService<IDbAccessFactory>();
+            sp.Dispose();
+
+            Assert.True(((DbAccessFactoryBase)factory).IsDisposed);
+        }
+
+        [Fact]
+        public void AddDbAccess_容器释放_命名工厂随容器释放()
+        {
+            var services = new ServiceCollection();
+            var namedFactory = SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:");
+            services.AddDbAccess("order", namedFactory);
+
+            var sp = services.BuildServiceProvider();
+            sp.GetRequiredService<IDbAccessFactoryRegistry>().GetFactory("order");
+            sp.Dispose();
+
+            Assert.True(((DbAccessFactoryBase)namedFactory).IsDisposed);
+        }
+
         #endregion
     }
 }

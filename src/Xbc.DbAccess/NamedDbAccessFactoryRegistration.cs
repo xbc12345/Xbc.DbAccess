@@ -1,4 +1,4 @@
-﻿namespace Xbc.DbAccess
+namespace Xbc.DbAccess
 {
     /// <summary>
     /// 命名数据库访问工厂注册项，用于 DI 容器收集所有命名工厂。

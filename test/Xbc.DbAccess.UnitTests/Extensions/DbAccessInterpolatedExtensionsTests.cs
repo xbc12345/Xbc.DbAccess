@@ -166,7 +166,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
                 () => DbAccessInterpolatedExtensions.BuildInterpolated(
                     CreateDbAccessStub().Object, FormattableStringFactory.Create("{3}", new object[] { 1 })));
 
-            Assert.Contains("超出值数组长度", ex.Message);
+            Assert.Contains("超出提供的值个数", ex.Message);
         }
 
         [Fact]
@@ -268,6 +268,19 @@ namespace Xbc.DbAccess.UnitTests.Extensions
                 dbAccess.Object, $"SELECT COUNT(*) FROM T WHERE A = {1}");
 
             Assert.Equal(42, result);
+        }
+
+        [Fact]
+        public void BuildInterpolated_OversizedHoleNumber_ThrowsFriendlyError()
+        {
+            // 手搭骨架的超长数字串：TryParse 拦截而非原始 OverflowException（先于范围检查执行）
+            var dbAccess = CreateDbAccessStub();
+            var skeleton = FormattableStringFactory.Create("{99999999999999}", new object[] { 1 });
+
+            var exception = Assert.Throws<ArgumentException>(() =>
+                DbAccessInterpolatedExtensions.BuildInterpolated(dbAccess.Object, skeleton));
+
+            Assert.Contains("插值孔编号", exception.Message);
         }
 
         #endregion

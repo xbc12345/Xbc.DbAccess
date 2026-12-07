@@ -171,7 +171,16 @@ namespace Xbc.DbAccess
                 if (Interlocked.CompareExchange(ref disposeState, 1, 0) == 1)
                     return;
 
-                semaphore.Release();
+                try
+                {
+                    semaphore.Release();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // 锁随宿主释放而销毁时，在途调用者可能已持有释放器，
+                    // 归还动作晚于锁销毁到达，吞掉 ODE 与连接池 ReleaseLicenseSafely 同语义，
+                    // 避免异常从 using 释放路径逃逸掩盖调用方的原始异常
+                }
             }
         }
     }

@@ -1,4 +1,4 @@
-﻿using System.Data.Common;
+using System.Data.Common;
 
 #if NETFRAMEWORK
 using System.Data.SqlClient;

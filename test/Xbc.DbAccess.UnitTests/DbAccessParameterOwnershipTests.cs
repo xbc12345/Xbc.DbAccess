@@ -6,12 +6,22 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
+    /// 共享带归属校验模拟管道（静态注入钩子）的测试集合：集合内测试类串行执行，
+    /// 避免并行测试类改写 ThrowOnConfigure 等共享静态导致互相误伤。
+    /// </summary>
+    [CollectionDefinition("OwnershipFakePipeline")]
+    public class OwnershipFakePipelineCollection
+    {
+    }
+
+    /// <summary>
     /// 一次性执行的命令失败路径测试：装配失败、DataSet 填充失败与读取器命令释放失败时，
     /// 命令须释放且参数归属解除（连接不因命令释放失败而泄漏），调用方参数数组可再次提交。
     /// <para>参数跨集合提交会被部分真实驱动拒绝（SqlClient），SQLite 不校验归属，
     /// 契约行为以带归属校验的模拟管道复现；失败经 ConfigureCommand 覆写、参数添加、
     /// 适配器 Fill 与命令 Dispose 四个注入点触发。</para>
     /// </summary>
+    [Collection("OwnershipFakePipeline")]
     public class DbAccessParameterOwnershipTests
     {
         private const string InsertSql = "INSERT INTO t (c0, c1) VALUES (@p_0, @p_1)";
@@ -293,6 +303,9 @@ namespace Xbc.DbAccess.UnitTests
         /// <summary>置 true 时下一次 ConfigureCommand 抛出，模拟提供程序级配置失败。</summary>
         public static bool ThrowOnConfigure { get; set; }
 
+        /// <summary>置为非 null 时每次 ConfigureCommand 先回调该委托（测试捕获装配出的命令实例，执行后断言装配结果）。</summary>
+        public static Action<DbCommand> ConfigureCapture { get; set; }
+
         private OwnershipFakeProviderFactory()
         {
         }
@@ -308,6 +321,8 @@ namespace Xbc.DbAccess.UnitTests
 
         public override void ConfigureCommand(DbCommand command)
         {
+            ConfigureCapture?.Invoke(command);
+
             if (ThrowOnConfigure)
                 throw new InvalidOperationException("模拟命令装配失败。");
         }
@@ -450,12 +465,19 @@ namespace Xbc.DbAccess.UnitTests
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior) => new OwnershipFakeDbDataReader();
 
-        public override int ExecuteNonQuery() => 0;
-
         public override object ExecuteScalar() => 1;
 
         /// <summary>置 true 时 Dispose 抛出，模拟驱动命令释放失败。</summary>
         public static bool ThrowOnDispose { get; set; }
+
+        /// <summary>置为非 null 时 ExecuteNonQuery 先执行该委托（模拟驱动执行完成后写回输出参数值），再返回受影响行数。</summary>
+        public static Action<System.Data.Common.DbParameterCollection> ExecuteNonQueryOutputWriter { get; set; }
+
+        public override int ExecuteNonQuery()
+        {
+            ExecuteNonQueryOutputWriter?.Invoke(parameterCollection);
+            return 0;
+        }
 
         protected override void Dispose(bool disposing)
         {

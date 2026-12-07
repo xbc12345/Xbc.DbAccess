@@ -516,7 +516,9 @@ using var db = factory.Create();
 
 - 命名注册只注册 `IDbAccessFactoryRegistry`，不提供默认的 `IDbAccessFactory` / `IDbAccess` 注入；如需默认数据库，再额外调用一次不带名称的 `AddXxxDbAccess` 重载
 - `_factoryProvider.Names` 可枚举所有已注册的数据库名称
-- 名称需唯一，重复注册同一名称在构建工厂提供器或调用 `Register` 时抛出 `InvalidOperationException`
+- 名称需唯一且**区分大小写**（`"PrimaryDb"` 与 `"primarydb"` 是两个不同的注册名），重复注册同一名称在构建工厂提供器或调用 `Register` 时抛出 `InvalidOperationException`
+- 同一连接字符串注册多个命名工厂时，每个工厂各自维护独立的连接池，物理连接数会随工厂数放大；无必要请复用同一工厂
+- **跨库无分布式事务**：不同命名库的实例相互独立，框架不提供跨库事务或两阶段提交；在多个库上分别开启事务时各自独立提交/回滚，跨库一致性须由应用层自行保证（如补偿、幂等设计）
 - 多数据库场景下，每个 `IDbAccess` 实例独立管理自己的连接，确保用完释放
 
 ### 3.6 在单例服务中使用 IDbAccessFactory

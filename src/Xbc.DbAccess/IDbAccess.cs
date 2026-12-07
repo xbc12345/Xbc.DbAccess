@@ -4,8 +4,8 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库访问核心接口，提供 SQL 执行、连接作用域与事务管理能力。
-    /// <para>封装连接获取/释放、命令创建与执行等底层细节，各成员的连接生命周期约定见成员说明。</para>
+    /// 数据库访问接口，提供 SQL 执行、连接作用域与事务管理能力，实例由数据库访问工厂创建。
+    /// <para>连接获取/释放与命令创建由框架托管，各成员的连接生命周期约定见成员说明。</para>
     /// </summary>
     public interface IDbAccess : IDisposable
     {
@@ -18,6 +18,11 @@ namespace Xbc.DbAccess
         /// 数据库访问工厂。
         /// </summary>
         IDbAccessFactory Factory { get; }
+
+        /// <summary>
+        /// 默认命令超时时间（秒），null（默认）时使用提供程序驱动默认值。
+        /// </summary>
+        int? CommandTimeout { get; set; }
 
         /// <summary>
         /// 开启连接作用域，作用域内的多个操作共享同一连接。

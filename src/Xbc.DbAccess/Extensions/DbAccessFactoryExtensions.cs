@@ -17,7 +17,9 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(factory, nameof(factory));
 
             var connection = factory.ProviderFactory.DbProviderFactory.CreateConnection();
-            connection.ConnectionString = factory.ConnectionManager.ConnectionString;
+            if (connection != null)
+                connection.ConnectionString = factory.ConnectionManager.ConnectionString;
+
             return connection;
         }
     }

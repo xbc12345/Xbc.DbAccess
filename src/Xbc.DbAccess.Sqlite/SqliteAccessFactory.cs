@@ -1,4 +1,4 @@
-﻿namespace Xbc.DbAccess.Sqlite
+namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
     /// SQLite 数据库访问工厂。

@@ -1,4 +1,4 @@
-﻿namespace Xbc.DbAccess.Npgsql
+namespace Xbc.DbAccess.Npgsql
 {
     /// <summary>
     /// PostgreSQL 数据库访问工厂。

@@ -1,4 +1,4 @@
-﻿namespace Xbc.DbAccess.Diagnostics
+namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
     /// DbAccess 指标选项，经 <c>AddDbAccessMetrics</c> 注册配置，在首次解析数据库访问工厂时应用。

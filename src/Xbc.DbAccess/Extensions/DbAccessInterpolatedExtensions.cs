@@ -167,9 +167,12 @@ namespace Xbc.DbAccess
                         continue;
                     }
 
-                    var holeNumber = int.Parse(format.Substring(numberStart, scan - numberStart));
+                    var numberText = format.Substring(numberStart, scan - numberStart);
+                    if (!int.TryParse(numberText, out var holeNumber))
+                        throw new ArgumentException($"插值孔编号 '{numberText}' 超出 32 位整数范围，插值 SQL 非法。", nameof(interpolatedSql));
+
                     if (holeNumber >= args.Length)
-                        throw new ArgumentException($"插值孔编号 {holeNumber} 超出值数组长度（{args.Length}），FormattableString 骨架与值数组不一致。", nameof(interpolatedSql));
+                        throw new ArgumentException($"插值孔编号 {holeNumber} 超出提供的值个数（{args.Length}），插值 SQL 非法。", nameof(interpolatedSql));
 
                     var baseName = $"{InterpolatedParameterBaseName}_{holeNumber}";
                     sb.Append(parameterBuilder.GetParameterName(baseName));
@@ -182,7 +185,7 @@ namespace Xbc.DbAccess
                     }
 
                     if (scan >= format.Length)
-                        throw new ArgumentException("插值孔缺少闭花括号，FormattableString 骨架非法。", nameof(interpolatedSql));
+                        throw new ArgumentException("插值孔缺少闭花括号，插值 SQL 非法。", nameof(interpolatedSql));
 
                     i = scan + 1;
                     continue;

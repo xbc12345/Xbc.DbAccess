@@ -1,4 +1,4 @@
-﻿namespace Xbc.DbAccess.MySql
+namespace Xbc.DbAccess.MySql
 {
     /// <summary>
     /// MySQL 数据库访问工厂。

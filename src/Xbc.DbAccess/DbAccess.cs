@@ -8,10 +8,12 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库访问实现，由数据库访问工厂创建；方言差异由方言组件集承载，本类无方言分支。
-    /// <para>连接与事务经 AsyncLocal 上下文路由到当前异步调用链，执行入口在返回 Task 前同步初始化上下文，
-    /// 写入若发生在 async 方法内部会随方法返回而丢失。</para>
+    /// <para>连接与事务经 AsyncLocal 上下文路由到当前异步调用链；执行入口在返回 Task 前同步初始化上下文，
+    /// async 方法内的写入会随方法返回而丢失。</para>
     /// <para>注意：同一实例禁止以 Task.WhenAll 等方式并发开启事务，分叉的异步流共享执行上下文，
-    /// 并发事务会在共享事务栈上相互嵌套为保存点父子事务，产生部分提交；需要并行时请使用独立实例。</para>
+    /// 并发事务会在共享事务栈上相互嵌套为保存点父子事务，产生部分提交；事务或连接作用域内同样禁止
+    /// 并发执行，分叉的异步流共享同一连接，并发命令会被驱动拒绝（如要求 MARS、读取器占用冲突）。
+    /// 需要并行时请使用独立实例。</para>
     /// </summary>
     internal sealed class DbAccess : DisposableBase, IDbAccess
     {
@@ -56,9 +58,14 @@ namespace Xbc.DbAccess
         // 使用 AsyncLocal 支持异步上下文传播
         private readonly AsyncLocal<DbAccessContext> dbAccessContexts = new AsyncLocal<DbAccessContext>();
 
-        // 以弱引用跟踪所有数据库访问上下文，分叉的异步流结束后其上下文可被回收，
-        // 避免长生命周期实例上上下文只增不减导致内存持续增长；主干上下文由 AsyncLocal 持强引用不会被误回收
-        private readonly ConcurrentBag<WeakReference<DbAccessContext>> allContexts = new ConcurrentBag<WeakReference<DbAccessContext>>();
+        // 以弱引用登记所有上下文供 Dispose 排空；分叉的异步流结束后上下文可被回收，登记表不随请求量无限增长
+        private readonly ConcurrentDictionary<int, WeakReference<DbAccessContext>> allContexts = new ConcurrentDictionary<int, WeakReference<DbAccessContext>>();
+
+        // 上下文登记序号（原子递增），作登记表唯一键
+        private int contextSequence;
+
+        // 清扫基线（上次清扫后的登记表规模）：登记使规模达到基线两倍时清扫一次；并发竞态下清扫幂等，多触发无碍
+        private int sweepBaseline = 64;
 
         private readonly IDbConnectionTracker connectionTracker;
 
@@ -77,6 +84,9 @@ namespace Xbc.DbAccess
         /// 数据库访问工厂。
         /// </summary>
         public IDbAccessFactory Factory => factory;
+
+        /// <inheritdoc />
+        public int? CommandTimeout { get; set; }
 
         /// <summary>
         /// 初始化数据库访问实例。
@@ -97,7 +107,11 @@ namespace Xbc.DbAccess
         /// <para>AsyncLocal 的写入必须发生在调用者（返回 Task 前）的执行上下文中：若放入 async 方法内部，写入会随方法返回而丢失，
         /// 导致事务与作用域内的后续执行无法路由事务连接，因此所有开启上下文的入口均在 async 逻辑之前同步调用本方法。</para>
         /// </summary>
+#if DEBUG
+        internal void EnsureDbAccessContext()
+#else
         private void EnsureDbAccessContext()
+#endif
         {
             if (dbAccessContexts.Value == null)
             {
@@ -107,9 +121,34 @@ namespace Xbc.DbAccess
                     TransactionManager = new NestedDbTransactionManager(factory.ConnectionManager, ProviderFactory.SqlDialect.Savepoint),
                 };
 
-                // 初始化当前线程（AsyncLocal）的上下文，并跟踪到 allContexts 以便释放时统一释放（弱引用，见字段说明）
+                // 初始化当前线程（AsyncLocal）的上下文，并登记到 allContexts 以便释放时统一释放（弱引用 + 惰性清扫，见字段说明）
                 dbAccessContexts.Value = context;
-                allContexts.Add(new WeakReference<DbAccessContext>(context));
+                var sequence = Interlocked.Increment(ref contextSequence);
+                allContexts.TryAdd(sequence, new WeakReference<DbAccessContext>(context));
+
+                // 入口虽然检查过未释放，但从检查到登记完成之间，Dispose 可能在另一线程已经排空结束，
+                // 刚登记的上下文会漏网；所以登记完再补一次检查，若已释放就就地清理刚建的资源并抛 ObjectDisposedException
+                if (IsDisposed)
+                {
+                    dbAccessContexts.Value = null;
+                    context.ConnectionScopeManager.Dispose();
+                    context.TransactionManager.Dispose();
+                    throw new ObjectDisposedException(GetType().ToString());
+                }
+
+                // 死引用惰性清扫：仅移除目标已回收的弱引用，活引用原地保留，
+                // 与 Dispose 排空（活引用照常释放）、并发登记互不干扰
+                if (allContexts.Count >= sweepBaseline * 2)
+                {
+                    foreach (var pair in allContexts)
+                    {
+                        // TryGetTarget 返回 false 说明弱引用的目标上下文已被 GC 回收（死引用），从登记簿移除
+                        if (!pair.Value.TryGetTarget(out _))
+                            allContexts.TryRemove(pair.Key, out _);
+                    }
+
+                    sweepBaseline = allContexts.Count;
+                }
             }
         }
 
@@ -146,6 +185,8 @@ namespace Xbc.DbAccess
         #region 连接作用域和事务
         /// <summary>
         /// 开启连接作用域。
+        /// <para>并发警示：同一实例上分叉的异步流（Task.WhenAll 等）共享同一上下文，作用域内禁止并发开启或并发执行，
+        /// 需要并行时请使用独立实例。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         public Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
@@ -166,6 +207,8 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 开启事务。
+        /// <para>并发警示：同一实例上分叉的异步流（Task.WhenAll 等）共享同一上下文，并发开启的事务会相互嵌套为保存点父子事务产生部分提交，
+        /// 需要并行时请使用独立实例。</para>
         /// </summary>
         /// <param name="isolationLevel">事务隔离级别。</param>
         /// <param name="cancellationToken">取消令牌。</param>
@@ -220,6 +263,11 @@ namespace Xbc.DbAccess
             {
                 command = connection.CreateCommand(sql, commandType, transaction, parameters);
                 ProviderFactory.ConfigureCommand(command);
+
+                // 应用实例级命令超时（null 时不覆盖驱动默认值）；池维护命令与 bulk 原生路径有各自的超时来源，不经此处
+                if (CommandTimeout.HasValue)
+                    command.CommandTimeout = CommandTimeout.Value;
+
                 return command;
             }
             catch
@@ -765,10 +813,12 @@ namespace Xbc.DbAccess
             if (disposing)
             {
                 // 释放所有线程（异步流）的上下文资源
-                while (allContexts.TryTake(out var contextRef))
+                foreach (var pair in allContexts)
                 {
+                    allContexts.TryRemove(pair.Key, out _);
+
                     // 弱引用目标可能已被回收（分叉的异步流早已结束），跳过即可
-                    if (!contextRef.TryGetTarget(out var context))
+                    if (!pair.Value.TryGetTarget(out var context))
                         continue;
 
                     // 释放连接作用域管理器，作用域内连接的释放异常已由连接包装器内部处理（DisposeInternal）
