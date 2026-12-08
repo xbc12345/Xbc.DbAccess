@@ -49,7 +49,12 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包规则一致，
         /// <c>Register&lt;int?&gt;</c> 与 <c>Register&lt;int&gt;</c> 互为同键）。</typeparam>
-        /// <param name="converter">转换器实例，不能为 null。</param>
+        /// <param name="converter">转换器实例，不能为 null。实例被多线程共享调用，实现须无状态或自行保证线程安全。</param>
+        /// <remarks>
+        /// 数据库 NULL 不做预转换：读取侧 <c>ConvertFrom</c> 原样收到 <see cref="DBNull.Value"/>（非可空值类型属性声明
+        /// ProviderException 等不检查 NULL 的策略时），实现需自行处理 NULL（返回默认值或抛出带上下文的异常）；
+        /// 属性值侧 <c>ConvertTo</c> 的 null 由框架统一映射为 <see cref="DBNull"/>，不会到达转换器。
+        /// </remarks>
         public static void Register<T>(IDbValueConverter<T> converter)
         {
             Guard.ThrowIfNull(converter, nameof(converter));
@@ -74,8 +79,8 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <typeparam name="T">目标属性类型。可空类型按基础类型注册（与查询侧的解包规则一致，
         /// <c>Register&lt;int?&gt;</c> 与 <c>Register&lt;int&gt;</c> 互为同键）。</typeparam>
-        /// <param name="convertFrom">数据库值转换为属性类型值的函数，不能为 null。</param>
-        /// <param name="convertTo">属性类型值转换为数据库值的函数，不能为 null。</param>
+        /// <param name="convertFrom">数据库值转换为属性类型值的委托，不能为 null。数据库 NULL 会以 <see cref="DBNull.Value"/> 原样到达，须自行处理。</param>
+        /// <param name="convertTo">属性类型值转换为数据库值的委托，不能为 null。null 属性值由框架统一映射为 <see cref="DBNull"/>，不会到达本委托。</param> 
         public static void Register<T>(Func<object, T> convertFrom, Func<T, object> convertTo)
         {
             Guard.ThrowIfNull(convertFrom, nameof(convertFrom));

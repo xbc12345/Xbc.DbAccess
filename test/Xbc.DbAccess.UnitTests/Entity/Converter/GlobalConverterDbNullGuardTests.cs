@@ -13,7 +13,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// 转换器委托，由转换器实现决定处置（映射哨兵值或抛业务异常），注册表不做 DBNull 转换（与列级转换器一致）。</para>
     /// <para>未守卫的委托实现收到 DBNull 后拆箱抛 InvalidCastException（拆箱失败，无属性定位），这是使用转换器
     /// 的固有代价；可空值类型与引用类型列解析为 SkipAssignment，DBNull 在赋值分派处被守卫，不进转换器。</para>
-    /// <para>对照：StringValueConverter 基类在 ConvertFrom 显式处理 null/DBNull（映射 null 不抛）；引用类型列经 SkipAssignment 守卫 DBNull 不进转换器。</para>
+    /// <para>对照：转换器实现自行守卫时可在 ConvertFrom 显式处理 null/DBNull（映射 null 不抛）；引用类型列经 SkipAssignment 守卫 DBNull 不进转换器。</para>
     /// <para>全局转换器为进程级静态状态，本类挂入 DbValueConverterRegistrySerial 串行集合并在测试前后注销，避免污染其他测试。</para>
     /// </summary>
     [Collection("DbValueConverterRegistrySerial")]
@@ -31,12 +31,17 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Remark { get; set; }
         }
 
-        /// <summary>继承 StringValueConverter 的合法全局转换器（恒等映射），基类显式处理 DBNull。</summary>
-        public class GuardedTextConverter : Xbc.DbAccess.Entity.StringValueConverter
+        /// <summary>直接实现 IDbValueConverter&lt;string&gt; 的合法全局转换器（恒等映射），null/DBNull 守卫在实现内。</summary>
+        public class GuardedTextConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => value;
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值进核心变换（核心为恒等）
+            public object ConvertTo(string value) => value;
 
-            protected override string ConvertFromCore(string value) => value;
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                return (string)dbValue;
+            }
         }
 
         #endregion
@@ -100,16 +105,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
             {
                 DbValueConverterRegistry.Unregister<int>();
             }
-        }
-
-        [Fact]
-        public void StringValueConverter子类_ConvertFrom收到DBNull_显式守卫返回null()
-        {
-            // 对照：StringValueConverter 基类显式处理 null/DBNull（映射 null 不抛），守卫在基类实现内；
-            var guarded = new GuardedTextConverter();
-
-            Assert.Null(Record.Exception(() => guarded.ConvertFrom(DBNull.Value)));
-            Assert.Null(guarded.ConvertFrom(DBNull.Value));
         }
 
         [Fact]

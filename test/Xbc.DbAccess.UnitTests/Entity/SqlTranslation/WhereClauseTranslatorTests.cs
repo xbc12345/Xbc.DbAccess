@@ -52,15 +52,18 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等存储值与属性值不一致的场景）。
-        /// </summary>
-        /// <summary>
         /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等存储值与属性值不一致的场景）。
         /// </summary>
-        private sealed class RowTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
+        private sealed class RowTokenConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "enc:" + value;
-            protected override string ConvertFromCore(string value) => value;
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 enc: 前缀（读向恒等）
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "enc:" + value;
+
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                return (string)dbValue;
+            }
         }
 
         /// <summary>
@@ -95,7 +98,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         private static WhereClauseTranslation Translate(Expression<Func<TranslatorRow, bool>> predicate, ParameterNameAllocator sharedNames = null, ISqlDialect dialect = null)
         {
             return new WhereClauseTranslator(
-                EntityMetadataCache<TranslatorRow>.Metadata,
+                EntityMetadataCache.GetMetadata(typeof(TranslatorRow)),
                 dialect ?? new NeutralDialect(),
                 new PrefixOnlyParameterBuilder(),
                 sharedNames ?? new ParameterNameAllocator())
@@ -672,7 +675,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_IsNullOrEmptyOnConverterColumn_ParameterizesEmptyString()
         {
             // IsNullOrEmpty 可归约为 IS NULL OR 等值比较：空串参数经转换器与存储值同域，任意映射语义自洽
-            //（StringValueConverter 守卫下 "" 属性恒存储为 ""，参数 "" 直接命中属性空串行）
+            //（转换器空串守卫下 "" 属性恒存储为 ""，参数 "" 直接命中属性空串行）
             var result = Translate(r => string.IsNullOrEmpty(r.Token));
 
             Assert.Equal("(Token IS NULL OR Token = @Token)", result.WhereClause);
@@ -778,11 +781,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_StringIsNullOrEmptyOnNotMappedProperty_Throws()
         {
-            // 未映射成员在列解析处显式失败，报错直接指出成员不是映射列
-            var exception = Assert.Throws<NotSupportedException>(() => Translate(r => string.IsNullOrEmpty(r.Note)));
+            // 未映射成员在列解析处显式失败，报错直接指出未找到映射列
+            var exception = Assert.Throws<InvalidOperationException>(() => Translate(r => string.IsNullOrEmpty(r.Note)));
 
-            Assert.Contains("不是实体 '", exception.Message);
-            Assert.Contains("TranslatorRow' 的映射列", exception.Message);
+            Assert.Contains("未能在实体 '", exception.Message);
+            Assert.Contains("中找到映射列 'Note'", exception.Message);
         }
 
         [Fact]
@@ -1492,7 +1495,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_UnmappedMember_Throws()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => r.Note == "x"));
+            Assert.Throws<InvalidOperationException>(() => Translate(r => r.Note == "x"));
         }
 
         [Fact]
@@ -2025,7 +2028,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var predicate = Expression.Lambda<Func<bool, bool>>(parameter, parameter);
 
             var translator = new WhereClauseTranslator(
-                EntityMetadataCache<TranslatorRow>.Metadata,
+                EntityMetadataCache.GetMetadata(typeof(TranslatorRow)),
                 new NeutralDialect(),
                 new PrefixOnlyParameterBuilder(),
                 new ParameterNameAllocator());

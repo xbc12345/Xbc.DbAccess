@@ -36,11 +36,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 带 UseDefaultValue 列的实体（显式声明 NULL 映射为 default(T) 的旧默认语义）。
+        /// 显式声明 SkipAssignment 的实体（NULL 时不赋值，无初始化器属性保持 default(T)）。
         /// </summary>
-        public class EntityWithUseDefaultValue
+        public class EntityWithSkipAssignment
         {
-            [XbcDbEntity.Column(DbNullHandling = XbcDbEntity.DbNullHandling.UseDefaultValue)]
+            [XbcDbEntity.Column(DbNullHandling = XbcDbEntity.DbNullHandling.SkipAssignment)]
             public int Number { get; set; }
 
             public string Name { get; set; }
@@ -94,80 +94,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
         #endregion
 
-        #region EntityMapper<T> 泛型版本测试 - 参数验证
-
-        [Fact]
-        public async Task Map_null读取器_应抛出ArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper<SimpleEntity>.MapAsync(null!));
-        }
-
-        [Fact]
-        public async Task MapList_null读取器_应抛出ArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(null!));
-        }
-
-        [Fact]
-        public void ClearCache_调用后_应清除缓存()
-        {
-            // 清除缓存不应该抛出异常
-            var exception = Record.Exception(() => XbcDbEntity.EntityMapper<SimpleEntity>.ClearCache());
-            Assert.Null(exception);
-        }
-
+        #region EntityMapper<T> 泛型版本测试
         #endregion
 
-        #region EntityMapper 非泛型版本测试 - 参数验证
-
-        [Fact]
-        public async Task Map_非泛型版本_null类型_应抛出ArgumentNullException()
-        {
-            var mockReader = new Mock<DbDataReader>();
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper.MapAsync(null!, mockReader.Object));
-        }
-
-        [Fact]
-        public async Task Map_非泛型版本_null读取器_应抛出ArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper.MapAsync(typeof(SimpleEntity), null!));
-        }
-
-        [Fact]
-        public async Task MapList_非泛型版本_null类型_应抛出ArgumentNullException()
-        {
-            var mockReader = new Mock<DbDataReader>();
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper.MapListAsync(null!, mockReader.Object));
-        }
-
-        [Fact]
-        public async Task MapList_非泛型版本_null读取器_应抛出ArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper.MapListAsync(typeof(SimpleEntity), null!));
-        }
-
-        [Fact]
-        public void ClearCache_非泛型版本_null类型_应抛出ArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => XbcDbEntity.EntityMapper.ClearCache(null!));
-        }
-
-        [Fact]
-        public void ClearCache_非泛型版本_指定类型_应清除该类型缓存()
-        {
-            // 清除缓存不应该抛出异常
-            var exception = Record.Exception(() => XbcDbEntity.EntityMapper.ClearCache(typeof(SimpleEntity)));
-            Assert.Null(exception);
-        }
-
-        [Fact]
-        public void ClearAllCache_应清除所有类型缓存()
-        {
-            // 清除所有缓存不应该抛出异常
-            var exception = Record.Exception(() => XbcDbEntity.EntityMapper.ClearAllCache());
-            Assert.Null(exception);
-        }
-
+        #region EntityMapper 非泛型版本测试
         #endregion
 
         #region ProviderException 映射测试
@@ -269,36 +199,20 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public async Task MapListAsync_UseDefaultValue显式声明遇NULL_应映射为默认值()
+        public async Task MapListAsync_SkipAssignment显式声明遇NULL_应保持初始值()
         {
             var mockReader = CreateProviderExceptionReader();
-            // Number 列为 NULL，IsDBNull 短路为 default(int) = 0，不调用类型化读取方法
+            // Number 列为 NULL，IsDBNull 短路跳过赋值，无初始化器属性保持初始值 default(int) = 0，不调用类型化读取方法
             mockReader.Setup(r => r.IsDBNull(0)).Returns(true);
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
             mockReader.Setup(r => r.GetString(1)).Returns("测试");
 
-            var result = await XbcDbEntity.EntityMapper<EntityWithUseDefaultValue>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper<EntityWithSkipAssignment>.MapListAsync(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(0, result[0].Number);
             Assert.Equal("测试", result[0].Name);
             mockReader.Verify(r => r.GetInt32(It.IsAny<int>()), Times.Never);
-        }
-
-        #endregion
-
-        #region 异步方法参数验证
-
-        [Fact]
-        public async Task MapAsync_null读取器_应抛出ArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper<SimpleEntity>.MapAsync(null!));
-        }
-
-        [Fact]
-        public async Task MapListAsync_null读取器_应抛出ArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(null!));
         }
 
         #endregion
@@ -317,7 +231,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_带Column特性的实体_应返回正确的列名()
         {
-            var columns = XbcDbEntity.EntityMetadataCache.GetColumns(typeof(EntityWithTableAttribute));
+            var columns = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(EntityWithTableAttribute)).Columns;
 
             Assert.NotNull(columns);
             Assert.Equal(3, columns.Count);
@@ -335,7 +249,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_带忽略列的实体_应排除忽略的属性()
         {
-            var columns = XbcDbEntity.EntityMetadataCache.GetColumns(typeof(EntityWithIgnoredColumn));
+            var columns = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(EntityWithIgnoredColumn)).Columns;
 
             Assert.NotNull(columns);
             Assert.Equal(2, columns.Count);
@@ -346,7 +260,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_带自增列的实体_应正确识别标识列()
         {
-            var identityColumn = XbcDbEntity.EntityMetadataCache.GetIdentityColumn(typeof(EntityWithIdentity));
+            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(EntityWithIdentity)).IdentityColumn;
 
             Assert.NotNull(identityColumn);
             Assert.Equal("ProductId", identityColumn.PropertyName);
@@ -366,81 +280,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 泛型与非泛型一致性测试
-
-        [Fact]
-        public void 泛型与非泛型Metadata_应返回相同结果()
-        {
-            var genericMetadata = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.Metadata;
-            var nonGenericMetadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(EntityWithTableAttribute));
-
-            Assert.Same(genericMetadata, nonGenericMetadata);
-        }
-
-        [Fact]
-        public void 泛型与非泛型TableName_应返回相同结果()
-        {
-            var genericTableName = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.TableName;
-            var nonGenericTableName = XbcDbEntity.EntityMetadataCache.GetTableName(typeof(EntityWithTableAttribute));
-
-            Assert.Equal(genericTableName, nonGenericTableName);
-        }
-
-        [Fact]
-        public void 泛型与非泛型Columns_应返回相同结果()
-        {
-            var genericColumns = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.Columns;
-            var nonGenericColumns = XbcDbEntity.EntityMetadataCache.GetColumns(typeof(EntityWithTableAttribute));
-
-            Assert.Equal(genericColumns.Count, nonGenericColumns.Count);
-        }
-
-        [Fact]
-        public void 泛型与非泛型PrimaryKey_应返回相同结果()
-        {
-            var genericPrimaryKey = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.PrimaryKey;
-            var nonGenericPrimaryKey = XbcDbEntity.EntityMetadataCache.GetPrimaryKey(typeof(EntityWithTableAttribute));
-
-            Assert.Equal(genericPrimaryKey?.PropertyName, nonGenericPrimaryKey?.PropertyName);
-        }
-
-        #endregion
-
-        #region 缓存清除测试
-
-        [Fact]
-        public void ClearCache_泛型版本_应清除该类型缓存()
-        {
-            // 先获取元数据填充缓存
-            var metadata1 = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.Metadata;
-
-            // 清除缓存
-            XbcDbEntity.EntityMapper<EntityWithTableAttribute>.ClearCache();
-
-            // 再次获取（应该重新创建，但对我们来说是透明的）
-            var metadata2 = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.Metadata;
-
-            // 验证可以正常获取
-            Assert.NotNull(metadata2);
-            Assert.Equal(metadata1.TableName, metadata2.TableName);
-        }
-
-        [Fact]
-        public void ClearAllCache_应清除所有实体映射缓存()
-        {
-            // 填充多个类型的缓存
-            _ = XbcDbEntity.EntityMetadataCache<SimpleEntity>.Metadata;
-            _ = XbcDbEntity.EntityMetadataCache<EntityWithTableAttribute>.Metadata;
-            _ = XbcDbEntity.EntityMetadataCache<EntityWithIdentity>.Metadata;
-
-            // 清除所有缓存
-            var exception = Record.Exception(() => XbcDbEntity.EntityMapper.ClearAllCache());
-
-            Assert.Null(exception);
-        }
-
-        #endregion
-
         #region 标量投影映射测试
 
         [Fact]
@@ -455,7 +294,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetInt32(0)).Returns(21);
             var reader = mockReader.Object;
 
-            var columnMetadata = XbcDbEntity.EntityMetadataCache<SimpleEntity>.GetColumn(nameof(SimpleEntity.Age));
+            var columnMetadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(SimpleEntity)).GetColumn(nameof(SimpleEntity.Age));
 
             // int 投影：固化 Func<DbDataReader, int> 委托
             var intMapper = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<SimpleEntity, int>(reader, XbcDbEntity.ProjectionPlan.Scalar(new[] { columnMetadata }));

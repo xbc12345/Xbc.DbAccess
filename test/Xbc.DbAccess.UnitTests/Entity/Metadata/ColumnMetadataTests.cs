@@ -35,23 +35,23 @@ namespace Xbc.DbAccess.UnitTests.Entity
         /// <summary>
         /// 构建测试用的 ColumnMetadata 实例（通过 Builder 构建，符合生产代码路径）。
         /// </summary>
-        private static ColumnMetadata BuildMetadata(string propertyName, Action<ColumnMetadata.Builder> configure = null)
+        private static ColumnMetadata BuildMetadata(string propertyName, Action<ColumnMetadataConfig> configure = null)
         {
             var property = typeof(TestEntity).GetProperty(propertyName);
-            var builder = new ColumnMetadata.Builder { PropertyInfo = property };
-            configure?.Invoke(builder);
-            return builder.Build();
+            var config = new ColumnMetadataConfig { PropertyInfo = property };
+            configure?.Invoke(config);
+            return ColumnMetadataBuilder.Build(typeof(TestEntity), config, null);
         }
 
         /// <summary>
         /// 构建枚举属性的测试用 ColumnMetadata 实例（转换链变形存储形态的载体）。
         /// </summary>
-        private static ColumnMetadata BuildEnumMetadata(Action<ColumnMetadata.Builder> configure = null)
+        private static ColumnMetadata BuildEnumMetadata(Action<ColumnMetadataConfig> configure = null)
         {
             var property = typeof(EnumEntity).GetProperty("Status");
-            var builder = new ColumnMetadata.Builder { PropertyInfo = property };
-            configure?.Invoke(builder);
-            return builder.Build();
+            var config = new ColumnMetadataConfig { PropertyInfo = property };
+            configure?.Invoke(config);
+            return ColumnMetadataBuilder.Build(typeof(EnumEntity), config, null);
         }
 
         #endregion
@@ -130,21 +130,28 @@ namespace Xbc.DbAccess.UnitTests.Entity
         #region DbNullHandling 测试
 
         [Fact]
-        public void DbNullHandling_默认应为Default()
+        public void DbNullHandling_未声明时_可空属性解析为SkipAssignment()
         {
             var metadata = BuildMetadata("Name");
-            Assert.Equal(DbNullHandling.Default, metadata.DbNullHandling);
+            Assert.Equal(DbNullHandling.SkipAssignment, metadata.DbNullHandling);
         }
 
         [Theory]
-        [InlineData(DbNullHandling.Default)]
-        [InlineData(DbNullHandling.ThrowException)]
-        [InlineData(DbNullHandling.UseDefaultValue)]
-        [InlineData(DbNullHandling.SkipAssignment)]
-        public void DbNullHandling_设置后_应返回设置的值(DbNullHandling handling)
+        [InlineData(DbNullHandling.Default, DbNullHandling.SkipAssignment)]// 可空属性 Default 解析为跳过赋值
+        [InlineData(DbNullHandling.ThrowException, DbNullHandling.ThrowException)]// 声明抛异常原样保留
+        [InlineData(DbNullHandling.SkipAssignment, DbNullHandling.SkipAssignment)]// 声明跳过赋值原样保留
+        [InlineData(DbNullHandling.ProviderException, DbNullHandling.SkipAssignment)]// 可空属性声明 ProviderException 退化为跳过赋值
+        public void DbNullHandling_按属性类型解析为实际策略(DbNullHandling declared, DbNullHandling resolved)
         {
-            var metadata = BuildMetadata("Name", b => b.DbNullHandling = handling);
-            Assert.Equal(handling, metadata.DbNullHandling);
+            var metadata = BuildMetadata("Name", b => b.DbNullHandling = declared);
+            Assert.Equal(resolved, metadata.DbNullHandling);
+        }
+
+        [Fact]
+        public void DbNullHandling_非可空值类型声明ProviderException_保持ProviderException()
+        {
+            var metadata = BuildMetadata("Id", b => b.DbNullHandling = DbNullHandling.ProviderException);
+            Assert.Equal(DbNullHandling.ProviderException, metadata.DbNullHandling);
         }
 
         #endregion
@@ -365,7 +372,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #region 自定义转换器测试
 
-        public class CustomGuidConverter
+        public class CustomGuidConverter : IDbValueConverter<Guid>
         {
             public Guid ConvertFrom(object dbValue)
             {
@@ -386,7 +393,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var metadata = BuildMetadata("ExternalId", b =>
             {
                 b.ConverterType = typeof(CustomGuidConverter);
-                b.ConvertToMethod = typeof(CustomGuidConverter).GetMethod("ConvertTo");
             });
 
             var guid = Guid.NewGuid();

@@ -29,7 +29,7 @@ namespace Xbc.DbAccess.Entity
         public bool IsConcurrencyToken { get; set; }
 
         /// <summary>
-        /// 数据库列值为 NULL 时，如何给实体属性赋值的处理方式，默认值为 <see cref="DbNullHandling.Default"/>。
+        /// 数据库值为 NULL 时，如何给实体属性赋值的处理方式，默认值为 <see cref="DbNullHandling.Default"/>。
         /// </summary>
         public DbNullHandling DbNullHandling { get; set; } = DbNullHandling.Default;
 

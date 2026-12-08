@@ -40,7 +40,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         private static WhereClauseTranslation Translate(Expression<Func<EmptyStringRow, bool>> predicate, ISqlDialect dialect)
         {
             return new WhereClauseTranslator(
-                EntityMetadataCache<EmptyStringRow>.Metadata,
+                EntityMetadataCache.GetMetadata(typeof(EmptyStringRow)),
                 dialect,
                 new PrefixOnlyParameterBuilder(),
                 new ParameterNameAllocator())

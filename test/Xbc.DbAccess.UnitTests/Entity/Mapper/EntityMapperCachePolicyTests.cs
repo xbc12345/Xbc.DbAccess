@@ -30,7 +30,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         private readonly TimeSpan? _originalIdle = XbcDbEntity.EntityMapperCachePolicy.IdleExpiration;
 
         private static readonly XbcDbEntity.ProjectionPlan AgeScalarPlan
-            = XbcDbEntity.ProjectionPlan.Scalar(new[] { XbcDbEntity.EntityMetadataCache<CacheProbeEntity>.GetColumn(nameof(CacheProbeEntity.Age)) });
+            = XbcDbEntity.ProjectionPlan.Scalar(new[] { XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(CacheProbeEntity)).GetColumn(nameof(CacheProbeEntity.Age)) });
 
         private static Mock<DbDataReader> CreateIntAgeReader(int value)
         {

@@ -38,7 +38,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         private static WhereClauseTranslation Translate(Expression<Func<GEnumRow, bool>> predicate)
         {
             return new WhereClauseTranslator(
-                EntityMetadataCache<GEnumRow>.Metadata,
+                EntityMetadataCache.GetMetadata(typeof(GEnumRow)),
                 SqliteDialect.Instance,
                 SqliteParameterBuilder.Instance,
                 new ParameterNameAllocator())

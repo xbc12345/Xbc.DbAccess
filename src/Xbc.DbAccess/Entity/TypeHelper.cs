@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 类型判定工具，提供数值、日期时间、Guid 等类型域判定与泛型可枚举、匿名类型、ValueTuple 的识别，供实体映射的列类型域判定使用。
+    /// 类型工具，提供数值、日期时间、Guid 等类型域判定，泛型可枚举、匿名类型、ValueTuple 的识别，与类型显示名。
     /// </summary>
     internal static class TypeHelper
     {
@@ -177,6 +177,17 @@ namespace Xbc.DbAccess
         public static bool IsOverLengthValueTuple(Type type)
         {
             return IsValueTuple(type) && type.GetGenericArguments().Length == 8;
+        }
+
+        /// <summary>
+        /// 获取类型在异常消息中的显示名：可空类型显示为 "基础类型?"（如 "Int32?"），
+        /// 避免 <see cref="Type"/> 的 <c>Name</c> 显示内部名称（如 "Nullable`1"）。
+        /// </summary>
+        /// <param name="type">要显示的类型。</param>
+        public static string GetDisplayName(Type type)
+        {
+            var underlyingType = Nullable.GetUnderlyingType(type);
+            return underlyingType != null ? underlyingType.Name + "?" : type.Name;
         }
     }
 }

@@ -44,8 +44,8 @@ namespace Xbc.DbAccess.Entity
         /// 闭包值为 int 77，需对齐回 char 绑定；int 列 == 3.7 闭包值为 double，需对齐回 int）；弱类型集合经非泛型路径带入的字符串值按目标解析（单字符转 char、按名称解析为枚举）；
         /// 对齐后统一执行无损表示转换（枚举转底层整数、其余直通）。</para>
         /// </summary>
-        /// <param name="value">属性值，不为 null（null 由 <see cref="ColumnMetadata.ConvertToDb"/> 入口统一短路为 <see cref="DBNull"/>）。</param>
-        /// <param name="targetType">目标列的 .NET 基础类型（不可空，调用方已按属性的可空形式解包）。</param>
+        /// <param name="value">属性值，不为 null。</param>
+        /// <param name="targetType">目标列的 .NET 基础类型。</param>
         public static object ToDbValue(object value, Type targetType)
         {
             var valueType = value.GetType();
@@ -97,7 +97,7 @@ namespace Xbc.DbAccess.Entity
                         }
                         catch (ArgumentException ex)
                         {
-                            throw new ArgumentException($"值 '{value}' 不是枚举类型 '{targetType.Name}' 的有效成员名称，无法按名称解析（匹配忽略大小写）。", ex);
+                            throw new ArgumentException($"值 '{value}' 不是枚举类型 '{targetType.Name}' 的有效成员名称，无法按名称解析。", ex);
                         }
                     }
                 }

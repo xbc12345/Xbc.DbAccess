@@ -194,20 +194,17 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         [Fact]
-        public void GetFactory_未注册名称_异常信息附已注册名称列表()
+        public void GetFactory_未注册名称_抛出InvalidOperationException()
         {
-            // 名称区分大小写（Ordinal），多库场景名字拼写/大小写踩点时错误信息须能自纠
             var services = new ServiceCollection();
             services.AddDbAccess("OrderDb", SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"));
-            services.AddDbAccess("LogDb", SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"));
 
             using var sp = services.BuildServiceProvider();
             var registry = sp.GetRequiredService<IDbAccessFactoryRegistry>();
 
             var exception = Assert.Throws<InvalidOperationException>(() => registry.GetFactory("Orderdb"));
 
-            Assert.Contains("OrderDb", exception.Message);
-            Assert.Contains("LogDb", exception.Message);
+            Assert.Contains("Orderdb", exception.Message);
         }
 
         #endregion

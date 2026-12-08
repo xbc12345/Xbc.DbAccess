@@ -41,7 +41,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         private static List<(ColumnMetadata Column, object Value)> Translate<TValues>(Expression<Func<SetRow, TValues>> assignment)
         {
-            return SetClauseTranslator.Translate(assignment, EntityMetadataCache<SetRow>.Metadata);
+            return SetClauseTranslator.Translate(assignment, EntityMetadataCache.GetMetadata(typeof(SetRow)));
         }
 
         [Fact]
@@ -118,13 +118,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Throws<NotSupportedException>(() =>
                 SetClauseTranslator.Translate(
                     (Expression<Func<WhereClauseTranslatorTests.TranslatorRow, object>>)(r => new { Id = 5 }),
-                    EntityMetadataCache<WhereClauseTranslatorTests.TranslatorRow>.Metadata));
+                    EntityMetadataCache.GetMetadata(typeof(WhereClauseTranslatorTests.TranslatorRow))));
         }
 
         [Fact]
         public void Translate_UnmappedMember_Throws()
         {
-            Assert.Throws<NotSupportedException>(() => Translate(r => new { Unknown = 1 }));
+            Assert.Throws<InvalidOperationException>(() => Translate(r => new { Unknown = 1 }));
         }
 
         [Fact]
@@ -141,7 +141,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Throws<NotSupportedException>(
                 () => SetClauseTranslator.Translate(
                     Expression.Lambda<Func<SetRow, object>>(body, parameter),
-                    EntityMetadataCache<SetRow>.Metadata));
+                    EntityMetadataCache.GetMetadata(typeof(SetRow))));
         }
 
         [Fact]

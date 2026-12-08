@@ -96,13 +96,20 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 全局 string 转换器：属性域与存储域非恒等——写入加 g: 前缀、读取剥前缀（模拟编码/加密类存储变形）。
+        /// 全局 string 转换器：属性域与存储域非恒等——写入加 g: 前缀、读取剥前缀（模拟编码/加密类存储变形），
+        /// null/DBNull/空串守卫由转换器实现自行处理。
         /// </summary>
-        public class GlobalPrefixTextConverter : Xbc.DbAccess.Entity.StringValueConverter
+        public class GlobalPrefixTextConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "g:" + value;
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 g: 前缀
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "g:" + value;
 
-            protected override string ConvertFromCore(string value) => value.Substring(2);
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                var text = (string)dbValue;
+                return text.Length == 0 ? text : text.Substring(2);
+            }
         }
 
         #endregion
@@ -148,7 +155,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 // 对方外键 CustomerId（普通列）应用全局转换器（变形存储），两端键列存储域分裂
                 // 使导航 IN 查询永不命中而静默为空（集合导航恒为空），元数据构建期显式拦截
                 var exception = Assert.Throws<InvalidOperationException>(
-                    () => EntityMetadataCache<NavConvOneToManyCustomer>.Metadata);
+                    () => EntityMetadataCache.GetMetadata(typeof(NavConvOneToManyCustomer)));
 
                 Assert.Contains("Orders", exception.Message);
                 Assert.Contains("'Id'", exception.Message);
@@ -169,7 +176,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 // 对方主键 Id（角色列）短路排除全局转换器（原样存储），两端键列存储域分裂
                 // 使导航 IN 查询永不命中而静默为空（引用导航恒为 null），元数据构建期显式拦截
                 var exception = Assert.Throws<InvalidOperationException>(
-                    () => EntityMetadataCache<NavConvOneToOneOrder>.Metadata);
+                    () => EntityMetadataCache.GetMetadata(typeof(NavConvOneToOneOrder)));
 
                 Assert.Contains("Customer", exception.Message);
                 Assert.Contains("'CustomerId'", exception.Message);

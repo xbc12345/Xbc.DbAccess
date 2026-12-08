@@ -40,7 +40,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="column">源列元数据。</param>
         /// <param name="sql">操作数 SQL 文本（列的方言引用或函数包裹片段）。</param>
-        /// <returns>列操作数。</returns>
         public static PredicateOperand ForColumn(ColumnMetadata column, string sql)
         {
             return new PredicateOperand(sql, column, null);
@@ -52,7 +51,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="column">源列元数据。</param>
         /// <param name="sql">操作数 SQL 文本（函数包裹片段）。</param>
-        /// <returns>计数域列操作数。</returns>
         public static PredicateOperand ForRawColumn(ColumnMetadata column, string sql)
         {
             return new PredicateOperand(sql, column, null, bindRaw: true);
@@ -65,7 +63,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="sql">聚合片段 SQL 文本。</param>
         /// <param name="column">聚合源列元数据；COUNT 类为 null。</param>
         /// <param name="aggregateBaseName">无源列片段的参数名基名；有源列片段传 null。</param>
-        /// <returns>聚合操作数。</returns>
         public static PredicateOperand ForAggregate(string sql, ColumnMetadata column, string aggregateBaseName)
         {
             return new PredicateOperand(sql, column, aggregateBaseName);

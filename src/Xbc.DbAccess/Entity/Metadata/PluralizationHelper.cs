@@ -2,8 +2,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 复数化辅助类，将英文单数名词转换为复数形式，用于实体类名到表名的默认映射。
-    /// <para>复数化是尽力而为的约定推断，无法覆盖所有不规则单词；类名不符合常规复数规则时，
-    /// 应显式指定表名，而非扩充词表。</para>
+    /// <para>复数化是尽力而为的约定推断，无法覆盖所有不规则单词；类名不符合常规复数规则时，应显式指定表名，而非扩充词表。</para>
     /// </summary>
     internal static class PluralizationHelper
     {
@@ -60,7 +59,6 @@ namespace Xbc.DbAccess.Entity
         /// 将单数名词转换为复数形式。
         /// </summary>
         /// <param name="word">单数名词。</param>
-        /// <returns>复数形式。</returns>
         public static string ToPlural(string word)
         {
             if (string.IsNullOrEmpty(word))
@@ -88,7 +86,6 @@ namespace Xbc.DbAccess.Entity
         /// 应用复数化规则。
         /// </summary>
         /// <param name="word">单词。</param>
-        /// <returns>复数形式。</returns>
         private static string ApplyPluralRules(string word)
         {
             var lowerWord = word.ToLowerInvariant();
@@ -131,7 +128,6 @@ namespace Xbc.DbAccess.Entity
         /// 判断字符是否为元音字母。
         /// </summary>
         /// <param name="c">字符。</param>
-        /// <returns>是否为元音。</returns>
         private static bool IsVowel(char c)
         {
             return "aeiou".IndexOf(char.ToLowerInvariant(c)) >= 0;

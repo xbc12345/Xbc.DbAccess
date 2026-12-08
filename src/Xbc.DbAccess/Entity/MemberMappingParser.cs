@@ -10,13 +10,13 @@ namespace Xbc.DbAccess.Entity
         /// <summary>非映射形态（单列成员访问、常量、计算表达式、ListInit 等），分支语义由调用方决定。</summary>
         None,
 
-        /// <summary>对象初始化器（MemberInit 的成员绑定），配对按绑定序排列，成员名为绑定目标（结果落点/映射列）。</summary>
+        /// <summary>对象初始化器（MemberInit 的成员绑定），配对按绑定序排列，成员名为绑定目标（结果属性名/映射列）。</summary>
         Initializer,
 
         /// <summary>
         /// 匿名类型裸构造（NewExpression 的 Members 与 Arguments 一一对应，编译器生成），
         /// 配对按构造参数序排列；零实参为退化形态。
-        /// <para>命名取「位置」而非「匿名」：零实参退化形态对任意类型的 NewExpression 都成立（不判匿名性），
+        /// <para>注意：命名取「位置」而非「匿名」：零实参退化形态对任意类型的 NewExpression 都成立（不判匿名性），
         /// 且与 <see cref="Tuple"/> 的区分止于表达式写法，两者下游共用同一位置装配（ProjectionPlan.Shape.Positional）。</para>
         /// </summary>
         Positional,
@@ -37,8 +37,8 @@ namespace Xbc.DbAccess.Entity
     /// <summary>
     /// 「成员名 → 表达式」映射形态的统一解析器，供投影列解析与 SET 赋值翻译共用。
     /// <para>识别对象初始化器、匿名类型、元组与命名类型带参构造四种形态，产出 (成员名, 右侧表达式) 配对序列。</para>
-    /// <para>带参构造 + 初始化器混合形态、非简单赋值绑定两类守卫在此单点执行。</para>
-    /// <para>配对解释（投影：右侧解析列、成员名作落点；SET：成员名映射列、右侧求值）与空形态消息归调用方。</para>
+    /// <para>带参构造 + 初始化器混合形态、非简单赋值绑定两类守卫统一在此执行。</para>
+    /// <para>配对解释（投影：右侧解析列、成员名为结果属性名；SET：成员名映射列、右侧求值）与空形态消息归调用方。</para>
     /// </summary>
     internal static class MemberMappingParser
     {

@@ -71,8 +71,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="predicate">谓词表达式（单参数 lambda）。</param>
         /// <returns>条件片段与参数清单。</returns>
-        /// <exception cref="InvalidOperationException">实例重复翻译（状态类错误）。</exception>
-        /// <exception cref="NotSupportedException">参数数不符、谓词未产出有效条件等形态类错误。</exception>
         protected (string Fragment, List<DbParameter> Parameters) TranslateCore(LambdaExpression predicate)
         {
             // 单次使用契约的运行时守卫：二次调用会把两段条件拼成语义错误的 SQL（静默错数据），转为显式异常
@@ -284,7 +282,7 @@ namespace Xbc.DbAccess.Entity
         /// HasValue == true / != false → 内层列 != null，HasValue == false / != true → 内层列 == null
         ///（可空值语义的恒等式）。
         /// <para>改写是纯表达式替换，本方法不产出 SQL：重入的 null 比较走通用比较流程，由 null 特判（⑥）
-        /// 产出 IS [NOT] NULL，与用户手写的 x.Score == null 同点收口；重入形态不再触发 HasValue 识别
+        /// 产出 IS [NOT] NULL，与用户手写的 x.Score == null 汇合同一产出点；重入形态不再触发 HasValue 识别
         ///（本方法是该形态的唯一识别点，无重复探测）。</para>
         /// </summary>
         /// <param name="node">比较二元表达式。</param>
@@ -336,7 +334,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="nodeType">二元运算节点类型。</param>
         /// <param name="swapOperands">操作数是否交换（交换时翻转大小比较符，保证列在左侧、值在右侧）。</param>
-        /// <returns>SQL 比较运算符。</returns>
         private static string GetOperator(ExpressionType nodeType, bool swapOperands = false)
         {
             switch (nodeType)
@@ -825,12 +822,11 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 将 HasValue 成员访问改写为与 null 的比较表达式（x.Score.HasValue → x.Score != null / == null，
         /// 可空值语义恒等式）：内层表达式与类型化 null 常量构造 Equal/NotEqual，改写产物为普通 null 比较，
-        /// 经 VisitPredicate 重入通用比较流程，由 null 特判产出 IS [NOT] NULL（判空产出单点收口，
+        /// 经 VisitPredicate 重入通用比较流程，由 null 特判产出 IS [NOT] NULL（判空产出统一在 null 特判单点，
         /// 三个 HasValue 识别入口（比较流程入口/VisitMember ①/VisitUnary ②）均零 SQL 拼接）。
         /// </summary>
         /// <param name="hasValueExpression">HasValue 成员访问表达式（识别方已确认形态命中，允许带转换包裹）。</param>
         /// <param name="isNotNull">true 构造 != null（HasValue 真值语义），false 构造 == null（取反语义）。</param>
-        /// <returns>null 比较表达式。</returns>
         private static Expression BuildHasValueNullComparison(Expression hasValueExpression, bool isNotNull)
         {
             var inner = ((MemberExpression)hasValueExpression.StripConversions()).Expression;
@@ -880,7 +876,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="call">判空调用（已剥转换）。</param>
         /// <param name="negated">true 为取反语境（De Morgan 合取展开），false 为裸形态。</param>
-        /// <returns>改写后的比较组合表达式。</returns>
         private Expression BuildEmptinessComparisons(MethodCallExpression call, bool negated)
         {
             // ① 解析参数为语境列（WHERE 直连实体列 / HAVING 分组键列统一；闭包变量、方法调用结果等非列形态语境拒绝），
@@ -1005,7 +1000,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="coalesce">空合并节点（调用方已按节点形态定型并剥离转换）。</param>
         /// <param name="operand">解析产物。</param>
         /// <returns>完成产物构造时返回 true；左侧为与谓词参数无关的常量/闭包形态时返回 false（调用方交值侧求值）。</returns>
-        /// <exception cref="NotSupportedException">右侧引用谓词参数但不是列形态（含嵌套空合并链的右侧）；左侧引用谓词参数但不是列形态。</exception>
         protected bool TryGetCoalesce(BinaryExpression coalesce, out PredicateOperand operand)
         {
             var leftColumn = TryResolveColumn(coalesce.Left);

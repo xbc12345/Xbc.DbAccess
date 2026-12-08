@@ -126,15 +126,22 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Cnt { get; set; }
         }
 
-        private sealed class GroupTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
+        private sealed class GroupTokenConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "enc:" + value;
-            protected override string ConvertFromCore(string value) => value.Substring(4);
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 enc: 前缀
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "enc:" + value;
+
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                var text = (string)dbValue;
+                return text.Length == 0 ? text : text.Substring(4);
+            }
         }
 
         #endregion
 
-        private static readonly EntityMetadata Metadata = EntityMetadataCache<GroupRow>.Metadata;
+        private static readonly EntityMetadata Metadata = EntityMetadataCache.GetMetadata(typeof(GroupRow));
 
         /// <summary>纯翻译用最简方言：标识符直通不引用、AVG 直出 AVG(col)，其余成员翻译器用不到。</summary>
         private sealed class NeutralGroupDialect : SqlDialectBase
@@ -296,7 +303,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ParseKey_NotMappedMember_Throws()
         {
-            Assert.Throws<NotSupportedException>(() => ParseKey(x => x.Note));
+            Assert.Throws<InvalidOperationException>(() => ParseKey(x => x.Note));
         }
 
         [Fact]

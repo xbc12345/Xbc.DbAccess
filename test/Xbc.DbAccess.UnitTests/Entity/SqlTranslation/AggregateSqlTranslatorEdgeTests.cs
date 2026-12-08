@@ -119,7 +119,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         private static readonly ISqlDialect Dialect = new NeutralDialect();
         private static readonly IDbParameterBuilder ParameterBuilder = new PrefixParameterBuilder();
-        private static readonly EntityMetadata Metadata = EntityMetadataCache<Row>.Metadata;
+        private static readonly EntityMetadata Metadata = EntityMetadataCache.GetMetadata(typeof(Row));
 
         private static List<GroupedKeyColumn> ParseKey<TKey>(Expression<Func<Row, TKey>> selector)
         {

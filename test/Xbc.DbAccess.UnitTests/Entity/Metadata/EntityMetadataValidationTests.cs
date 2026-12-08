@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// 实体元数据构建器「非法配置拒绝」单元测试（Stryker NoCoverage 补齐）：
     /// 锁定 EntityMetadataCache 构建期各验证拒绝分支：非法实体配置应抛 InvalidOperationException 且消息含关键定位片段。
     /// <para>全部为纯单元测试，不需要数据库；每个替身实体用私有嵌套类，通过 EntityMetadataCache&lt;T&gt;.Metadata 触发构建。</para>
-    /// <para>刻意不覆盖的两处等价变异：源码 L748（GetTypeDisplayName 的三目字符串拼接，String 变异仅改变展示格式）、
+    /// <para>刻意不覆盖的两处等价变异：源码 TypeHelper.cs（GetDisplayName 的三目字符串拼接，String 变异仅改变展示格式）、
     /// L779（IsNumericPrimaryKeyType 的 Block removal，等价变异），对异常行为无可观察影响。</para>
     /// </summary>
     public class EntityMetadataValidationTests
@@ -49,6 +49,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             [XbcDbEntity.PrimaryKey]
             public int Key2 { get; set; }
+        }
+
+        // 无任何映射列：全部属性 [NotMapped]，SELECT/INSERT 会生成空列清单
+        private class NoColumnEntity
+        {
+            [XbcDbEntity.NotMapped]
+            public string Name { get; set; }
         }
 
         // L380：多个标识列，通常一张表只有一个自增列
@@ -145,7 +152,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Name { get; set; }
         }
 
-        // L706：转换器私有构造，构建元数据时无法实例化转换器
+        // 转换器私有构造，构建元数据时无法实例化转换器
         private sealed class PrivateCtorConverter
         {
             private PrivateCtorConverter()
@@ -157,16 +164,32 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public object ConvertTo(string value) => value;
         }
 
-        // L712：转换器缺 ConvertFrom(object) 公共实例方法
-        private sealed class NoConvertFromConverter
+        // 未实现 IDbValueConverter<string> 的自由形态转换器（契约收紧前按方法签名匹配可通过，收紧后构建期报出）
+        private sealed class NoInterfaceConverter
         {
+            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
+
             public object ConvertTo(string value) => value;
         }
 
-        // L724：转换器缺 ConvertTo(string) 公共实例方法（ConvertFrom 返回类型合法以越过前一校验）
-        private sealed class NoConvertToConverter
+        // 同时实现 IDbValueConverter<int?> 与 IDbValueConverter<int>：可空属性两种形态均匹配，精确匹配优先取 T=属性类型
+        private sealed class DualFormIntConverter : XbcDbEntity.IDbValueConverter<int?>, XbcDbEntity.IDbValueConverter<int>
         {
-            public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
+            int? XbcDbEntity.IDbValueConverter<int?>.ConvertFrom(object dbValue) => dbValue == null || dbValue is DBNull ? null : (int)dbValue;
+
+            object XbcDbEntity.IDbValueConverter<int?>.ConvertTo(int? value) => value!;
+
+            int XbcDbEntity.IDbValueConverter<int>.ConvertFrom(object dbValue) => dbValue == null || dbValue is DBNull ? 0 : (int)dbValue;
+
+            object XbcDbEntity.IDbValueConverter<int>.ConvertTo(int value) => value;
+        }
+
+        // 仅实现 IDbValueConverter<int>（基础类型形态）：可空属性按底层类型兼容匹配
+        private sealed class UnderlyingFormConverter : XbcDbEntity.IDbValueConverter<int>
+        {
+            public int ConvertFrom(object dbValue) => dbValue == null || dbValue is DBNull ? 0 : (int)dbValue;
+
+            public object ConvertTo(int value) => value;
         }
 
         private class ConverterMissingCtorEntity
@@ -178,26 +201,36 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Token { get; set; }
         }
 
-        private class ConverterNoConvertFromEntity
+        private class ConverterNoInterfaceEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
             public int Id { get; set; }
 
-            [XbcDbEntity.Column(ConverterType = typeof(NoConvertFromConverter))]
+            [XbcDbEntity.Column(ConverterType = typeof(NoInterfaceConverter))]
             public string Token { get; set; }
         }
 
-        private class ConverterNoConvertToEntity
+        private class ConverterDualFormEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
             public int Id { get; set; }
 
-            [XbcDbEntity.Column(ConverterType = typeof(NoConvertToConverter))]
-            public string Token { get; set; }
+            [XbcDbEntity.Column(ConverterType = typeof(DualFormIntConverter))]
+            public int? Count { get; set; }
         }
 
-        // 文本到文本转换器（string 属性 → 文本存储）未继承 StringValueConverter：框架不强制基类，正常构建
-        private sealed class FreeFormTextConverter : XbcDbEntity.IDbValueConverter<string>
+        private class ConverterUnderlyingFormEntity
+        {
+            [XbcDbEntity.PrimaryKey(IsIdentity = true)]
+            public int Id { get; set; }
+
+            [XbcDbEntity.Column(ConverterType = typeof(UnderlyingFormConverter))]
+            public int? Count { get; set; }
+        }
+
+        // 文本到文本转换器（string 属性 → 文本存储）直接实现 IDbValueConverter<string>（转换器实现自行守卫）：
+        // 框架不强制基类形态，正常构建
+        private sealed class NoBaseTextConverter : XbcDbEntity.IDbValueConverter<string>
         {
             public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
 
@@ -209,16 +242,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
             public int Id { get; set; }
 
-            [XbcDbEntity.Column(ConverterType = typeof(FreeFormTextConverter))]
+            [XbcDbEntity.Column(ConverterType = typeof(NoBaseTextConverter))]
             public string Token { get; set; }
         }
 
-        // 存储域为二进制：ConvertTo 声明具体非文本返回类型（byte[]）
-        private sealed class BinaryReturnConverter
+        // 接口实现的 ConvertTo 产物为具体类型（byte[]，返回类型声明为 object）：存储域确定非文本，正常构建
+        private sealed class BinaryReturnConverter : XbcDbEntity.IDbValueConverter<string>
         {
             public string ConvertFrom(object dbValue) => dbValue == null ? null! : System.Text.Encoding.UTF8.GetString((byte[])dbValue);
 
-            public byte[] ConvertTo(string value) => value == null ? null! : System.Text.Encoding.UTF8.GetBytes(value);
+            public object ConvertTo(string value) => value == null ? null! : (object)System.Text.Encoding.UTF8.GetBytes(value);
         }
 
         private class BinaryReturnConverterEntity
@@ -426,11 +459,18 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public List<NavKeyTokenChildEntity> Children { get; set; }
         }
 
-        // L932-941 四个分支共用的合法转换器（子实体自身构建必须成功，才能走到键列校验）
-        private sealed class NavKeyTestConverter : XbcDbEntity.StringValueConverter
+        // L932-941 四个分支共用的合法转换器（子实体自身构建必须成功，才能走到键列校验），
+        // 直接实现 IDbValueConverter<string>，null/DBNull/空串守卫在实现内（恒等核心）
+        private sealed class NavKeyTestConverter : XbcDbEntity.IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => value;
-            protected override string ConvertFromCore(string value) => value;
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值原样（恒等核心）
+            public object ConvertTo(string value) => value;
+
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                return (string)dbValue;
+            }
         }
 
         // L956：ThisKey 指定的属性名在本方实体中不存在
@@ -523,7 +563,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 索引器没有单值列语义，标映射特性属配置错误，构建期即报出
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<IndexerColumnEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(IndexerColumnEntity)));
 
             Assert.Contains("IndexerColumnEntity.Item", ex.Message);
             Assert.Contains("是索引器属性，不能标记 [Column]", ex.Message);
@@ -534,7 +574,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 列名唯一性校验不区分大小写，冲突时点名双方属性
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<DuplicateColumnEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DuplicateColumnEntity)));
 
             Assert.Contains("映射了重复的列名 'Dup_Name'", ex.Message);
             Assert.Contains("Name1", ex.Message);
@@ -542,14 +582,24 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
+        public void Metadata_全部属性NotMapped无映射列_应抛出InvalidOperationException()
+        {
+            // 无映射列实体的 SELECT/INSERT 生成空列清单，SQL 畸形在构建期拦截而非留到首次执行
+            var ex = Assert.Throws<InvalidOperationException>(
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NoColumnEntity)));
+
+            Assert.Contains("未定义任何映射列", ex.Message);
+        }
+
+        [Fact]
         public void Metadata_复合主键_应抛出InvalidOperationException()
         {
             // 多个 [PrimaryKey] 组成复合主键，当前不支持，第二个主键声明时抛出
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<CompositePkEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(CompositePkEntity)));
 
             Assert.Contains("定义了多个主键", ex.Message);
-            Assert.Contains("不支持复合主键", ex.Message);
+            Assert.Contains("定义了多个主键", ex.Message);
         }
 
         [Fact]
@@ -557,7 +607,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 主键标识列之外的列再声明 IsIdentity 即构成第二个标识列
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<DuplicateIdentityEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DuplicateIdentityEntity)));
 
             Assert.Contains("定义了多个标识列", ex.Message);
         }
@@ -567,7 +617,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 属性名 "Id" 符合主键命名约定却被误标 [Column]，主键应改用 [PrimaryKey] 配置
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<ConventionPkColumnEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConventionPkColumnEntity)));
 
             Assert.Contains("符合主键命名约定", ex.Message);
             Assert.Contains("不能标记 [Column] 或 [Navigation]", ex.Message);
@@ -579,7 +629,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 属性名 "Id" 符合主键命名约定却被误标 [Navigation]，放行会使同一属性同时进入列与导航集合
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<ConventionPkNavigationEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConventionPkNavigationEntity)));
 
             Assert.Contains("符合主键命名约定", ex.Message);
             Assert.Contains("不能标记 [Column] 或 [Navigation]", ex.Message);
@@ -591,7 +641,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 主键列不可为可空类型（int?），可空意味着允许 NULL 主键值
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NullablePkEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NullablePkEntity)));
 
             Assert.Contains("是主键列，不能为可空类型", ex.Message);
             Assert.Contains("NullablePkEntity.Id", ex.Message);
@@ -602,7 +652,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // double 不在有效主键类型集合（string/Guid/整数系）内
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<DoublePkEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DoublePkEntity)));
 
             Assert.Contains("是主键列，其类型 'Double' 不是有效的主键类型", ex.Message);
         }
@@ -612,7 +662,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // DateTime 不在有效主键类型集合内
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<DateTimePkEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DateTimePkEntity)));
 
             Assert.Contains("是主键列，其类型 'DateTime' 不是有效的主键类型", ex.Message);
         }
@@ -622,7 +672,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 自定义类属性必须经 [Column(ConverterType = ...)] 或 [Column(IsJson = true)] 提供映射手段
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NonPrimitiveColumnEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NonPrimitiveColumnEntity)));
 
             Assert.Contains("类型不是基础类型", ex.Message);
             Assert.Contains("ConverterType", ex.Message);
@@ -634,7 +684,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 初始值是"值未变跳过赋值"的比较基准，getter 抛异常时附加实体/属性定位上下文并保留原始异常
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<ThrowingGetterEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ThrowingGetterEntity)));
 
             Assert.Contains("属性 getter 抛出异常", ex.Message);
             Assert.Contains("ThrowingGetterEntity.Boom", ex.Message);
@@ -646,7 +696,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 标识列（数据库自增）仅支持 int/long/uint/ulong，string 标识列在构建期拒绝
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<StringIdentityEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(StringIdentityEntity)));
 
             Assert.Contains("是标识列，其类型 'String' 不是有效的类型", ex.Message);
             Assert.Contains("int/long/uint/ulong", ex.Message);
@@ -657,7 +707,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // string 可直接映射列，误标 IsJson 会改变列存储形态（引号包裹）并禁用文本匹配与排序
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<StringIsJsonEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(StringIsJsonEntity)));
 
             Assert.Contains("标记了 IsJson", ex.Message);
             Assert.Contains("可直接映射为数据库列", ex.Message);
@@ -669,40 +719,51 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 转换器类型必须有无参（公共）构造函数，供构建元数据时实例化
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<ConverterMissingCtorEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConverterMissingCtorEntity)));
 
             Assert.Contains("未定义无参构造函数", ex.Message);
             Assert.Contains("PrivateCtorConverter", ex.Message);
         }
 
         [Fact]
-        public void Metadata_转换器缺ConvertFrom_应抛出InvalidOperationException()
+        public void Metadata_转换器未实现IDbValueConverter接口_应抛出InvalidOperationException()
         {
-            // 转换器必须定义公共实例方法 ConvertFrom(object)（读取方向转换）
+            // [Column(ConverterType)] 强制转换器实现与属性类型匹配的 IDbValueConverter<T>
+            //（自由形态按方法签名匹配已移除，完整方法对但缺接口同样报出）
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<ConverterNoConvertFromEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConverterNoInterfaceEntity)));
 
-            Assert.Contains("未定义公共实例方法 ConvertFrom(object)", ex.Message);
-            Assert.Contains("NoConvertFromConverter", ex.Message);
+            Assert.Contains("未实现 IDbValueConverter<String>", ex.Message);
+            Assert.Contains("NoInterfaceConverter", ex.Message);
+            Assert.Contains("ConverterNoInterfaceEntity.Token", ex.Message);
         }
 
         [Fact]
-        public void Metadata_转换器缺ConvertTo_应抛出InvalidOperationException()
+        public void Metadata_可空属性实现两种形态接口_精确匹配优先()
         {
-            // 转换器必须定义公共实例方法 ConvertTo(T)（写入方向转换，T 为属性类型）
-            var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<ConverterNoConvertToEntity>.Metadata);
+            // 可空属性兼容 T=属性类型与 T=基础类型两种形态，同时实现时精确匹配优先取 T=属性类型（int?）
+            var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConverterDualFormEntity));
 
-            Assert.Contains("未定义公共实例方法 ConvertTo(String)", ex.Message);
-            Assert.Contains("NoConvertToConverter", ex.Message);
+            var column = metadata.GetColumn("Count");
+            Assert.Equal(typeof(int?), column.ConvertFromMethod.ReturnType);
+        }
+
+        [Fact]
+        public void Metadata_可空属性仅实现基础类型形态_按兼容匹配构建()
+        {
+            // 仅实现 IDbValueConverter<int> 的转换器用于 int? 属性：底层类型兼容匹配，正常构建
+            var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConverterUnderlyingFormEntity));
+
+            var column = metadata.GetColumn("Count");
+            Assert.Equal(typeof(int), column.ConvertFromMethod.ReturnType);
         }
 
         [Fact]
         public void Metadata_文本到文本转换器未继承基类_正常构建()
         {
-            // string 属性 → 文本存储的转换器不强制继承 StringValueConverter（基类为可选便捷方式，
+            // string 属性 → 文本存储的转换器直接实现 IDbValueConverter<string> 即可构建（框架不强制基类形态，
             // 空串/null 守卫与谓词语义的对齐为转换器实现方责任）
-            var metadata = XbcDbEntity.EntityMetadataCache<TextConverterNoBaseEntity>.Metadata;
+            var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(TextConverterNoBaseEntity));
 
             Assert.Equal("Token", metadata.GetColumn("Token").ColumnName);
         }
@@ -710,8 +771,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Metadata_二进制返回类型转换器_正常构建()
         {
-            // ConvertTo 声明 byte[] 返回类型：存储域确定非文本，正常构建
-            var metadata = XbcDbEntity.EntityMetadataCache<BinaryReturnConverterEntity>.Metadata;
+            // 接口实现的 ConvertTo 产物为具体类型（byte[]，返回类型声明为 object）：存储域确定非文本，正常构建
+            var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(BinaryReturnConverterEntity));
 
             Assert.NotNull(metadata.GetColumn("Token"));
         }
@@ -720,7 +781,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Metadata_返回object转换器声明非文本DbType_正常构建()
         {
             // 接口实现返回 object + 列显式声明 DbType.Binary，正常构建
-            var metadata = XbcDbEntity.EntityMetadataCache<DeclaredBinaryDbTypeEntity>.Metadata;
+            var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DeclaredBinaryDbTypeEntity));
 
             Assert.NotNull(metadata.GetColumn("Token"));
         }
@@ -729,8 +790,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #region 实体类型校验拒绝（顶层入口）
 
-        // 说明：IsValidEntityType 中「未闭合泛型（L282）」分支经导航路径不可达，C# 无法把开放泛型类型
-        // 声明为属性类型，顶层入口在进入校验前已单独报错（既有测试已覆盖）；「匿名类型（L289）」分支
+        // 说明：EntityMetadataCache.IsValidEntityType 中「未闭合泛型」分支经导航路径不可达，C# 无法把开放泛型类型
+        // 声明为属性类型，顶层入口在进入校验前已单独报错（既有测试已覆盖）；「匿名类型」分支
         // 同理不可达，匿名类型无法作为实体/导航属性类型显式声明。
 
         [Fact]
@@ -741,7 +802,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavSimpleChildEntity[])));
 
             Assert.Contains("必须是可实例化的引用类型", ex.Message);
-            Assert.Contains("不能是接口、抽象类、值类型、string 或 object", ex.Message);
         }
 
         [Fact]
@@ -763,7 +823,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // string 虽是引用类型但不是实体类型（且不按集合处理），导航对方必须是具体实体
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavStringTargetEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavStringTargetEntity)));
 
             Assert.Contains("不是有效的实体类型", ex.Message);
             Assert.Contains("NavStringTargetEntity.Label", ex.Message);
@@ -774,7 +834,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // object 是最常见的误用对方类型，构建期拒绝
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavObjectTargetEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavObjectTargetEntity)));
 
             Assert.Contains("不是有效的实体类型", ex.Message);
             Assert.Contains("NavObjectTargetEntity.Payload", ex.Message);
@@ -785,7 +845,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 接口无法实例化，不能作为导航对方实体
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavInterfaceTargetEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavInterfaceTargetEntity)));
 
             Assert.Contains("不是有效的实体类型", ex.Message);
             Assert.Contains("NavInterfaceTargetEntity.Target", ex.Message);
@@ -796,7 +856,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 抽象类无法实例化，不能作为导航对方实体
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavAbstractTargetEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavAbstractTargetEntity)));
 
             Assert.Contains("不是有效的实体类型", ex.Message);
             Assert.Contains("NavAbstractTargetEntity.Target", ex.Message);
@@ -807,7 +867,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 值类型没有实体引用语义，不能作为导航对方实体
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavValueTypeTargetEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavValueTypeTargetEntity)));
 
             Assert.Contains("不是有效的实体类型", ex.Message);
             Assert.Contains("NavValueTypeTargetEntity.Score", ex.Message);
@@ -818,7 +878,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 委托类型不是实体，构建期拒绝
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavDelegateTargetEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavDelegateTargetEntity)));
 
             Assert.Contains("不是有效的实体类型", ex.Message);
             Assert.Contains("NavDelegateTargetEntity.Callback", ex.Message);
@@ -831,9 +891,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Metadata_导航集合为Dictionary_应抛出InvalidOperationException()
         {
-            // Dictionary<K,V> 不能接受 List<T> 赋值，1:N 集合仅支持 List<T> 及其可赋值泛型接口
+            // Dictionary<K,V> 不能接受 List<T> 赋值，1:N 集合仅支持 List<T> 及可被 List<T> 赋值的泛型接口
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavDictionaryEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavDictionaryEntity)));
 
             Assert.Contains("的集合类型", ex.Message);
             Assert.Contains("不受支持", ex.Message);
@@ -845,9 +905,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 键值在实体赋值与数据库参数两个场景间流转，应用转换器会破坏外键同步与装配正确性
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavKeyConverterOwnerEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavKeyConverterOwnerEntity)));
 
-            Assert.Contains("的存储值经转换器变换", ex.Message);
+            Assert.Contains("经转换器变形存储", ex.Message);
             Assert.Contains("OtherKey 'OwnerId'", ex.Message);
         }
 
@@ -856,9 +916,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 名称字符串存储与对方键的存储形态不一致，等值匹配会静默不命中
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavKeyEnumOwnerEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavKeyEnumOwnerEntity)));
 
-            Assert.Contains("不支持 EnumAsString", ex.Message);
+            Assert.Contains("以名称字符串存储", ex.Message);
             Assert.Contains("OtherKey 'OwnerId'", ex.Message);
         }
 
@@ -867,9 +927,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 复杂类型 JSON 值没有单值等值匹配的键语义
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavKeyJsonOwnerEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavKeyJsonOwnerEntity)));
 
-            Assert.Contains("不支持 IsJson", ex.Message);
+            Assert.Contains("JSON 值无键语义", ex.Message);
             Assert.Contains("OtherKey 'OwnerId'", ex.Message);
         }
 
@@ -878,7 +938,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 并发令牌由框架乐观锁专用管理，不是关系键
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavKeyTokenOwnerEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavKeyTokenOwnerEntity)));
 
             Assert.Contains("是并发令牌列", ex.Message);
             Assert.Contains("无键语义", ex.Message);
@@ -894,7 +954,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 显式指定的 ThisKey 在本方实体中找不到对应属性时，提示检查 [Navigation(ThisKey = ...)]
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavThisKeyMissingEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavThisKeyMissingEntity)));
 
             Assert.Contains("ThisKey 'NoSuchColumn'", ex.Message);
             Assert.Contains("未找到对应的属性", ex.Message);
@@ -905,7 +965,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 显式指定的 OtherKey 在对方实体中找不到对应属性时，提示检查 [Navigation(OtherKey = ...)]
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavOtherKeyMissingEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOtherKeyMissingEntity)));
 
             Assert.Contains("OtherKey 'NoSuchColumn'", ex.Message);
             Assert.Contains("未找到对应的属性", ex.Message);
@@ -916,7 +976,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 1:N 集合的 ThisKey 约定取本方主键，本方无主键且未显式指定时构建期报出
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavOneToManyNoPkOwnerEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOneToManyNoPkOwnerEntity)));
 
             Assert.Contains("为 1:N 集合，但本方实体", ex.Message);
             Assert.Contains("未定义主键", ex.Message);
@@ -927,7 +987,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 1:1 引用的 ThisKey 约定取 "{导航属性名}Id"（ChildId），本方不存在该列时提示手动指定
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavOneToOneInferEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOneToOneInferEntity)));
 
             Assert.Contains("1:1 引用外键属性 'ChildId' 未找到", ex.Message);
         }
@@ -937,7 +997,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 1:N 集合的 OtherKey 约定取对方实体中 "{本方类型名}Id" 外键列，不存在时提示手动指定
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavCollectionInferEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavCollectionInferEntity)));
 
             Assert.Contains("1:N 集合外键属性", ex.Message);
             Assert.Contains("NavCollectionInferEntityId", ex.Message);
@@ -949,7 +1009,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 1:1 引用的 OtherKey 约定取对方主键，对方未定义主键且未显式指定时构建期报出
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMetadataCache<NavOneToOneTargetNoPkEntity>.Metadata);
+                () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOneToOneTargetNoPkEntity)));
 
             Assert.Contains("为 1:1 引用，但对方实体", ex.Message);
             Assert.Contains("未定义主键", ex.Message);

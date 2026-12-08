@@ -58,7 +58,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="parameterType">参数类型（Lambda 表达式的参数类型）。</param>
         /// <param name="memberPath">成员访问路径。</param>
-        /// <returns></returns>
         public static MemberAccessor Create(Type parameterType, string memberPath)
         {
             Guard.ThrowIfNull(parameterType, nameof(parameterType));
@@ -93,7 +92,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="member">成员访问链（任意层级）。</param>
         /// <param name="parameter">待比对的 lambda 参数。</param>
-        /// <returns>根为该参数时返回 true。</returns>
         public static bool IsParameterRooted(ParameterExpression parameter, MemberExpression member)
         {
             var root = member;

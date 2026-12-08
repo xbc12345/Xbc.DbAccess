@@ -169,8 +169,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// ConvertFrom 返回类型不兼容实体：属性为 int 而转换器 ConvertFrom 返回 string，
-        /// 读取路径拆箱会抛 InvalidCastException，构建期应报出赋值不兼容。
+        /// 转换器接口泛型实参与属性类型不匹配实体：属性为 int 而转换器实现 IDbValueConverter&lt;string&gt;，
+        /// 构建期应报出未实现 IDbValueConverter&lt;int&gt;。
         /// </summary>
         public class BadConvertFromEntity
         {
@@ -182,13 +182,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 返回 string 的错误转换器（目标是 int 属性）。
+        /// 实现 IDbValueConverter&lt;string&gt; 的转换器（转换域为 string）：用于接口泛型实参与属性类型不匹配的校验用例。
         /// </summary>
-        public sealed class StringReturningConverter
+        public sealed class StringReturningConverter : XbcDbEntity.IDbValueConverter<string>
         {
             public string ConvertFrom(object dbValue) => dbValue?.ToString()!;
 
-            public object ConvertTo(int value) => value.ToString();
+            public object ConvertTo(string value) => value;
         }
 
         /// <summary>
@@ -212,7 +212,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Id { get; set; }
 
             [XbcDbEntity.Column(IsIdentity = true, EnumAsString = true)]
-            public IdentityTestEnum Seq { get; set; }
+            public int Seq { get; set; }
         }
 
         /// <summary>
@@ -429,23 +429,23 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetTableName_有Table特性_应返回特性指定的表名()
+        public void GetMetadata_有Table特性_应返回特性指定的表名()
         {
-            var tableName = XbcDbEntity.EntityMetadataCache.GetTableName(typeof(UserEntity));
+            var tableName = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).TableName;
 
             Assert.Equal("Users", tableName);
         }
 
         [Fact]
-        public void GetTableName_无Table特性_应返回复数形式的类名()
+        public void GetMetadata_无Table特性_应返回复数形式的类名()
         {
-            var tableName = XbcDbEntity.EntityMetadataCache.GetTableName(typeof(ProductEntity));
+            var tableName = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProductEntity)).TableName;
 
             Assert.Equal("ProductEntities", tableName);
         }
 
         [Fact]
-        public void GetTableName_有Schema_应在元数据中包含Schema()
+        public void GetMetadata_有Schema_应在元数据中包含Schema()
         {
             var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(CategoryEntity));
 
@@ -454,9 +454,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetColumns_实体类型_应返回所有列()
+        public void GetMetadata_实体类型_应返回所有列()
         {
-            var columns = XbcDbEntity.EntityMetadataCache.GetColumns(typeof(UserEntity));
+            var columns = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).Columns;
 
             Assert.NotNull(columns);
             Assert.Equal(4, columns.Count);
@@ -467,17 +467,17 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetColumns_有Ignore特性_应排除该属性()
+        public void GetMetadata_有Ignore特性_应排除该属性()
         {
-            var columns = XbcDbEntity.EntityMetadataCache.GetColumns(typeof(OrderEntity));
+            var columns = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(OrderEntity)).Columns;
 
             Assert.DoesNotContain(columns, c => c.PropertyName == "TempData");
         }
 
         [Fact]
-        public void GetColumns_有Column特性_应使用特性指定的列名()
+        public void GetMetadata_有Column特性_应使用特性指定的列名()
         {
-            var columns = XbcDbEntity.EntityMetadataCache.GetColumns(typeof(OrderEntity));
+            var columns = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(OrderEntity)).Columns;
 
             var orderIdColumn = columns.FirstOrDefault(c => c.PropertyName == "Id");
             Assert.NotNull(orderIdColumn);
@@ -485,26 +485,26 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetPrimaryKey_有Key特性_应返回主键列()
+        public void GetMetadata_有Key特性_应返回主键列()
         {
-            var primaryKey = XbcDbEntity.EntityMetadataCache.GetPrimaryKey(typeof(UserEntity));
+            var primaryKey = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).PrimaryKey;
 
             Assert.NotNull(primaryKey);
             Assert.Equal("Id", primaryKey.PropertyName);
         }
 
         [Fact]
-        public void GetPrimaryKey_无主键_应返回null()
+        public void GetMetadata_无主键_应返回null()
         {
-            var primaryKey = XbcDbEntity.EntityMetadataCache.GetPrimaryKey(typeof(NoKeyEntity));
+            var primaryKey = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NoKeyEntity)).PrimaryKey;
 
             Assert.Null(primaryKey);
         }
 
         [Fact]
-        public void GetIdentityColumn_有IsIdentity标记_应返回标识列()
+        public void GetMetadata_有IsIdentity标记_应返回标识列()
         {
-            var identityColumn = XbcDbEntity.EntityMetadataCache.GetIdentityColumn(typeof(UserEntity));
+            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).IdentityColumn;
 
             Assert.NotNull(identityColumn);
             Assert.Equal("Id", identityColumn.PropertyName);
@@ -512,132 +512,46 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetIdentityColumn_无标识列_应返回null()
+        public void GetMetadata_无标识列_应返回null()
         {
-            var identityColumn = XbcDbEntity.EntityMetadataCache.GetIdentityColumn(typeof(ProductEntity));
+            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProductEntity)).IdentityColumn;
 
             Assert.Null(identityColumn);
         }
 
         [Fact]
-        public void GetColumnMetadata_存在的属性_应返回列元数据()
+        public void GetMetadata_存在的属性_应返回列元数据()
         {
-            var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(UserEntity), "Name");
+            var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn("Name");
 
             Assert.NotNull(column);
             Assert.Equal("Name", column.PropertyName);
         }
 
         [Fact]
-        public void GetColumnMetadata_不存在的属性_应返回null()
+        public void GetMetadata_不存在的属性_应返回null()
         {
-            var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(UserEntity), "NonExistent");
+            var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn("NonExistent");
 
             Assert.Null(column);
         }
 
         [Fact]
-        public void GetColumnMetadata_null实体类型_应抛出ArgumentNullException()
+        public void GetColumnMetadata_null属性名_应返回null()
         {
-            Assert.Throws<ArgumentNullException>(() => XbcDbEntity.EntityMetadataCache.GetColumn(null, "Name"));
+            Assert.Null(XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn(null));
         }
 
         [Fact]
-        public void GetColumnMetadata_null属性名_应抛出ArgumentNullException()
+        public void GetColumnMetadata_空属性名_应返回null()
         {
-            Assert.Throws<ArgumentNullException>(() => XbcDbEntity.EntityMetadataCache.GetColumn(typeof(UserEntity), null));
-        }
-
-        [Fact]
-        public void GetColumnMetadata_空属性名_应抛出ArgumentException()
-        {
-            Assert.Throws<ArgumentException>(() => XbcDbEntity.EntityMetadataCache.GetColumn(typeof(UserEntity), ""));
+            Assert.Null(XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn(""));
         }
 
         [Fact]
         public void BuildEntityMetadata_不支持的类型_应抛出InvalidOperationException()
         {
             Assert.Throws<InvalidOperationException>(() => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(string)));
-        }
-
-        #endregion
-
-        #region EntityMetadataCache<T> 泛型版本测试
-
-        [Fact]
-        public void Metadata_泛型版本_应返回元数据()
-        {
-            var metadata = XbcDbEntity.EntityMetadataCache<UserEntity>.Metadata;
-
-            Assert.NotNull(metadata);
-            Assert.Equal(typeof(UserEntity), metadata.EntityType);
-        }
-
-        [Fact]
-        public void TableName_泛型版本_应返回表名()
-        {
-            var tableName = XbcDbEntity.EntityMetadataCache<UserEntity>.TableName;
-
-            Assert.Equal("Users", tableName);
-        }
-
-        [Fact]
-        public void Columns_泛型版本_应返回列集合()
-        {
-            var columns = XbcDbEntity.EntityMetadataCache<UserEntity>.Columns;
-
-            Assert.NotNull(columns);
-            Assert.Equal(4, columns.Count);
-        }
-
-        [Fact]
-        public void PrimaryKey_泛型版本_应返回主键()
-        {
-            var primaryKey = XbcDbEntity.EntityMetadataCache<UserEntity>.PrimaryKey;
-
-            Assert.NotNull(primaryKey);
-            Assert.Equal("Id", primaryKey.PropertyName);
-        }
-
-        [Fact]
-        public void IdentityColumn_泛型版本_应返回标识列()
-        {
-            var identityColumn = XbcDbEntity.EntityMetadataCache<UserEntity>.IdentityColumn;
-
-            Assert.NotNull(identityColumn);
-            Assert.Equal("Id", identityColumn.PropertyName);
-        }
-
-        [Fact]
-        public void GetColumnMetadata_泛型版本_存在的属性_应返回列元数据()
-        {
-            var column = XbcDbEntity.EntityMetadataCache<UserEntity>.GetColumn("Email");
-
-            Assert.NotNull(column);
-            Assert.Equal("Email", column.PropertyName);
-        }
-
-        [Fact]
-        public void GetColumnMetadata_泛型版本_不存在的属性_应返回null()
-        {
-            var column = XbcDbEntity.EntityMetadataCache<UserEntity>.GetColumn("NonExistent");
-
-            Assert.Null(column);
-        }
-
-        [Fact]
-        public void GetColumnMetadata_泛型版本_null属性名_应抛出ArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => XbcDbEntity.EntityMetadataCache<UserEntity>.GetColumn(null));
-        }
-
-        [Fact]
-        public void 泛型与非泛型_应返回相同元数据()
-        {
-            var genericMetadata = XbcDbEntity.EntityMetadataCache<UserEntity>.Metadata;
-            var nonGenericMetadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity));
-
-            Assert.Same(genericMetadata, nonGenericMetadata);
         }
 
         #endregion
@@ -776,15 +690,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetMetadata_转换器ConvertFrom返回类型不兼容_应抛出InvalidOperationException()
+        public void GetMetadata_转换器接口泛型实参与属性类型不匹配_应抛出InvalidOperationException()
         {
-            // ConvertFrom 返回 string 而属性为 int：读取路径直接拆箱会抛 InvalidCastException，构建期即报出
+            // 转换器实现 IDbValueConverter<string> 而属性为 int：接口泛型实参与属性类型不匹配，构建期即报出
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(BadConvertFromEntity)));
 
             Assert.Contains("BadConvertFromEntity.Count", ex.Message);
-            Assert.Contains("ConvertFrom 方法返回类型", ex.Message);
-            Assert.Contains("'String' 不能赋给属性类型 'Int32'", ex.Message);
+            Assert.Contains("未实现 IDbValueConverter<Int32>", ex.Message);
         }
 
         [Fact]
@@ -793,8 +706,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ReadOnlyPkEntity)));
 
-            Assert.Contains("标记了 [PrimaryKey]", ex.Message);
-            Assert.Contains("只读属性不能参与映射", ex.Message);
+            Assert.Contains("不能标记 [PrimaryKey]", ex.Message);
+            Assert.Contains("要求属性可写", ex.Message);
             Assert.Contains("ReadOnlyPkEntity.Id", ex.Message);
         }
 
@@ -804,8 +717,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ReadOnlyColumnEntity)));
 
-            Assert.Contains("标记了 [Column]", ex.Message);
-            Assert.Contains("只读属性不能参与映射", ex.Message);
+            Assert.Contains("不能标记 [Column]", ex.Message);
+            Assert.Contains("要求属性可写", ex.Message);
             Assert.Contains("ReadOnlyColumnEntity.Code", ex.Message);
         }
 
@@ -815,8 +728,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ReadOnlyNavigationEntity)));
 
-            Assert.Contains("标记了 [Navigation]", ex.Message);
-            Assert.Contains("只读属性不能参与映射", ex.Message);
+            Assert.Contains("不能标记 [Navigation]", ex.Message);
+            Assert.Contains("要求属性可写", ex.Message);
             Assert.Contains("ReadOnlyNavigationEntity.Target", ex.Message);
         }
 
@@ -834,7 +747,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GetMetadata_DbType与属性类型不匹配_应原样透传不校验兼容性()
         {
             // 兼容性校验已移除（各提供程序宽容度差异大，预设表会误拒合法组合），由提供程序在首次执行时判定
-            var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(DbTypeMismatchEntity), "Count");
+            var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DbTypeMismatchEntity)).GetColumn("Count");
 
             Assert.NotNull(column);
             Assert.Equal(DbType.String, column.DbType);
@@ -843,7 +756,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_DbType与属性类型兼容_应正常构建并保留DbType()
         {
-            var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(DbTypeBinaryEntity), "Data");
+            var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DbTypeBinaryEntity)).GetColumn("Data");
 
             Assert.NotNull(column);
             Assert.Equal(DbType.Binary, column.DbType);
@@ -853,7 +766,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GetMetadata_枚举属性指定DbType_应透传不校验兼容性()
         {
             // 兼容性校验已移除（各提供程序宽容度差异大，预设表会误拒合法组合），由提供程序在首次执行时判定
-            var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(EnumDbTypeCompatibleEntity), "CurrentStatus");
+            var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(EnumDbTypeCompatibleEntity)).GetColumn("CurrentStatus");
 
             Assert.NotNull(column);
             Assert.Equal(DbType.Int32, column.DbType);
@@ -864,7 +777,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // DbType.AnsiString 枚举值为 0，「哨兵值 0 表示未指定」的实现会把它静默当作未指定；
             // object 属性 + null 未指定语义应正常透传
-            var column = XbcDbEntity.EntityMetadataCache.GetColumn(typeof(AnsiStringColumnEntity), "Code");
+            var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(AnsiStringColumnEntity)).GetColumn("Code");
 
             Assert.NotNull(column);
             Assert.Equal(DbType.AnsiString, column.DbType);
@@ -887,8 +800,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(GenericEntity<>)));
 
-            Assert.Contains("不能是未闭合泛型", ex.Message);
-            Assert.Contains("请使用封闭泛型类型", ex.Message);
+            Assert.Contains("必须是可实例化的引用类型", ex.Message);
         }
 
         [Fact]
@@ -917,7 +829,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ThrowingCtorEntity)));
 
             Assert.Contains("ThrowingCtorEntity", ex.Message);
-            Assert.Contains("无参构造函数执行时抛出异常", ex.Message);
+            Assert.Contains("的无参构造函数时发生异常", ex.Message);
 
             var inner = Assert.IsType<InvalidOperationException>(ex.InnerException);
             Assert.Equal("无参构造函数内部抛出的原始异常", inner.Message);
@@ -926,7 +838,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_主键特性指定DbType_应透传到主键列元数据()
         {
-            var primaryKey = XbcDbEntity.EntityMetadataCache.GetPrimaryKey(typeof(StringPkDbTypeEntity));
+            var primaryKey = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(StringPkDbTypeEntity)).PrimaryKey;
 
             Assert.NotNull(primaryKey);
             Assert.Equal(DbType.AnsiString, primaryKey.DbType);
@@ -936,7 +848,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GetMetadata_主键特性未指定DbType_应为null按类型推断()
         {
             // 默认（未指定）不设置 DbType，写路径按 .NET 类型推断参数类型
-            var primaryKey = XbcDbEntity.EntityMetadataCache.GetPrimaryKey(typeof(UserEntity));
+            var primaryKey = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).PrimaryKey;
 
             Assert.NotNull(primaryKey);
             Assert.Null(primaryKey.DbType);

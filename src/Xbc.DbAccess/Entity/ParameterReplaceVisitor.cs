@@ -25,7 +25,6 @@ namespace Xbc.DbAccess.Entity
         /// 访问参数表达式，若匹配源参数则替换为目标参数。
         /// </summary>
         /// <param name="node">参数表达式。</param>
-        /// <returns></returns>
         protected override Expression VisitParameter(ParameterExpression node)
         {
             if (node == source)

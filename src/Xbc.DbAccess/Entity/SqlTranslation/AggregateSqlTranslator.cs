@@ -1,7 +1,6 @@
 using System.Data.Common;
 using System.Linq.Expressions;
 using System.Reflection;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {
@@ -26,7 +25,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="keySelector">键选择器表达式（如 <c>x =&gt; new {{ x.CustomerId, x.Status }}</c>）。</param>
         /// <param name="metadata">实体元数据。</param>
         /// <returns>键列组（按选择器配对序）。</returns>
-        /// <exception cref="NotSupportedException">键为计算表达式/常量、零配对空键、元组或带参构造形态、成员非映射列或列资格守卫未通过。</exception>
         internal static List<GroupedKeyColumn> ParseKeySelector(LambdaExpression keySelector, EntityMetadata metadata)
         {
             Guard.ThrowIfNull(keySelector, nameof(keySelector));
@@ -85,7 +83,6 @@ namespace Xbc.DbAccess.Entity
         /// <returns>输出列组（列序 = 结果集列序）、命名类型初始化器各列绑定的目标成员（匿名/元组/单列为 null，
         /// 解析层经 <see cref="ReflectionHelper.ResolveWritableMember"/> 解析并校验可写）、
         /// 命名类型带参构造绑定的构造函数（其余形态为 null）与投影结果形态。</returns>
-        /// <exception cref="NotSupportedException">投影项不是键列引用或聚合调用、复合键整体出列形态非法、带参构造的构造函数归属/参数数不符（手搭树）、初始化器绑定目标不可写或重复绑定。</exception>
         internal static (GroupedOutputColumn[] Columns, MemberInfo[] Members, ConstructorInfo Constructor, ProjectionPlan.Shape Shape) ParseSelectSelector(
             LambdaExpression selector,
             List<GroupedKeyColumn> keyColumns,
@@ -184,7 +181,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="sqlDialect">SQL 方言（聚合片段引用）。</param>
         /// <param name="descending">是否降序。</param>
         /// <returns>排序目标组（一次调用可产出多个目标，如复合键展开）。</returns>
-        /// <exception cref="NotSupportedException">排序键不是分组键引用或聚合调用。</exception>
         internal static List<GroupedOrderingTarget> ParseOrderingSelector(
             LambdaExpression keySelector,
             List<GroupedKeyColumn> keyColumns,
@@ -235,8 +231,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="keyColumns">分组键列组。</param>
         /// <param name="metadata">实体元数据。</param>
         /// <param name="sqlDialect">SQL 方言。</param>
-        /// <returns>输出列。</returns>
-        /// <exception cref="NotSupportedException">投影项不是键列引用或聚合调用；多列语境的复合 g.Key 整体引用。</exception>
         private static GroupedOutputColumn ResolveSingleOutput(
             Expression expression,
             ParameterExpression groupParameter,
@@ -278,8 +272,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="keyColumns">分组键列组。</param>
         /// <param name="resultType">投影结果类型（须与键类型一致，编译器保证；手搭表达式树不一致时由映射器报错）。</param>
-        /// <returns>输出列组与成员绑定组。</returns>
-        /// <exception cref="NotSupportedException">命名键成员不是结果类型的可写公共属性或字段。</exception>
         private static (GroupedOutputColumn[] Columns, MemberInfo[] Members) ResolveWholeKeyOutputs(
             List<GroupedKeyColumn> keyColumns,
             Type resultType)
@@ -386,7 +378,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="expression">待识别表达式（已剥离转换节点）。</param>
         /// <param name="groupParameter">分组 lambda 参数（g）。</param>
-        /// <returns>是 g.Key 访问时返回 true。</returns>
         private static bool IsGroupKeyAccess(Expression expression, ParameterExpression groupParameter)
         {
             if (expression is not MemberExpression member || member.Member.Name != "Key")
@@ -421,8 +412,7 @@ namespace Xbc.DbAccess.Entity
                 return false;
 
             // 可空键成员的 .Value 解包（g.Key.Score.Value → g.Key.Score）
-            var unwrapped = member.UnwrapNullableValue();
-            if (unwrapped != member)
+            if (member.TryUnwrapNullableValue(out var unwrapped))
             {
                 var inner = unwrapped.StripConversions();
                 if (inner is not MemberExpression innerMember)
@@ -547,7 +537,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="sqlDialect">SQL 方言。</param>
         /// <param name="parameterBuilder">参数构建器。</param>
         /// <param name="allocator">参数名分配器（与同语句其他参数共享名域）。</param>
-        /// <returns>翻译结果。</returns>
         internal static HavingTranslation TranslateHaving(
             LambdaExpression predicate,
             EntityMetadata metadata,
@@ -611,7 +600,11 @@ namespace Xbc.DbAccess.Entity
             public HavingTranslation Translate(LambdaExpression predicate)
             {
                 var (fragment, parameters) = TranslateCore(predicate);
-                return new HavingTranslation { Fragment = fragment, Parameters = parameters };
+                return new HavingTranslation
+                {
+                    Fragment = fragment,
+                    Parameters = parameters
+                };
             }
 
             /// <summary>
@@ -681,8 +674,7 @@ namespace Xbc.DbAccess.Entity
 
                 // 可空键成员的 .Value 解包（g.Key.CreatedAt.Value）：剥离后按内层键成员翻译（仅可空键成员命中），
                 // 与 WHERE 的同款解包对齐；实体自身名为 Value 的映射键列不受影响（其 DeclaringType 是实体类型而非 Nullable<>）
-                var unwrapped = stripped.UnwrapNullableValue();
-                if (unwrapped != stripped)
+                if (stripped.TryUnwrapNullableValue(out var unwrapped))
                 {
                     var innerColumn = TryResolveColumn(unwrapped);
                     if (innerColumn != null && innerColumn.UnderlyingType != null)

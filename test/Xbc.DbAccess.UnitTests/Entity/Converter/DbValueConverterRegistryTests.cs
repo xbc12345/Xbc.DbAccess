@@ -171,12 +171,18 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #region T 为 string 的全局转换器测试
 
-        /// <summary>继承 StringValueConverter 的合法全局转换器（string → 文本存储，写向加前缀、读向剥前缀）。</summary>
-        public class GuardedTextConverter : StringValueConverter
+        /// <summary>直接实现 IDbValueConverter&lt;string&gt; 的合法全局转换器（string → 文本存储，写向加前缀、读向剥前缀），守卫在实现内。</summary>
+        public class GuardedTextConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "enc:" + value;
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 enc: 前缀
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "enc:" + value;
 
-            protected override string ConvertFromCore(string value) => value.Substring(4);
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                var text = (string)dbValue;
+                return text.Length == 0 ? text : text.Substring(4);
+            }
         }
 
         /// <summary>未继承基类的自由文本转换器。</summary>
@@ -203,7 +209,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Register_实例_string类型未继承基类_应注册()
         {
-            // 基类不强制：未继承 StringValueConverter 的 string 转换器同样允许注册
+            // 框架不强制基类：直接实现 IDbValueConverter<string> 的 string 转换器同样允许注册
             DbValueConverterRegistry.Register<string>(new FreeTextConverter());
 
             var toConverter = DbValueConverterRegistry.GetToDbValueConverter(typeof(string));
@@ -226,7 +232,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.NotNull(toConverter);
             Assert.NotNull(fromConverter);
 
-            // to 侧注册表守卫：null/DBNull 统一走 DBNull；from 侧守卫在 StringValueConverter 基类内（null/DBNull 映射 null），
+            // to 侧注册表守卫：null/DBNull 统一走 DBNull；from 侧守卫在转换器实现内（null/DBNull 映射 null），
             // 空串恒空串、非空值经转换核心
             Assert.Equal(DBNull.Value, toConverter(null));
             Assert.Equal("", toConverter(""));

@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {
@@ -32,7 +31,6 @@ namespace Xbc.DbAccess.Entity
         /// 不支持的形态与列一律抛 <see cref="NotSupportedException"/>。</para>
         /// </summary>
         /// <param name="predicate">谓词表达式，如 <c>x => x.Age &gt; 18</c>。</param>
-        /// <returns>翻译结果。</returns>
         public WhereClauseTranslation Translate(LambdaExpression predicate)
         {
             Guard.ThrowIfNull(predicate, nameof(predicate));
@@ -64,7 +62,7 @@ namespace Xbc.DbAccess.Entity
             {
                 var column = metadata.GetColumn(member.Member.Name);
                 if (column == null)
-                    throw new NotSupportedException($"属性 '{member.Member.Name}' 不是实体 '{metadata.EntityType}' 的映射列，WHERE 条件不支持未映射属性。");
+                    throw new InvalidOperationException($"未能在实体 '{metadata.EntityType}' 中找到映射列 '{member.Member.Name}'，WHERE 条件不支持未映射属性。");
 
                 // JSON 存储属性参与条件比较的是序列化文本而非结构化内容，语义不明确
                 if (column.IsJson)
@@ -83,8 +81,7 @@ namespace Xbc.DbAccess.Entity
             {
                 // 可空列的 .Value 解包（x.IsApproved.Value）：剥离后按内层列翻译（仅可空列命中）；
                 // null 行为已知差异：C# 中 null 列的 .Value 访问抛异常，翻译为 SQL 后 NULL 行静默排除（类 doc 已声明）
-                var unwrapped = member.UnwrapNullableValue();
-                if (unwrapped != member)
+                if (member.TryUnwrapNullableValue(out var unwrapped))
                 {
                     var innerColumn = TryResolveColumn(unwrapped);
                     if (innerColumn != null && innerColumn.UnderlyingType != null)

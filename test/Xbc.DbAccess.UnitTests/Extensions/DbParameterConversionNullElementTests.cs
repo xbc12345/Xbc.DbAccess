@@ -53,7 +53,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             Expression<Func<NullElementRow, bool>> predicate = r => scores.Contains(r.Score);
 
             var result = new WhereClauseTranslator(
-                EntityMetadataCache<NullElementRow>.Metadata,
+                EntityMetadataCache.GetMetadata(typeof(NullElementRow)),
                 SqliteDialect.Instance,
                 SqliteParameterBuilder.Instance,
                 new ParameterNameAllocator())

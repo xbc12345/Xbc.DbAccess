@@ -97,7 +97,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public override void ResetDbType() { DbType = DbType.Object; }
         }
 
-        private static readonly EntityMetadata Metadata = EntityMetadataCache<EdgeRow>.Metadata;
+        private static readonly EntityMetadata Metadata = EntityMetadataCache.GetMetadata(typeof(EdgeRow));
         private static readonly ISqlDialect Dialect = new NeutralEdgeDialect();
 
         private static WhereClauseTranslation Translate(Expression<Func<EdgeRow, bool>> predicate)
@@ -182,9 +182,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Translate_NonColumnMemberExpression_Throws()
         {
             // 引用实体参数但未映射为列的成员（NotMapped）：不是可翻译列，显式拒绝
-            var ex = Assert.Throws<NotSupportedException>(() => Translate(r => r.Note == "x"));
+            var ex = Assert.Throws<InvalidOperationException>(() => Translate(r => r.Note == "x"));
 
-            Assert.Contains("不是实体", ex.Message);
+            Assert.Contains("未能在实体", ex.Message);
         }
 
         [Fact]

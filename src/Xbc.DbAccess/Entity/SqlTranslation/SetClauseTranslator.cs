@@ -87,7 +87,7 @@ namespace Xbc.DbAccess.Entity
                 if (metadata.GetNavigation(memberName) != null)
                     throw new NotSupportedException($"SET 表达式不支持导航属性 '{memberName}'，条件更新仅更新主实体行的列。");
 
-                throw new NotSupportedException($"成员 '{memberName}' 不是实体 '{metadata.EntityType}' 的映射列，无法用于 SET 赋值。");
+                throw new InvalidOperationException($"未能在实体 '{metadata.EntityType}' 中找到映射列 '{memberName}'，无法用于 SET 赋值。");
             }
 
             // 主键是行的稳定标识，条件更新不允许改写（与实体版更新跳过主键列的契约一致）

@@ -4,8 +4,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 多结果集实体映射器，用于从包含多个结果集的 DbDataReader 中顺序读取并映射为不同类型的实体列表。
-    /// <para>每次读取（<see cref="ReadAsync{T}"/> / <see cref="ReadFirstAsync{T}"/>）当前结果集后自动移动到下一个；
-    /// 越过最后一个结果集后再读取将抛出异常，避免结果集数量与读取次数不匹配时静默返回空结果。</para>
+    /// <para>每次读取当前结果集后自动移动到下一个，越过最后一个结果集后再读取将抛出异常。</para>
     /// </summary>
     public class EntityMultiReader : DisposableBase
     {
@@ -22,11 +21,10 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 异步读取当前结果集并映射为指定类型的实例列表，然后移动到下一个结果集。
+        /// 读取当前结果集并映射为指定类型的实例列表。
         /// </summary>
         /// <typeparam name="T">实体类型。</typeparam>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public async Task<List<T>> ReadAsync<T>(CancellationToken cancellationToken = default) where T : class
         {
             ThrowIfDisposed();
@@ -38,11 +36,10 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 异步读取当前结果集并映射为指定类型的实例列表，然后移动到下一个结果集。
+        /// 读取当前结果集并映射为指定类型的实例列表。
         /// </summary>
-        /// <param name="entityType"></param>
-        /// <param name="cancellationToken"></param>
-        /// <returns></returns>
+        /// <param name="entityType">实体类型。</param>
+        /// <param name="cancellationToken">取消令牌。</param>
         public async Task<List<object>> ReadAsync(Type entityType, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(entityType, nameof(entityType));
@@ -56,11 +53,10 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 异步读取当前结果集的第一条数据并映射为指定类型的实例，然后移动到下一个结果集。
+        /// 读取当前结果集的第一条数据并映射为指定类型的实例。
         /// </summary>
         /// <typeparam name="T">实体类型。</typeparam>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public async Task<T> ReadFirstAsync<T>(CancellationToken cancellationToken = default) where T : class
         {
             ThrowIfDisposed();
@@ -72,11 +68,10 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 异步读取当前结果集的第一条数据并映射为指定类型的实例，然后移动到下一个结果集。
+        /// 读取当前结果集的第一条数据并映射为指定类型的实例。
         /// </summary>
         /// <param name="entityType">实体类型。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         public async Task<object> ReadFirstAsync(Type entityType, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(entityType, nameof(entityType));
@@ -91,7 +86,6 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 移动到下一个结果集；若当前已是最后一个结果集则标记为已耗尽。
-        /// <para><see cref="DbDataReader.NextResultAsync(CancellationToken)"/> 抛异常时同样先标记已耗尽再重抛。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
         private async Task MoveNextResultAsync(CancellationToken cancellationToken)

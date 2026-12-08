@@ -147,7 +147,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => XbcDbEntity.EntityMapper.MapAsync(typeof(int), reader.Object));
 
-            Assert.Contains("值类型", ex.Message);
+            Assert.Contains("必须是可实例化的引用类型", ex.Message);
         }
 
         #endregion
@@ -158,7 +158,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GetOrAddProjectionMapper_FieldCountMismatch_Throws()
         {
             // 投影结果集列数（2）与投影列数（1）不一致：入口处显式失败
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, int>(
@@ -171,7 +171,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void ProjectionPlan_MemberCountMismatch_Throws()
         {
             // 命名类型分支：投影列数（1）与成员绑定数（2）不一致，互锁守卫在计划构造时即显式失败（守卫已从 mapper 上移到计划）
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.ProjectionPlan.MemberBinding(
@@ -186,8 +186,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 元组结果类型与 Positional 计划一致：构造函数随解析层统一固化进计划（此处直接构建计划，显式携带唯一公共构造），
             // 经构造按位置装配（与匿名类型同一装配分支）
-            var idColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Id));
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var idColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Id));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var mapper = CallProjection(CreateIdAgeReader(2).Object,
                 XbcDbEntity.ProjectionPlan.Positional(new[] { idColumn, ageColumn }, typeof(ValueTuple<int, int>).GetConstructors()[0]), typeof(ProbeEntity), (0, 0));
@@ -201,7 +201,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GetOrAddProjectionMapper_ScalarPlanWithTupleResult_Throws()
         {
             // 形态与结果类型一致性守卫：Scalar 计划配元组结果 → 显式失败
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(
                 () => CallProjection(CreateSingleColumnReader("Age", typeof(int)).Object, XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn }), typeof(ProbeEntity), ValueTuple.Create(0)));
@@ -214,7 +214,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 8 元 TRest 计划在工厂互锁即被拒（构造参数数 8 ≠ 投影列数 1，建计划即失败）；
             // TRest 专属守卫现位于解析层与分组投影入口，mapper 不再重复
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
             var overLengthTemplate = ValueTuple.Create(0, 0, 0, 0, 0, 0, 0, 0);// 8 元素元组
 
             var ex = Assert.Throws<ArgumentException>(
@@ -229,7 +229,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 命名类型投影按成员赋值填充，须提供公共无参构造函数
             var reader = CreateSingleColumnReader("Age", typeof(int));
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<NotSupportedException>(
                 () => XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, NoDefaultCtorProbe>(
@@ -245,7 +245,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // 匿名类型按构造参数位置映射：构造参数数（2）与投影列数（1）不一致在建计划时即拒绝
             // （互锁守卫已上移至计划工厂，mapper 直接采用计划携带的构造函数）
             var reader = CreateSingleColumnReader("Age", typeof(int));
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
             var anonymousTemplate = new { A = 0, B = string.Empty };
 
             var ex = Assert.Throws<ArgumentException>(
@@ -260,8 +260,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 非匿名类型的多列标量形态不可达（命名类型走成员绑定、匿名类型走位置构造），
             // 计划构造的互锁守卫应显式拒绝（原 mapper 收尾分支校验已上移至计划）
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
-            var idColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Id));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
+            var idColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Id));
 
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn, idColumn }));
@@ -279,7 +279,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // 按实体类型清理投影委托缓存：清理后重建的委托应与原委托为不同实例且行为一致
             var reader = CreateSingleColumnReader("Age", typeof(int));
             reader.Setup(r => r.GetInt32(0)).Returns(21);
-            var ageColumn = XbcDbEntity.EntityMetadataCache<ProbeEntity>.GetColumn(nameof(ProbeEntity.Age));
+            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var mapperBefore = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, int>(
                 reader.Object, XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn }));
