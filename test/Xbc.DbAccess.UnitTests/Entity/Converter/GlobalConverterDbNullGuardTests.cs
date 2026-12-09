@@ -1,4 +1,4 @@
-using Moq;
+﻿using Moq;
 using System.Data.Common;
 using Xbc.DbAccess.Entity;
 using Xunit;
@@ -14,7 +14,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <para>未守卫的委托实现收到 DBNull 后拆箱抛 InvalidCastException（拆箱失败，无属性定位），这是使用转换器
     /// 的固有代价；可空值类型与引用类型列解析为 SkipAssignment，DBNull 在赋值分派处被守卫，不进转换器。</para>
     /// <para>对照：转换器实现自行守卫时可在 ConvertFrom 显式处理 null/DBNull（映射 null 不抛）；引用类型列经 SkipAssignment 守卫 DBNull 不进转换器。</para>
-    /// <para>全局转换器为进程级静态状态，本类挂入 DbValueConverterRegistrySerial 串行集合并在测试前后注销，避免污染其他测试。</para>
+    /// <para>全局转换器为进程级静态状态，本类挂入 DbValueConverterRegistrySerial 串行集合并在测试前后重置，避免污染其他测试。</para>
     /// </summary>
     [Collection("DbValueConverterRegistrySerial")]
     public class GlobalConverterDbNullGuardTests : IDisposable
@@ -48,16 +48,17 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         public GlobalConverterDbNullGuardTests()
         {
-            // 串行集合内先行清理，避免前序测试残留
-            DbValueConverterRegistry.Unregister<int>();
-            DbValueConverterRegistry.Unregister<string>();
+            // 串行集合内先行重置（清空并解冻），避免前序测试残留；
+            // 注册表冻结后变更不再联动失效映射缓存，已编译委托固化了转换器分支，须显式清空
+            DbValueConverterRegistry.Reset();
+            EntityMapperCache.ClearAllCache();
         }
 
         public void Dispose()
         {
-            // 兜底注销，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
-            DbValueConverterRegistry.Unregister<int>();
-            DbValueConverterRegistry.Unregister<string>();
+            // 兜底重置，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
+            DbValueConverterRegistry.Reset();
+            EntityMapperCache.ClearAllCache();
         }
 
         [Fact]
@@ -76,7 +77,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 // ProviderException 不预检 NULL（不调用 IsDBNull）：DBNull 原样进入委托，
                 // 未守卫实现拆箱失败，处置责任在转换器实现（映射哨兵值或抛业务异常）
                 var exception = await Assert.ThrowsAsync<InvalidCastException>(
-                    () => EntityMapper<ConvAmountRow>.MapListAsync(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value)));
+                    () => EntityMapper.MapListAsync<ConvAmountRow>(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value)));
 
                 // 证据：DBNull 已进入 from 转换器委托（注册表不做转换），异常为拆箱产物而非框架预检产物
                 Assert.Same(DBNull.Value, receivedFromConverter);
@@ -84,7 +85,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Unregister<int>();
+                DbValueConverterRegistry.Reset();
             }
         }
 
@@ -97,13 +98,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
             try
             {
                 // 转换器自行处置 DBNull（映射哨兵值 0）：属性值由转换器决定，框架不干预
-                var rows = await EntityMapper<ConvAmountRow>.MapListAsync(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value));
+                var rows = await EntityMapper.MapListAsync<ConvAmountRow>(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value));
 
                 Assert.Equal(0, Assert.Single(rows).Amount);
             }
             finally
             {
-                DbValueConverterRegistry.Unregister<int>();
+                DbValueConverterRegistry.Reset();
             }
         }
 
@@ -115,14 +116,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
             DbValueConverterRegistry.Register<string>(new GuardedTextConverter());
             try
             {
-                var rows = await EntityMapper<ConvTextRow>.MapListAsync(CreateSingleColumnReader("Remark", typeof(string), DBNull.Value));
+                var rows = await EntityMapper.MapListAsync<ConvTextRow>(CreateSingleColumnReader("Remark", typeof(string), DBNull.Value));
 
                 var row = Assert.Single(rows);
                 Assert.Null(row.Remark);
             }
             finally
             {
-                DbValueConverterRegistry.Unregister<string>();
+                DbValueConverterRegistry.Reset();
             }
         }
 

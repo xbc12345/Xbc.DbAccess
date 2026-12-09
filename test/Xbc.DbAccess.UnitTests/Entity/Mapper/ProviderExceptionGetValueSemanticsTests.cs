@@ -1,4 +1,4 @@
-using Moq;
+﻿using Moq;
 using System.Data.Common;
 using Xbc.DbAccess.Entity;
 using Xunit;
@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// 框架不做 NULL 预检。转换器列经 GetValue 读取，数据库 NULL 原样进入转换器委托，由转换器实现决定
     /// 处置（映射哨兵值或抛业务异常；未守卫实现拆箱抛 InvalidCastException，这是使用转换器的固有代价）；
     /// 通用兜底路径由 ChangeType 抛框架 InvalidCastException（「无法将 DBNull 转换为类型」）。</para>
-    /// <para>全局转换器路径的同款语义由 GlobalConverterDbNullGuardTests 覆盖；类型化 getter 路径
+    /// <para>全局转换器路径的相同语义由 GlobalConverterDbNullGuardTests 覆盖；类型化 getter 路径
     ///（强类型直读/EnumAsString/JSON）由提供程序原生抛，不在本类范围。</para>
     /// </summary>
     public class ProviderExceptionGetValueSemanticsTests
@@ -64,7 +64,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task MapListAsync_列级转换器列收到DBNull_DbNull原样进入转换器且由其处置()
         {
             // ProviderException 不预检 NULL（不调用 IsDBNull）：DBNull 直达转换器，哨兵映射由转换器决定
-            var rows = await EntityMapper<ConvIntRow>.MapListAsync(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value));
+            var rows = await EntityMapper.MapListAsync<ConvIntRow>(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value));
 
             Assert.Same(DBNull.Value, RecordingIntConverter.LastDbValue);
             Assert.Equal(0, Assert.Single(rows).Amount);
@@ -75,7 +75,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 未守卫实现的固有代价：拆箱失败，异常为拆箱产物而非框架预检产物（消息无属性定位）
             var exception = await Assert.ThrowsAsync<InvalidCastException>(
-                () => EntityMapper<ConvUnsafeIntRow>.MapListAsync(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value)));
+                () => EntityMapper.MapListAsync<ConvUnsafeIntRow>(CreateSingleColumnReader("Amount", typeof(int), DBNull.Value)));
 
             Assert.DoesNotContain("Amount", exception.Message);
         }
@@ -84,9 +84,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task MapListAsync_通用兜底列收到DBNull_ChangeType抛InvalidCastException()
         {
             // DateTimeOffset 无专用 DbDataReader 读取方法，落通用转换兜底路径；
-            // 读取通道自身失败形态由 ChangeType 兑现（框架 InvalidCastException，非 IsDBNull 预检）
+            // 读取通道自身失败形态由 ChangeType 触发（框架 InvalidCastException，非 IsDBNull 预检）
             var exception = await Assert.ThrowsAsync<InvalidCastException>(
-                () => EntityMapper<ConvTimeRow>.MapListAsync(CreateSingleColumnReader("Created", typeof(DateTimeOffset), DBNull.Value)));
+                () => EntityMapper.MapListAsync<ConvTimeRow>(CreateSingleColumnReader("Created", typeof(DateTimeOffset), DBNull.Value)));
 
             Assert.Contains("DBNull", exception.Message);
         }
@@ -95,7 +95,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task MapListAsync_列级转换器非空值_转换器正常应用()
         {
             // 对照：非 NULL 值正常经列级转换器读取，NULL 直达语义不误伤常规读取
-            var rows = await EntityMapper<ConvIntRow>.MapListAsync(CreateSingleColumnReader("Amount", typeof(int), 42));
+            var rows = await EntityMapper.MapListAsync<ConvIntRow>(CreateSingleColumnReader("Amount", typeof(int), 42));
 
             var row = Assert.Single(rows);
             Assert.Equal(42, row.Amount);

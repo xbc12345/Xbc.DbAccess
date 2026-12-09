@@ -228,7 +228,7 @@ namespace Xbc.DbAccess.UnitTests
         public void BuildDataTable_NullRowElement_BecomesDBNull()
         {
             // 原生 bulk 路径（SqlBulkCopy/MySqlBulkCopy）以 DataTable 为数据源，null 元素由 DataTable 自动转为 DBNull，
-            // 与「行值已转换为数据库值（null 统一为 DBNull）」的契约兼容，null 行值不会以裸引用进入驱动层
+            // 与「行值已转换为数据库值（null 统一为 DBNull）」的契约兼容，null 行值不会以原始 null 引用进入驱动层
             var columns = new List<BulkInsertColumn>
             {
                 new BulkInsertColumn("Id", typeof(int)),

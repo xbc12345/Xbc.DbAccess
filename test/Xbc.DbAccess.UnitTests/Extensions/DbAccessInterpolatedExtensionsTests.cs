@@ -7,8 +7,8 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Extensions
 {
     /// <summary>
-    /// FormattableString 插值参数化扩展测试：骨架解析（孔替换/花括号反转义/对齐格式说明符）、
-    /// 字面量内孔拒绝、无孔退化、孔编号校验、经真实参数转换管道的包装委托与集合展开。
+    /// FormattableString 插值参数化扩展测试：骨架解析（占位符替换/花括号反转义/对齐格式说明符）、
+    /// 字面量内占位符拒绝、无占位符退化、占位符编号校验、经真实参数转换管道的包装委托与集合展开。
     /// </summary>
     public class DbAccessInterpolatedExtensionsTests
     {
@@ -80,7 +80,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         public void BuildInterpolated_UnescapesLiteralBraces_JsonLiteralNotMisjudged()
         {
             // 骨架级 {{ }} 转义与 SQL 引用无关：单引号字面量内的 JSON 花括号同样反转义（{{"a":1}} → {"a":1}），
-            // 且引用内的 " 不切换引用态（同引号才闭合），后续孔正常替换
+            // 且引用内的 " 不切换引用态（同引号才闭合），后续占位符正常替换
             var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("SELECT '{{\"a\":1}}' AS J FROM T WHERE A = {0}", new object[] { 5 }));
 
@@ -91,7 +91,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_HoleInsideLiteral_Throws()
         {
-            // '%{0}%' 替换为参数引用后是普通文本不会绑定值，显式拒绝，引导把含通配符的整个模式作为孔值
+            // '%{0}%' 替换为参数引用后是普通文本不会绑定值，显式拒绝，引导把含通配符的整个模式作为占位符值
             var ex = Assert.Throws<NotSupportedException>(
                 () => DbAccessInterpolatedExtensions.BuildInterpolated(
                     CreateDbAccessStub().Object, $"SELECT * FROM T WHERE Name LIKE '%{"%张%"}'"));
@@ -102,7 +102,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_DuplicateHoleNumber_SharesSingleParameter()
         {
-            // 手搭骨架重复引用同一孔编号：共享同一参数（编译器对源码重复表达式各发独立孔，重复编号仅手搭可达）
+            // 手工构建骨架重复引用同一占位符编号：共享同一参数（编译器对源码重复表达式各发独立占位符，重复编号仅手工构建可达）
             var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("{0} | {0}", new object[] { 1.5m }));
 
@@ -114,7 +114,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_AlignmentFormatSpecifiers_SkippedInText()
         {
-            // 对齐与格式说明符（{0,5:N2}）无参数化语义：占位符仅替换孔位，说明符不参与文本
+            // 对齐与格式说明符（{0,5:N2}）无参数化语义：占位符仅替换 {N} 本身，说明符不参与文本
             var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("{0,5:N2}", new object[] { 1.5m }));
 
@@ -135,7 +135,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_NoHolesPlain_TextUnescapedViaBclFormatSemantics()
         {
-            // 无孔形态委托 BCL：ToString = string.Format(Format)，{{ 与 }} 转义仍还原，0 参时文化无关
+            // 无占位符形态委托 BCL：ToString = string.Format(Format)，{{ 与 }} 转义仍还原，0 参时文化无关
             FormattableString fs = $"SELECT 1 -- 123456";
             var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
                 CreateDbAccessStub().Object, fs);
@@ -161,7 +161,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_HoleNumberOutOfRange_Throws()
         {
-            // 手搭骨架（孔编号 3 但仅 1 个值）：骨架与值数组不一致显式失败
+            // 手工构建骨架（占位符编号 3 但仅 1 个值）：骨架与值数组不一致显式失败
             var ex = Assert.Throws<ArgumentException>(
                 () => DbAccessInterpolatedExtensions.BuildInterpolated(
                     CreateDbAccessStub().Object, FormattableStringFactory.Create("{3}", new object[] { 1 })));
@@ -172,7 +172,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_NonSequentialHoleNumbers_MapByNumber()
         {
-            // 手搭骨架允许孔编号乱序：按编号映射值（编译器产出的骨架恒为顺序编号，此处锁定解析语义）
+            // 手工构建骨架允许占位符编号乱序：按编号映射值（编译器产出的骨架恒为顺序编号，此处锁定解析语义）
             var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("{1} = {0}", new object[] { "A", "B" }));
 
@@ -233,7 +233,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public async Task ExecuteNonQueryInterpolatedAsync_CollectionHole_ExpandsToInParameterList()
         {
-            // 集合孔复用字典参数形态的 IN 展开机制：占位符 @fs_0 原地展开为 (@fs_0_0, @fs_0_1)
+            // 集合占位符复用字典参数形态的 IN 展开机制：占位符 @fs_0 原地展开为 (@fs_0_0, @fs_0_1)
             var ids = new List<int> { 3, 8 };
             var dbAccess = CreateDbAccessStub();
             string capturedSql = null;
@@ -273,14 +273,14 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void BuildInterpolated_OversizedHoleNumber_ThrowsFriendlyError()
         {
-            // 手搭骨架的超长数字串：TryParse 拦截而非原始 OverflowException（先于范围检查执行）
+            // 手工构建骨架的超长数字串：TryParse 拦截而非原始 OverflowException（先于范围检查执行）
             var dbAccess = CreateDbAccessStub();
             var skeleton = FormattableStringFactory.Create("{99999999999999}", new object[] { 1 });
 
             var exception = Assert.Throws<ArgumentException>(() =>
                 DbAccessInterpolatedExtensions.BuildInterpolated(dbAccess.Object, skeleton));
 
-            Assert.Contains("插值孔编号", exception.Message);
+            Assert.Contains("插值占位符编号", exception.Message);
         }
 
         #endregion

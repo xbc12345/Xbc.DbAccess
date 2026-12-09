@@ -2,7 +2,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 实体值转换器，承载框架实体管道两侧的值转换，查询侧为实体属性赋值（读取）与谓词条件值（参数化），
-    /// 写入侧为 Insert/Update 的参数值对齐；与面向用户、无实体概念的裸标量引擎 <see cref="DbValueConvert"/> 划界。
+    /// 写入侧为 Insert/Update 的参数值对齐；与面向用户、无实体概念的纯标量转换引擎 <see cref="DbValueConvert"/> 划界。
     /// <para>两个方向策略相反：<see cref="FromDbValue"/>（数据库值 → 目标类型）有损映射<b>显式失败</b>，因为值已离开数据库、无处保持原值；</para>
     /// <para><see cref="ToDbValue(object, Type)"/>（属性值 → 目标列类型）有损/超范围<b>保持原值</b>交存储层裁决，因为值尚未进入存储，
     /// 例如 int 列 = 3.7 自然不命中、超范围报错语义不变；对齐后统一执行无损表示转换收尾（枚举转底层整数、其余直通）。</para>
@@ -124,9 +124,9 @@ namespace Xbc.DbAccess.Entity
             // 非小数源（整数装箱值等）不匹配任何分支，恒为无损
             return value switch
             {
-                decimal m => m != Math.Truncate(m),
-                double d => d != Math.Truncate(d),
-                float f => f != Math.Truncate(f),
+                decimal m => TypeHelper.HasNonZeroFraction(m),
+                double d => TypeHelper.HasNonZeroFraction(d),
+                float f => TypeHelper.HasNonZeroFraction(f),
                 _ => false,
             };
         }

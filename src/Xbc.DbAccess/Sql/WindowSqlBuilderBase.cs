@@ -52,7 +52,7 @@ namespace Xbc.DbAccess
         /// <param name="offset">跳过的行数。</param>
         /// <param name="fetch">取回的行数。</param>
         /// <param name="orderBy">ORDER BY 子句。</param>
-        /// <param name="appendRowOrder">true 须兑现行序契约；false 为包裹场景，产物须可被派生表/EXISTS 安全包裹。</param>
+        /// <param name="appendRowOrder">true 须保证行序契约；false 为包裹场景，产物须可被派生表/EXISTS 安全包裹。</param>
         /// <param name="serverInfo">服务器信息。</param>
         protected virtual string BuildWindowSqlCore(string querySql,
             int offset,

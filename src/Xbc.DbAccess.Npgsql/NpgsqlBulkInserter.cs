@@ -139,7 +139,7 @@ namespace Xbc.DbAccess.Npgsql
         /// <summary>
         /// 构建 COPY BINARY 语句（表名、列清单缩进、FROM STDIN 各占一行，与 SQL 构建器的语句格式一致），
         /// 表名与列名经 PostgreSQL 方言引用。
-        /// <para>使用括号选项形式的 FORMAT BINARY：PostgreSQL 18 起不再接受旧式的裸 BINARY 选项。</para>
+        /// <para>使用括号选项形式的 FORMAT BINARY：PostgreSQL 18 起不再接受旧式的无括号 BINARY 选项。</para>
         /// </summary>
         /// <param name="schema">架构名，null 或空时只引用表名。</param>
         /// <param name="tableName">表名。</param>

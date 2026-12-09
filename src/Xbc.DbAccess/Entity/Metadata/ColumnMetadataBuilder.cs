@@ -225,6 +225,7 @@ namespace Xbc.DbAccess.Entity
                         "误标会改变列存储形态（引号包裹/base64 编码）并禁用文本匹配与排序等能力。");
             }
         }
+
         /// <summary>
         /// 解析实际 DBNull 处理策略。
         /// </summary>

@@ -30,7 +30,7 @@ namespace Xbc.DbAccess.Entity
             ThrowIfDisposed();
             ThrowIfConsumed();
 
-            var result = await EntityMapper<T>.MapListAsync(reader, cancellationToken).ConfigureAwait(false);
+            var result = await EntityMapper.MapListAsync<T>(reader, cancellationToken).ConfigureAwait(false);
             await MoveNextResultAsync(cancellationToken).ConfigureAwait(false);
             return result;
         }
@@ -62,7 +62,7 @@ namespace Xbc.DbAccess.Entity
             ThrowIfDisposed();
             ThrowIfConsumed();
 
-            var result = await EntityMapper<T>.MapAsync(reader, cancellationToken).ConfigureAwait(false);
+            var result = await EntityMapper.MapAsync<T>(reader, cancellationToken).ConfigureAwait(false);
             await MoveNextResultAsync(cancellationToken).ConfigureAwait(false);
             return result;
         }

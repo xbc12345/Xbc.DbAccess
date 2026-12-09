@@ -8,7 +8,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 构建行窗口截取语句（OFFSET/FETCH 语义）。
         /// <para><paramref name="appendRowOrder"/> 为 true 时为终结查询，输出行序等于 orderBy 序；false 为包裹场景，
-        /// 不保证输出行序，产物可被派生表/EXISTS 安全包裹（无裸 ORDER BY）。</para>
+        /// 不保证输出行序，产物可被派生表/EXISTS 安全包裹（无顶层 ORDER BY）。</para>
         /// </summary>
         /// <param name="querySql">原始查询 SQL 语句，不能包含 ORDER BY。</param>
         /// <param name="skip">跳过的行数（offset）。</param>

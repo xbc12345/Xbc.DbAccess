@@ -126,7 +126,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
         protected abstract Type[] EntityTypes { get; }
 
         /// <summary>
-        /// 引用裸 SQL 中的标识符：PostgreSQL/Oracle/SQLite 双引号（列名区分大小写）、SQL Server 方括号、MySQL 反引号。
+        /// 引用原始 SQL 中的标识符：PostgreSQL/Oracle/SQLite 双引号（列名区分大小写）、SQL Server 方括号、MySQL 反引号。
         /// </summary>
         /// <param name="identifier">表名或列名。</param>
         /// <returns>带方言引用符的标识符。</returns>
@@ -141,7 +141,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
         }
 
         /// <summary>
-        /// 引用裸 SQL 中的参数占位符：PostgreSQL/SQL Server/MySQL/SQLite 接受 @名，
+        /// 引用原始 SQL 中的参数占位符：PostgreSQL/SQL Server/MySQL/SQLite 接受 @名，
         /// ODP.NET 仅支持冒号绑定变量（:名），Oracle 用例按方言改写。
         /// </summary>
         /// <param name="name">参数名（不含前缀）。</param>

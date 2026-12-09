@@ -47,7 +47,7 @@ namespace Xbc.DbAccess
             connectionManager = CreateConnectionManager(connectionOptions);
 
             // 注册连接管理器到可观测注册表（池仪表与泄漏指标需要统计和连接追踪数据），
-            // 泄漏阈值在注册前校验，非法配置于工厂构造期抛出而非首次查询泄漏时才暴露
+            // 泄漏阈值在注册前校验，非法配置在工厂创建时抛出而非首次查询泄漏时才暴露
             if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions?.Enabled == true)
             {
                 ValidateLeakThresholds(connectionOptions);
@@ -77,7 +77,7 @@ namespace Xbc.DbAccess
         /// <param name="options">连接选项。</param>
         protected virtual IDbConnectionManager CreateConnectionManager(DbConnectionOptions options)
         {
-            // PoolOptions 为 null 时按未配置池处理，与池化管理器内的同款防御一致
+            // PoolOptions 为 null 时按未配置池处理，与池化管理器内的防御保持一致
             if (options.PoolOptions?.Enabled == true)
                 return new PoolingDbConnectionManager(options, ProviderFactory.DbProviderFactory, connectionTracker, ProviderFactory.SqlDialect);
             else

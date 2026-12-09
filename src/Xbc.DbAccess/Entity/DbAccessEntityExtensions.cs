@@ -24,7 +24,7 @@ namespace Xbc.DbAccess.Entity
 
             var parameters = dbAccess.ConvertToDbParameters(param, ref sql);
 
-            // 可通过 Include 加载导航属性（分裂查询），不调 Include 则为普通查询
+            // 可通过 Include 加载导航属性（分裂查询）
             return new EntityQuery<T>(dbAccess, sql, parameters);
         }
 

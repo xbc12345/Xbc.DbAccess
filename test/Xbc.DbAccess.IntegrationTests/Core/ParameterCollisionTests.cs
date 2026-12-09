@@ -6,7 +6,7 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// 参数名撞名回归：框架生成的组合参数名（批量插入的"列名_行号"、并发令牌的"列名_Old"、IN 展开的"参数名_索引"）
+    /// 参数名冲突回归：框架生成的组合参数名（批量插入的"列名_行号"、并发令牌的"列名_Old"、IN 展开的"参数名_索引"）
     /// 与真实列名/用户参数名冲突时，必须经参数名分配器自动让位，保证参数不错位、不重名，
     /// 一旦错位即发生不可逆的数据损坏（值写错列），这是本测试类的核心守护目标。
     /// </summary>
@@ -25,7 +25,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var entitySet = new EntitySet<CollisionRow>(DbAccess);
 
             // 无自增主键 → InsertRangeAsync 走批量插入（多值 INSERT 参数名为"列名_行号"组合；SQLite 为逐条策略，参数名为列名）：
-            // 列 Age 行 0 的组合参数 Age_0 与真实列 Age_0 撞名、列 Name 行 1 的 Name_1 与真实列 Name_1 撞名
+            // 列 Age 行 0 的组合参数 Age_0 与真实列 Age_0 重名、列 Name 行 1 的 Name_1 与真实列 Name_1 重名
             var rows = Enumerable.Range(1, 3).Select(i => new CollisionRow
             {
                 Id = i,
@@ -36,7 +36,7 @@ namespace Xbc.DbAccess.IntegrationTests
             }).ToList();
             await entitySet.InsertRangeAsync(rows);
 
-            // 逐行查回验证：撞名列的值必须原样落库
+            // 逐行查回验证：重名列的值必须原样落库
             foreach (var expected in rows)
             {
                 var found = await entitySet.FindAsync(expected.Id);
@@ -54,7 +54,7 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             var entitySet = new EntitySet<TokenCollisionRow>(DbAccess);
 
-            // 令牌 WHERE 参数名为 RowVersion_Old，与真实普通列 RowVersion_Old 撞名：
+            // 令牌 WHERE 参数名为 RowVersion_Old，与真实普通列 RowVersion_Old 重名：
             // Insert → Update → Delete 全链路验证令牌参数与普通列参数互不污染
             var row = new TokenCollisionRow { Name = "A", RowVersion_Old = "column-value-1" };
             await entitySet.InsertAsync(row);
@@ -74,7 +74,7 @@ namespace Xbc.DbAccess.IntegrationTests
             Assert.Equal("column-value-2", after.RowVersion_Old);// 普通列未被令牌旧值参数污染
             Assert.NotEqual(tokenBefore, after.RowVersion);      // 令牌正常轮换
 
-            await entitySet.DeleteAsync(after);// Delete 的令牌 WHERE 参数同样与该列撞名
+            await entitySet.DeleteAsync(after);// Delete 的令牌 WHERE 参数同样与该列重名
             Assert.Equal(0, await entitySet.AsQuery().CountAsync());
         }
 
@@ -93,7 +93,7 @@ namespace Xbc.DbAccess.IntegrationTests
             }).ToList();
             await entitySet.InsertRangeAsync(rows);
 
-            // IN 展开：集合参数 Ids 展开为 Ids_0、Ids_1，与用户参数 Ids_0 撞名；
+            // IN 展开：集合参数 Ids 展开为 Ids_0、Ids_1，与用户参数 Ids_0 重名；
             // 声明顺序两个方向都要验证（分配器登记了全部属性名，展开名应让位为 Ids_0_2）
             var prefix = DbAccess.ProviderFactory.ParameterBuilder.ParameterPrefix;
             var sql = $"SELECT COUNT(*) FROM {Qi("it_param_collision_row")} WHERE {Qi("Id")} IN ({prefix}Ids) AND {Qi("Age")} <> {prefix}Ids_0";
@@ -139,7 +139,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
         #region 测试实体
 
-        /// <summary>批量插入撞名测试实体（本测试类专属，表名 it_param_collision_row；无自增主键以触发批量插入路径）。</summary>
+        /// <summary>批量插入冲突测试实体（本测试类专属，表名 it_param_collision_row；无自增主键以触发批量插入路径）。</summary>
         [Table("it_param_collision_row")]
         public class CollisionRow
         {
@@ -148,16 +148,16 @@ namespace Xbc.DbAccess.IntegrationTests
 
             public string Name { get; set; }
 
-            /// <summary>与列 Name 行 1 的组合参数 Name_1 撞名的真实列。</summary>
+            /// <summary>与列 Name 行 1 的组合参数 Name_1 重名的真实列。</summary>
             public string Name_1 { get; set; }
 
             public int Age { get; set; }
 
-            /// <summary>与列 Age 行 0 的组合参数 Age_0 撞名的真实列。</summary>
+            /// <summary>与列 Age 行 0 的组合参数 Age_0 重名的真实列。</summary>
             public int Age_0 { get; set; }
         }
 
-        /// <summary>并发令牌撞名测试实体（本测试类专属，表名 it_token_collision_row）。</summary>
+        /// <summary>并发令牌冲突测试实体（本测试类专属，表名 it_token_collision_row）。</summary>
         [Table("it_token_collision_row")]
         public class TokenCollisionRow
         {
@@ -166,7 +166,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
             public string Name { get; set; }
 
-            /// <summary>与并发令牌 WHERE 参数名 RowVersion_Old 撞名的真实普通列。</summary>
+            /// <summary>与并发令牌 WHERE 参数名 RowVersion_Old 重名的真实普通列。</summary>
             public string RowVersion_Old { get; set; }
 
             [Column(IsConcurrencyToken = true)]
@@ -176,7 +176,7 @@ namespace Xbc.DbAccess.IntegrationTests
         #endregion
     }
 
-    /// <summary>参数撞名回归的 PostgreSQL 真库用例。</summary>
+    /// <summary>参数冲突回归的 PostgreSQL 真库用例。</summary>
     public class PgSqlParameterCollisionTests : ParameterCollisionTestsBase
     {
         public PgSqlParameterCollisionTests() : base(PgSql)
@@ -184,7 +184,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>参数撞名回归的 SQL Server 真库用例。</summary>
+    /// <summary>参数冲突回归的 SQL Server 真库用例。</summary>
     public class SqlServerParameterCollisionTests : ParameterCollisionTestsBase
     {
         public SqlServerParameterCollisionTests() : base(RealDbDialect.SqlServer)
@@ -192,7 +192,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>参数撞名回归的 MySQL 真库用例。</summary>
+    /// <summary>参数冲突回归的 MySQL 真库用例。</summary>
     public class MySqlParameterCollisionTests : ParameterCollisionTestsBase
     {
         public MySqlParameterCollisionTests() : base(RealDbDialect.MySql)
@@ -200,7 +200,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>参数撞名回归的 Oracle 真库用例。</summary>
+    /// <summary>参数冲突回归的 Oracle 真库用例。</summary>
     public class OracleParameterCollisionTests : ParameterCollisionTestsBase
     {
         public OracleParameterCollisionTests() : base(RealDbDialect.Oracle)
@@ -208,7 +208,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>参数撞名回归的 SQLite 真库用例（本地文件数据库，恒可用）。</summary>
+    /// <summary>参数冲突回归的 SQLite 真库用例（本地文件数据库，恒可用）。</summary>
     public class SqliteParameterCollisionTests : ParameterCollisionTestsBase
     {
         public SqliteParameterCollisionTests() : base(RealDbDialect.Sqlite)

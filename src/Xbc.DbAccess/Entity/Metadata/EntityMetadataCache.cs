@@ -155,7 +155,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 拦截只读属性与索引器声明映射特性的配置错误，命中即抛出。
-        /// <para>未声明的只读属性视为计算属性、裸索引器视为辅助成员，静默跳过（由调用方负责过滤）。</para>
+        /// <para>未声明的只读属性视为计算属性、未映射的索引器视为辅助成员，静默跳过（由调用方负责过滤）。</para>
         /// </summary>
         private static void ThrowIfMappingAttributeOnUnmappableProperty(Type entityType, IEnumerable<PropertyInfo> properties)
         {

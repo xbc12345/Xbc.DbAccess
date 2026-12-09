@@ -56,7 +56,7 @@ namespace Xbc.DbAccess.Oracle
         /// <para>ODP.NET 默认按占位符出现顺序绑定（<c>BindByName</c> 为 false），与本框架的命名参数语义不符：
         /// 参数集合顺序与 SQL 占位符顺序不一致时会静默错绑值（如把 A 列的值写入 B 列），故必须显式开启按名称绑定。</para>
         /// <para>带冒号的参数名在按名称绑定的存储过程调用下会因占位符无法匹配而报 ORA-01008（SQL 文本内的 :x 占位符与
-        /// 裸名 ParameterName 是 ODP.NET 按名绑定的标准用法），故挂载到命令的参数统一剥除前导冒号。
+        /// 无前缀名 ParameterName 是 ODP.NET 按名绑定的标准用法），故挂载到命令的参数统一剥除前导冒号。
         /// 剥除不在参数构建器内进行：RETURNING INTO 等场景直接以参数名拼接 SQL 文本，依赖带冒号写法。</para>
         /// </summary>
         /// <param name="command">命令。</param>

@@ -6,7 +6,7 @@ namespace Xbc.DbAccess.UnitTests.Common
 {
     /// <summary>
     /// ParameterNameAllocator 的单元测试：空注册集合与无名参数的跳过分支、参数前缀剥除登记、
-    /// Reserve 的空名忽略与防撞登记、Allocate 的唯一名分配。
+    /// Reserve 的空名忽略与防重名登记、Allocate 的唯一名分配。
     /// </summary>
     public class ParameterNameAllocatorTests
     {
@@ -74,13 +74,13 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             var parameters = new DbParameter[]
             {
-                new StubParameter { ParameterName = "@Age", Value = 20 },// 带前缀：剥前缀后按裸名登记
-                new StubParameter { ParameterName = "Price", Value = 1 } // 用户直传裸名：原样登记
+                new StubParameter { ParameterName = "@Age", Value = 20 },// 带前缀：剥前缀后按无前缀名登记
+                new StubParameter { ParameterName = "Price", Value = 1 } // 用户直传无前缀名：原样登记
             };
 
             var allocator = new ParameterNameAllocator(parameters, "@");
 
-            // 与已登记裸名撞名时自动让位
+            // 与已登记无前缀名重名时自动让位
             Assert.Equal("Age_2", allocator.Allocate("Age"));
             Assert.Equal("Price_2", allocator.Allocate("Price"));
             Assert.Equal("Name", allocator.Allocate("Name"));

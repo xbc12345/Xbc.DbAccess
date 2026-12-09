@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 {
     /// <summary>
     /// DbParameterConversionExtensions 参数转换的单元测试：各参数形态（DbParameter/集合/字典/匿名对象）、
-    /// IN 集合展开（含词边界、前缀撞名、空集合守卫）、StoredProcedure 不展开与守卫异常。
+    /// IN 集合展开（含词边界、前缀重名、空集合守卫）、StoredProcedure 不展开与守卫异常。
     /// </summary>
     public class DbParameterConversionTests : Infrastructure.SqliteTestBase
     {

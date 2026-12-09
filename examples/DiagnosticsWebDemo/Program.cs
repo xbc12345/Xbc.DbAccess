@@ -44,7 +44,7 @@ var app = builder.Build();
 // 宿主启动完成后注册遥测 provider 与手动采集 listener（listener 注册成功的前置条件，见上方注意 2）
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    // 源名用常量匹配：ShouldListenTo 若引用 Telemetry.Web.Name，ActivitySource 构造期通知 listener 时
+    // 源名用常量匹配：ShouldListenTo 若引用 Telemetry.Web.Name，ActivitySource 构建期通知 listener 时
     // 静态字段尚未初始化完成会自引用抛 NRE
     const string WebSourceName = "DiagnosticsWebDemo";
 

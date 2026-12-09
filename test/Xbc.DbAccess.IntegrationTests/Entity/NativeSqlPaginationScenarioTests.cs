@@ -20,7 +20,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
         protected override Type[] EntityTypes => new[] { typeof(PageProbe) };
 
-        /// <summary>排序列的方言引用形式（orderBy 为裸拼接，按方言精确大小写引用）。</summary>
+        /// <summary>排序列的方言引用形式（orderBy 为直接拼接，按方言精确大小写引用）。</summary>
         private string OrderByAmount => Qi("Amount");
 
         private string ProbeTable => Qi("it_page_probe");

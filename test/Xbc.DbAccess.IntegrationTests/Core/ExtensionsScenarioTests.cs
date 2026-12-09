@@ -39,10 +39,10 @@ namespace Xbc.DbAccess.IntegrationTests
             SkipIfDialectUnavailable();
             var (name, amount) = Seed;
 
-            // 契约约定：插值孔只能是值（标量/集合/null），列名/表名等标识符语义不能进孔（参数无法表达标识符，
+            // 契约约定：插值占位符只能是值（标量/集合/null），列名/表名等标识符语义不能写入占位符（参数无法表达标识符，
             // 误用写法（$"...{Qi("col")}..."）会在运行期以 SQL 语法错误暴露（各方言形态不同：SQL Server 报
             // 「必须声明表变量 @fs_0」、SQLite near "@fs_0" 等）。标识符段经 string.Format 预烘焙为字面文本，
-            // 值段保持插值孔（FormattableString 的所有槽位都会参数化）
+            // 值段保持插值占位符（FormattableString 的所有槽位都会参数化）
             var updateText = string.Format("UPDATE {0} SET {1} = {{0}} WHERE {2} = {{1}}",
                 Qi("it_ext_probe"), Qi("Amount"), Qi("Name"));
             var affected = await DbAccess.ExecuteNonQueryInterpolatedAsync(
@@ -58,7 +58,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 FormattableStringFactory.Create(scalarText));
             Assert.Equal(77 + 1 + 88, Convert.ToInt32(scalar));
 
-            // Reader：值孔参数化查询，流式遍历
+            // Reader：插值占位符参数化查询，流式遍历
             var readerText = string.Format("SELECT {0} FROM {1} WHERE {2} = {{0}}", Qi("Name"), Qi("it_ext_probe"), Qi("Amount"));
             await using var reader = await DbAccess.ExecuteReaderInterpolatedAsync(
                 FormattableStringFactory.Create(readerText, 88));
@@ -66,7 +66,7 @@ namespace Xbc.DbAccess.IntegrationTests
             Assert.Equal("second", reader.GetString(0));
             Assert.False(await reader.ReadAsync());
 
-            // DataSet：值孔参数化离线结果集
+            // DataSet：插值占位符参数化离线结果集
             var dataSetText = string.Format("SELECT {0}, {1} FROM {2} WHERE {0} = {{0}}",
                 Qi("Name"), Qi("Amount"), Qi("it_ext_probe"));
             var dataSet = await DbAccess.ExecuteDataSetInterpolatedAsync(

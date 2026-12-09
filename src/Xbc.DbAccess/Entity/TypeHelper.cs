@@ -22,8 +22,6 @@ namespace Xbc.DbAccess
         /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsInteger(Type type, bool includeNullable = true)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(int) ||
                    underlyingType == typeof(long) ||
@@ -42,8 +40,6 @@ namespace Xbc.DbAccess
         /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsFloating(Type type, bool includeNullable = true)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(double) || underlyingType == typeof(float);
         }
@@ -55,8 +51,6 @@ namespace Xbc.DbAccess
         /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsDecimal(Type type, bool includeNullable = true)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(decimal);
         }
@@ -80,8 +74,6 @@ namespace Xbc.DbAccess
         /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsDateTime(Type type, bool includeNullable = true)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(DateTime) ||
                    underlyingType == typeof(DateTimeOffset) ||
@@ -95,8 +87,6 @@ namespace Xbc.DbAccess
         /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsGuid(Type type, bool includeNullable = true)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             var underlyingType = GetUnderlyingType(type, includeNullable);
             return underlyingType == typeof(Guid);
         }
@@ -108,8 +98,6 @@ namespace Xbc.DbAccess
         /// <param name="elementType">泛型元素类型，未命中时为 null。</param>
         public static bool IsGenericEnumerable(Type type, out Type elementType)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             // string 实现了 IEnumerable<char>，但不是集合类型
             if (type == typeof(string))
             {
@@ -143,7 +131,6 @@ namespace Xbc.DbAccess
         /// <param name="type">要检查的类型。</param>
         public static bool IsAnonymousType(Type type)
         {
-            Guard.ThrowIfNull(type, nameof(type));
             return type.Name.StartsWith("<>f__AnonymousType", StringComparison.Ordinal);
         }
 
@@ -154,8 +141,6 @@ namespace Xbc.DbAccess
         /// <param name="type">要检查的类型。</param>
         public static bool IsValueTuple(Type type)
         {
-            Guard.ThrowIfNull(type, nameof(type));
-
             if (!type.IsValueType || !type.IsGenericType)
                 return false;
 
@@ -188,6 +173,73 @@ namespace Xbc.DbAccess
         {
             var underlyingType = Nullable.GetUnderlyingType(type);
             return underlyingType != null ? underlyingType.Name + "?" : type.Name;
+        }
+
+        // 整数类型位宽与符号表（Key 位宽字节数，Value 是否有符号），无损宽化判定的依据
+        private static readonly Dictionary<Type, KeyValuePair<int, bool>> IntegralRanks = new Dictionary<Type, KeyValuePair<int, bool>>
+        {
+            [typeof(sbyte)] = new KeyValuePair<int, bool>(1, true),
+            [typeof(byte)] = new KeyValuePair<int, bool>(1, false),
+            [typeof(short)] = new KeyValuePair<int, bool>(2, true),
+            [typeof(ushort)] = new KeyValuePair<int, bool>(2, false),
+            [typeof(int)] = new KeyValuePair<int, bool>(4, true),
+            [typeof(uint)] = new KeyValuePair<int, bool>(4, false),
+            [typeof(long)] = new KeyValuePair<int, bool>(8, true),
+            [typeof(ulong)] = new KeyValuePair<int, bool>(8, false),
+        };
+
+        /// <summary>
+        /// 判断源整数类型的值是否都能无损装进目标整数类型（true 表示可直接转换，不会溢出或丢值）。
+        /// <para>两边同为有符号或同为无符号时，目标字节数不少于源就安全（如 int → long 安全，long → int 不安全）。</para>
+        /// <para>有符号源进无符号目标不安全，负数装不下；无符号源进有符号目标，目标要比源更大才装得下
+        ///（如 uint → int 装不下 30 亿以上的值，uint → long 才安全）。</para>
+        /// </summary>
+        /// <param name="source">源整数类型（非可空基础类型）。</param>
+        /// <param name="target">目标整数类型（非可空基础类型）。</param>
+        public static bool IsLosslessIntegralWidening(Type source, Type target)
+        {
+            var s = IntegralRanks[source];
+            var t = IntegralRanks[target];
+
+            // 同号（值域随位宽嵌套）：位宽不缩即安全，如 int → long、byte → ushort
+            if (s.Value == t.Value)
+                return t.Key >= s.Key;
+
+            // 跨符号：有符号源 → 无符号目标，负值无处安放，永不无损
+            if (s.Value)
+                return false;
+
+            // 跨符号：无符号源 → 有符号目标，目标一位作符号、正数空间减半，须位宽更宽：
+            // uint → long（8 > 4）宽化；uint → int（4 > 4 不成立）不是，3e9 超出 int 范围
+            return t.Key > s.Key;
+        }
+
+        /// <summary>
+        /// 判断泛型数值是否带非零小数部分，仅 double/float/decimal 参与判定，整数源恒为 false。
+        /// </summary>
+        /// <param name="value">数值。</param>
+        public static bool HasNonZeroFraction<TSource>(TSource value)
+            where TSource : struct
+        {
+            if (typeof(TSource) == typeof(double))
+            {
+                var d = (double)(object)value;
+                return d != Math.Truncate(d);
+            }
+
+            if (typeof(TSource) == typeof(float))
+            {
+                var f = (float)(object)value;
+                return f != Math.Truncate(f);
+            }
+
+            if (typeof(TSource) == typeof(decimal))
+            {
+                var m = (decimal)(object)value;
+                return m != Math.Truncate(m);
+            }
+
+            return false;
         }
     }
 }

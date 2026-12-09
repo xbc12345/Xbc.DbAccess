@@ -1,4 +1,4 @@
-using Moq;
+﻿using Moq;
 using System.Data.Common;
 using System.Reflection;
 using Xunit;
@@ -8,7 +8,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 实体映射器核心的守卫与特殊转换分支覆盖测试（Stryker NoCoverage 补测，纯读取器桩不依赖数据库）：
-    /// 非泛型入口值类型拒绝、投影列数/成员绑定数一致性校验、按类型清缓存、未映射列告警直通、
+    /// 非泛型入口值类型拒绝、投影列数/成员数一致性校验、按类型清缓存、未映射列告警直通、
     /// ThrowException 空值抛错（实体路径与投影路径）、byte 字段到 short/sbyte 属性的宽化分流
     ///（无损宽化走 conv 节点、跨符号窄化进行内守卫）、命名类型/匿名类型投影委托构建的形态校验。
     /// </summary>
@@ -41,7 +41,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public sbyte TightTarget { get; set; }
         }
 
-        /// <summary>命名类型投影的无参构造缺失载体（仅有带参构造）。</summary>
+        /// <summary>命名类型投影的无参构造函数缺失载体（仅有带参构造函数）。</summary>
         public class NoDefaultCtorProbe
         {
             public NoDefaultCtorProbe(int a)
@@ -119,7 +119,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             _ = resultTemplate;
             try
             {
-                return (Func<DbDataReader, TResult>)typeof(XbcDbEntity.EntityMapperCore)
+                return (Func<DbDataReader, TResult>)typeof(XbcDbEntity.ProjectionMapperCore)
                     .GetMethods(BindingFlags.NonPublic | BindingFlags.Static)
                     .Single(m => m.Name == "GetOrAddProjectionMapper" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 2)
                     .MakeGenericMethod(entityType, typeof(TResult))
@@ -161,8 +161,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, int>(
-                    CreateIdAgeReader(2).Object, XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn })));
+                () => XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<ProbeEntity, int>(
+                    CreateIdAgeReader(2).Object, XbcDbEntity.ProjectionPlan.Scalar(ageColumn)));
 
             Assert.Contains("列数", ex.Message);
         }
@@ -170,21 +170,22 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ProjectionPlan_MemberCountMismatch_Throws()
         {
-            // 命名类型分支：投影列数（1）与成员绑定数（2）不一致，互锁守卫在计划构造时即显式失败（守卫已从 mapper 上移到计划）
+            // 命名类型分支：投影列数（1）与成员数（2）不一致，一致性守卫在计划构造时即显式失败（守卫已从 mapper 上移到计划）
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.ProjectionPlan.MemberBinding(
                     new[] { ageColumn },
-                    new[] { typeof(ProbeEntity).GetProperty(nameof(ProbeEntity.Id)), typeof(ProbeEntity).GetProperty(nameof(ProbeEntity.Age)) }));
+                    new[] { typeof(ProbeEntity).GetProperty(nameof(ProbeEntity.Id)), typeof(ProbeEntity).GetProperty(nameof(ProbeEntity.Age)) },
+                    typeof(ProbeEntity)));
 
-            Assert.Contains("成员绑定数", ex.Message);
+            Assert.Contains("成员数", ex.Message);
         }
 
         [Fact]
         public void GetOrAddProjectionMapper_TupleResult_AssemblesByPosition()
         {
-            // 元组结果类型与 Positional 计划一致：构造函数随解析层统一固化进计划（此处直接构建计划，显式携带唯一公共构造），
+            // 元组结果类型与 Positional 计划一致：构造函数随解析层统一固化进计划（此处直接构建计划，显式携带唯一公共构造函数），
             // 经构造按位置装配（与匿名类型同一装配分支）
             var idColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Id));
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
@@ -204,7 +205,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
             var ex = Assert.Throws<InvalidOperationException>(
-                () => CallProjection(CreateSingleColumnReader("Age", typeof(int)).Object, XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn }), typeof(ProbeEntity), ValueTuple.Create(0)));
+                () => CallProjection(CreateSingleColumnReader("Age", typeof(int)).Object, XbcDbEntity.ProjectionPlan.Scalar(ageColumn), typeof(ProbeEntity), ValueTuple.Create(0)));
 
             Assert.Contains("不一致", ex.Message);
         }
@@ -212,7 +213,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetOrAddProjectionMapper_OverLengthTupleResult_Throws()
         {
-            // 8 元 TRest 计划在工厂互锁即被拒（构造参数数 8 ≠ 投影列数 1，建计划即失败）；
+            // 8 元 TRest 计划在工厂守卫即被拒（构造函数形参个数 8 ≠ 投影列数 1，构建计划即失败）；
             // TRest 专属守卫现位于解析层与分组投影入口，mapper 不再重复
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
             var overLengthTemplate = ValueTuple.Create(0, 0, 0, 0, 0, 0, 0, 0);// 8 元素元组
@@ -225,25 +226,25 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetOrAddProjectionMapper_NoParameterlessConstructor_Throws()
+        public void ProjectionPlan_NoParameterlessConstructor_Throws()
         {
-            // 命名类型投影按成员赋值填充，须提供公共无参构造函数
-            var reader = CreateSingleColumnReader("Age", typeof(int));
+            // 命名类型投影按成员赋值填充，须提供公共无参构造函数（守卫在计划工厂解析构造时即显式失败，早于首次执行）
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
-            var ex = Assert.Throws<NotSupportedException>(
-                () => XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, NoDefaultCtorProbe>(
-                    reader.Object,
-                    XbcDbEntity.ProjectionPlan.MemberBinding(new[] { ageColumn }, new[] { typeof(NoDefaultCtorProbe).GetProperty(nameof(NoDefaultCtorProbe.A)) })));
+            var ex = Assert.Throws<InvalidOperationException>(
+                () => XbcDbEntity.ProjectionPlan.MemberBinding(
+                    new[] { ageColumn },
+                    new[] { typeof(NoDefaultCtorProbe).GetProperty(nameof(NoDefaultCtorProbe.A)) },
+                    typeof(NoDefaultCtorProbe)));
 
-            Assert.Contains("无参构造", ex.Message);
+            Assert.Contains("无参构造函数", ex.Message);
         }
 
         [Fact]
         public void GetOrAddProjectionMapper_AnonymousConstructorMismatch_Throws()
         {
-            // 匿名类型按构造参数位置映射：构造参数数（2）与投影列数（1）不一致在建计划时即拒绝
-            // （互锁守卫已上移至计划工厂，mapper 直接采用计划携带的构造函数）
+            // 匿名类型按构造函数形参位置映射：构造函数形参个数（2）与投影列数（1）不一致在构建计划时即拒绝
+            // （一致性守卫已上移至计划工厂，mapper 直接采用计划携带的构造函数）
             var reader = CreateSingleColumnReader("Age", typeof(int));
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
             var anonymousTemplate = new { A = 0, B = string.Empty };
@@ -255,44 +256,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Contains("不一致", ex.Message);
         }
 
-        [Fact]
-        public void ProjectionPlan_NonAnonymousMultiColumn_Throws()
-        {
-            // 非匿名类型的多列标量形态不可达（命名类型走成员绑定、匿名类型走位置构造），
-            // 计划构造的互锁守卫应显式拒绝（原 mapper 收尾分支校验已上移至计划）
-            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
-            var idColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Id));
-
-            var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn, idColumn }));
-
-            Assert.Contains("只允许单列", ex.Message);
-        }
-
         #endregion
 
         #region 缓存失效与未映射列
-
-        [Fact]
-        public void ClearCache_ProjectionEntriesRemoved_RebuildWorks()
-        {
-            // 按实体类型清理投影委托缓存：清理后重建的委托应与原委托为不同实例且行为一致
-            var reader = CreateSingleColumnReader("Age", typeof(int));
-            reader.Setup(r => r.GetInt32(0)).Returns(21);
-            var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
-
-            var mapperBefore = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, int>(
-                reader.Object, XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn }));
-            Assert.Equal(21, mapperBefore(reader.Object));
-
-            XbcDbEntity.EntityMapperCore.ClearCache(typeof(ProbeEntity));
-
-            var mapperAfter = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<ProbeEntity, int>(
-                reader.Object, XbcDbEntity.ProjectionPlan.Scalar(new[] { ageColumn }));
-
-            Assert.NotSame(mapperBefore, mapperAfter);
-            Assert.Equal(21, mapperAfter(reader.Object));
-        }
 
         [Fact]
         public async Task MapList_UnmappedReaderColumn_WarnsButMapsMappedColumns()
@@ -300,7 +266,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // 结果集包含实体未映射的额外列（Ghost）：告警但不抛异常，已映射列照常赋值
             var reader = CreateIdAgeReader(3, ("Ghost", typeof(int)));
 
-            var result = await XbcDbEntity.EntityMapper<ProbeEntity>.MapListAsync(reader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<ProbeEntity>(reader.Object);
 
             var entity = Assert.Single(result);
             Assert.Equal(1, entity.Id);
@@ -321,7 +287,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             reader.Setup(r => r.IsDBNull(1)).Returns(true);
 
             var ex = await Assert.ThrowsAsync<InvalidCastException>(
-                () => XbcDbEntity.EntityMapper<ThrowProbeEntity>.MapListAsync(reader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<ThrowProbeEntity>(reader.Object));
 
             Assert.Contains("Remark", ex.Message);
             Assert.Contains("ThrowException", ex.Message);
@@ -342,7 +308,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             // sbyte 属性在范围内时经行内守卫正常映射
             var reader = CreateByteSourceReader(tightValue: 5);
 
-            var result = await XbcDbEntity.EntityMapper<WideningProbeEntity>.MapListAsync(reader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<WideningProbeEntity>(reader.Object);
 
             var entity = Assert.Single(result);
             Assert.Equal(200, entity.NarrowTarget);
@@ -357,7 +323,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var reader = CreateByteSourceReader(tightValue: 200);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<WideningProbeEntity>.MapListAsync(reader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<WideningProbeEntity>(reader.Object));
 
             Assert.Contains("超出目标类型", ex.Message);
         }

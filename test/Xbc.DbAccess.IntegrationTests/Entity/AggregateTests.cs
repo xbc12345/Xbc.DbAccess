@@ -91,7 +91,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var entitySet = new EntitySet<MetricRecord>(DbAccess);
             await SeedAsync(entitySet);
 
-            // 窗口态聚合：窗口行集经无行序变体包裹（COUNT/EXISTS/SUM 的派生表与子查询内不得有裸 ORDER BY），
+            // 窗口态聚合：窗口行集经无行序变体包裹（COUNT/EXISTS/SUM 的派生表与子查询内不得有顶层 ORDER BY），
             // LIMIT/OFFSET 方言（MySQL/PG/SQLite）复用窗口形态；SQL Server 2008/Oracle 11g 走无尾序 ROW_NUMBER 兼容形态
             var window = entitySet.AsQuery().OrderBy(r => r.Id).Skip(2).Take(3);
 

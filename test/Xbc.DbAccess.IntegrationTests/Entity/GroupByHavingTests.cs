@@ -316,7 +316,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var entitySet = new EntitySet<GroupStatRow>(DbAccess);
             await SeedAsync(entitySet);
 
-            // Where 源过滤（Qty >= 10 剔除 (3,West) 行）与 HAVING 组过滤并存，源参数与 HAVING 参数共享名域
+            // Where 源过滤（Qty >= 10 剔除 (3,West) 行）与 HAVING 组过滤并存，源参数与 HAVING 参数共享名称域
             // （Set 桥接：IEntitySet.Where 一跳生成 SQL 后经 GroupBy 获得分组能力）
             var rows = await entitySet
                 .Where(u => u.Qty >= 10)

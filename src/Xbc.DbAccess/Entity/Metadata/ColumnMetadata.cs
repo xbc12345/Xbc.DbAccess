@@ -311,7 +311,7 @@ namespace Xbc.DbAccess.Entity
         /// 从实体参数化本列，读属性值（<see cref="GetValue"/>）经列转换链（<see cref="ConvertToDb"/>）转换后参数化，参数名由调用方给定。
         /// </summary>
         /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="parameterName">参数名（裸名，经分配器分配）。</param>
+        /// <param name="parameterName">参数名。</param>
         /// <param name="entity">实体实例。</param>
         public DbParameter CreateParameterForEntity(IDbParameterBuilder parameterBuilder, string parameterName, object entity)
         {

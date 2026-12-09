@@ -7,7 +7,7 @@ using Xbc.DbAccess.Sqlite;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// 工厂构造期配置校验与 DI 注册防呆的单元测试（真实 SQLite 提供程序，内存库不产生文件）。
+    /// 工厂创建时配置校验与 DI 注册防呆的单元测试（真实 SQLite 提供程序，内存库不产生文件）。
     /// </summary>
     public class DbAccessFactoryConstructionTests
     {

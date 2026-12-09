@@ -6,7 +6,7 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
-    /// 全局转换器注册表测试需串行执行（注册/清理是全局静态状态，与其他测试类并行会互相污染）。
+    /// 全局转换器注册表测试需串行执行（注册表为全局静态状态），每个测试前后 Reset 解冻并清空。
     /// </summary>
     [CollectionDefinition("DbValueConverterRegistrySerial", DisableParallelization = true)]
     public class DbValueConverterRegistrySerialCollection
@@ -52,23 +52,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         public DbValueConverterRegistryTests()
         {
-            // 每个测试前清理注册表
-            UnregisterAll();
+            // 每个测试前重置注册表（清空并解冻），隔离串行集合内前序测试与查询类测试留下的冻结状态
+            DbValueConverterRegistry.Reset();
         }
 
         public void Dispose()
         {
-            // 类结束后兜底清理，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
-            UnregisterAll();
-        }
-
-        private static void UnregisterAll()
-        {
-            DbValueConverterRegistry.Unregister<Guid>();
-            DbValueConverterRegistry.Unregister<DateTimeOffset>();
-            DbValueConverterRegistry.Unregister<int>();
-            DbValueConverterRegistry.Unregister<int?>();
-            DbValueConverterRegistry.Unregister<string>();
+            // 类结束后兜底重置，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
+            DbValueConverterRegistry.Reset();
         }
 
         #region Register<T>(IDbValueConverter<T>) 测试
@@ -395,194 +386,36 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 映射委托缓存联动测试
+        #region 冻结语义测试
 
-        /// <summary>
-        /// 联动测试用的实体：Amount 列在注册全局转换器前后分别走直接读取与转换器路径。
-        /// </summary>
-        public class EntityWithAmount
+        [Fact]
+        public void Register_首次读取后_注册应抛出冻结异常()
         {
-            public int Amount { get; set; }
-        }
+            DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));// 首次读取即冻结
 
-        /// <summary>
-        /// 创建单列（Amount，int）的数据读取器。
-        /// </summary>
-        /// <param name="amount">Amount 列的值。</param>
-        /// <returns>模拟的 DbDataReader。</returns>
-        private static DbDataReader CreateAmountReader(int amount)
-        {
-            var mockReader = new Mock<DbDataReader>();
-            mockReader.Setup(r => r.FieldCount).Returns(1);
-            mockReader.Setup(r => r.GetName(0)).Returns("Amount");
-            mockReader.Setup(r => r.GetFieldType(0)).Returns(typeof(int));
-            mockReader.SetupSequence(r => r.ReadAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true).ReturnsAsync(false);
-            mockReader.Setup(r => r.GetInt32(0)).Returns(amount);
-            mockReader.Setup(r => r.GetValue(0)).Returns(amount);
-            mockReader.Setup(r => r.IsDBNull(0)).Returns(false);
-            return mockReader.Object;
+            var exception = Assert.Throws<InvalidOperationException>(
+                () => DbValueConverterRegistry.Register(new GuidStringConverter()));
+
+            Assert.Contains("已冻结", exception.Message);
         }
 
         [Fact]
-        public async Task Register_映射委托已缓存_注册转换器后缓存应失效并生效()
+        public void Unregister_首次读取后_注销应抛出冻结异常()
         {
-            // 第一次映射：未注册转换器，映射委托固化直接读取路径（GetInt32）并缓存
-            var first = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(21, first[0].Amount);
+            DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid));
 
-            // 注册全局转换器：数值翻倍
-            Func<object, int> convertFrom = dbValue => Convert.ToInt32(dbValue) * 2;
-            Func<int, object> convertTo = value => value;
-            DbValueConverterRegistry.Register(convertFrom, convertTo);
-
-            // 第二次映射：同一实体与架构，已缓存的映射委托应失效并按转换器路径重建
-            var second = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(42, second[0].Amount);
+            Assert.Throws<InvalidOperationException>(() => DbValueConverterRegistry.Unregister<Guid>());
         }
 
         [Fact]
-        public async Task Unregister_映射委托已缓存_注销转换器后缓存应失效并回退默认路径()
+        public void Reset_冻结后重置_应解冻并可重新注册()
         {
-            // 注册全局转换器：数值翻倍
-            Func<object, int> convertFrom = dbValue => Convert.ToInt32(dbValue) * 2;
-            Func<int, object> convertTo = value => value;
-            DbValueConverterRegistry.Register(convertFrom, convertTo);
+            DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
+            DbValueConverterRegistry.Reset();
 
-            // 第一次映射：固化转换器路径并缓存
-            var first = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(42, first[0].Amount);
-
-            // 注销转换器
-            DbValueConverterRegistry.Unregister<int>();
-
-            // 第二次映射：已缓存的映射委托应失效并回退直接读取路径（GetInt32）
-            var second = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(21, second[0].Amount);
-        }
-
-        #endregion
-
-        #region 变更事件触发测试
-
-        [Fact]
-        public void Unregister_未注册类型_不应触发变更事件()
-        {
-            // 无实际变更时不应触发 Changed 事件，避免无谓的映射缓存全量失效
-            int changedCount = 0;
-            Action handler = () => changedCount++;
-            DbValueConverterRegistry.Changed += handler;
-            try
-            {
-                DbValueConverterRegistry.Unregister<long>();// long 未注册
-                DbValueConverterRegistry.Clear();// 注册表为空
-
-                Assert.Equal(0, changedCount);
-            }
-            finally
-            {
-                DbValueConverterRegistry.Changed -= handler;
-            }
-        }
-
-        [Fact]
-        public void Unregister_已注册类型_应触发变更事件一次()
-        {
             DbValueConverterRegistry.Register(new GuidStringConverter());
 
-            int changedCount = 0;
-            Action handler = () => changedCount++;
-            DbValueConverterRegistry.Changed += handler;
-            try
-            {
-                DbValueConverterRegistry.Unregister<Guid>();
-
-                Assert.Equal(1, changedCount);
-            }
-            finally
-            {
-                DbValueConverterRegistry.Changed -= handler;
-            }
-        }
-
-        #endregion
-
-        #region 版本号机制测试
-
-        [Fact]
-        public void Version_注册与注销转换器_版本号应单调递增()
-        {
-            var initial = DbValueConverterRegistry.Version;
-
-            DbValueConverterRegistry.Register(new GuidStringConverter());
-            var afterFirstRegister = DbValueConverterRegistry.Version;
-
-            DbValueConverterRegistry.Register(new DateTimeOffsetConverter());
-            var afterSecondRegister = DbValueConverterRegistry.Version;
-
-            DbValueConverterRegistry.Unregister<Guid>();
-            var afterUnregister = DbValueConverterRegistry.Version;
-
-            DbValueConverterRegistry.Clear();
-            var afterClear = DbValueConverterRegistry.Version;
-
-            Assert.True(afterFirstRegister > initial, "注册转换器后版本号应递增。");
-            Assert.True(afterSecondRegister > afterFirstRegister, "再次注册转换器后版本号应继续递增。");
-            Assert.True(afterUnregister > afterSecondRegister, "注销已注册的转换器后版本号应递增。");
-            Assert.True(afterClear > afterUnregister, "清空非空注册表后版本号应递增。");
-        }
-
-        [Fact]
-        public void Version_未发生实际变更_版本号不应变化()
-        {
-            var initial = DbValueConverterRegistry.Version;
-
-            DbValueConverterRegistry.Unregister<long>();// long 未注册
-            DbValueConverterRegistry.Clear();// 注册表为空
-
-            Assert.Equal(initial, DbValueConverterRegistry.Version);
-        }
-
-        [Fact]
-        public void Register_变更事件触发时_版本号应已递增()
-        {
-            // 版本号必须先于 Changed 事件递增：事件处理器（ClearAllCache 联动）执行时，
-            // 后续查询读到的已是新版本，旧版本键下的缓存条目（含并发回写的）不再被命中
-            int versionInHandler = 0;
-            Action handler = () => versionInHandler = DbValueConverterRegistry.Version;
-            DbValueConverterRegistry.Changed += handler;
-            try
-            {
-                DbValueConverterRegistry.Register(new GuidStringConverter());
-
-                Assert.True(versionInHandler > 0, "变更事件触发时版本号应已完成递增。");
-                Assert.Equal(DbValueConverterRegistry.Version, versionInHandler);
-            }
-            finally
-            {
-                DbValueConverterRegistry.Changed -= handler;
-            }
-        }
-
-        [Fact]
-        public async Task Register_多轮注册覆盖_映射结果应始终跟随最新转换器()
-        {
-            // 第一轮：未注册转换器，映射委托走直接读取路径（GetInt32）
-            var first = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(21, first[0].Amount);
-
-            // 第二轮：注册翻倍转换器，缓存应失效并按转换器路径重建
-            Func<object, int> doubleFrom = dbValue => Convert.ToInt32(dbValue) * 2;
-            Func<int, object> doubleTo = value => value;
-            DbValueConverterRegistry.Register(doubleFrom, doubleTo);
-            var second = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(42, second[0].Amount);
-
-            // 第三轮：同类型覆盖为三倍转换器（版本号再次递增），映射结果应跟随最新注册
-            Func<object, int> tripleFrom = dbValue => Convert.ToInt32(dbValue) * 3;
-            Func<int, object> tripleTo = value => value;
-            DbValueConverterRegistry.Register(tripleFrom, tripleTo);
-            var third = await EntityMapper<EntityWithAmount>.MapListAsync(CreateAmountReader(21));
-            Assert.Equal(63, third[0].Amount);
+            Assert.NotNull(DbValueConverterRegistry.GetToDbValueConverter(typeof(Guid)));
         }
 
         #endregion

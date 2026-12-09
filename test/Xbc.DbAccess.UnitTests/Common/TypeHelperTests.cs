@@ -51,12 +51,6 @@ namespace Xbc.DbAccess.UnitTests.Common
             Assert.Equal(expected, result);
         }
 
-        [Fact]
-        public void IsInteger_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsInteger(null));
-        }
-
         #endregion
 
         #region IsValueTuple 测试
@@ -76,12 +70,6 @@ namespace Xbc.DbAccess.UnitTests.Common
         public void IsValueTuple_VariousTypes_ReturnsExpected(Type type, bool expected)
         {
             Assert.Equal(expected, TypeHelper.IsValueTuple(type));
-        }
-
-        [Fact]
-        public void IsValueTuple_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsValueTuple(null));
         }
 
         [Theory]
@@ -129,12 +117,6 @@ namespace Xbc.DbAccess.UnitTests.Common
             Assert.Equal(expected, result);
         }
 
-        [Fact]
-        public void IsFloating_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsFloating(null));
-        }
-
         #endregion
 
         #region IsDecimal 测试
@@ -157,12 +139,6 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             var result = TypeHelper.IsDecimal(type);
             Assert.Equal(expected, result);
-        }
-
-        [Fact]
-        public void IsDecimal_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsDecimal(null));
         }
 
         #endregion
@@ -194,12 +170,6 @@ namespace Xbc.DbAccess.UnitTests.Common
             Assert.Equal(expected, result);
         }
 
-        [Fact]
-        public void IsNumeric_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsNumeric(null));
-        }
-
         #endregion
 
         #region IsDateTime 测试
@@ -226,12 +196,6 @@ namespace Xbc.DbAccess.UnitTests.Common
             Assert.Equal(expected, result);
         }
 
-        [Fact]
-        public void IsDateTime_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsDateTime(null));
-        }
-
         #endregion
 
         #region IsGuid 测试
@@ -253,12 +217,6 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             var result = TypeHelper.IsGuid(type);
             Assert.Equal(expected, result);
-        }
-
-        [Fact]
-        public void IsGuid_NullType_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => TypeHelper.IsGuid(null));
         }
 
         #endregion

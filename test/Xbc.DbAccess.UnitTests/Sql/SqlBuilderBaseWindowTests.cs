@@ -135,7 +135,7 @@ namespace Xbc.DbAccess.UnitTests.Sql
         [Fact]
         public void BuildWindowSql_AliasesArePrefixed()
         {
-            // 派生表别名带 q/rn 前缀且防撞（实体列名恰为 q/rn 时不与派生表列名冲突）
+            // 派生表别名带 q/rn 前缀且防重名（实体列名恰为 q/rn 时不与派生表列名冲突）
             var builder = new DefaultWindowBuilder(new RowNumberDialect());
 
             var sql = builder.BuildWindowSql("SELECT Id FROM Users", skip: 0, take: 5, orderBy: "Id");

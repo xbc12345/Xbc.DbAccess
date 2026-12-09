@@ -18,7 +18,7 @@ namespace Xbc.DbAccess.IntegrationTests
         private const string TableName = "ItIdentityScopeProbe";
 
         /// <summary>
-        /// 创建独立的裸 SQL 探针实例（不经 RealDbTestBase：探针为纯 SQL 场景，无需实体与 DDL 生成器）。
+        /// 创建独立的纯 SQL 探针实例（不经 RealDbTestBase：探针为纯 SQL 场景，无需实体与 DDL 生成器）。
         /// </summary>
         private static IDbAccess CreateDbAccess()
         {

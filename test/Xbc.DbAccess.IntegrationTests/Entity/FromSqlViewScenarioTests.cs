@@ -158,7 +158,7 @@ namespace Xbc.DbAccess.IntegrationTests
             // 「高质量订单」= 金额 >= 100 且属于 Tier >= 2 客户的订单，按状态归类并标注客户名。
             // 客户等级列名取 Tier：Oracle 将 LEVEL 列为保留字，:Level 形式的绑定变量名被拒绝（ORA-01745），
             // 其余方言无此限制，实体列名统一避开保留字。
-            // 行序在 SQL 内定义，框架排序链（OrderBy）以裸列名引用派生表列，JOIN 源存在跨表同名列（Id）时产生歧义（SQLite 报错），
+            // 行序在 SQL 内定义，框架排序链（OrderBy）以不带引用符的列名引用派生表列，JOIN 源存在跨表同名列（Id）时产生歧义（SQLite 报错），
             // 手写多表 SQL 的行序应写进 SQL 或为源列取唯一别名
             var sql = $@"SELECT o.{Qi("Id")}, o.{Qi("Amount")},
                                 CASE WHEN o.{Qi("Status")} = 'Paid' THEN 1 ELSE 0 END AS {Qi("IsPaid")},

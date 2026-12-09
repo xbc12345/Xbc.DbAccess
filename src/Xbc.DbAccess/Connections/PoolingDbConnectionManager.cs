@@ -560,7 +560,7 @@ namespace Xbc.DbAccess
                     }
                 }
 
-                // Dispose 等待超时放弃后继续释放，本轮处理期间重新入队的保留连接无人再清理，在此补排空兜住该窗口
+                // Dispose 等待超时放弃后继续释放，本轮处理期间重新入队的保留连接无人再清理，在此补排空覆盖该窗口
                 if (IsDisposed)
                 {
                     while (idleConnections.TryDequeue(out var connection))
@@ -571,7 +571,7 @@ namespace Xbc.DbAccess
                     return;
                 }
 
-                // 清理后空闲库存可能因超龄淘汰塌陷到 MinPoolSize 之下，异步回补兜住下限
+                // 清理后空闲库存可能因超龄淘汰塌陷到 MinPoolSize 之下，异步回补维持下限
                 RefillPoolToMinPoolSize();
             }
             catch (Exception ex)
@@ -589,7 +589,7 @@ namespace Xbc.DbAccess
         {
             if (disposing)
             {
-                // 停止定时器并等待在途回调结束，最长等 3 秒；超时放弃等待，回调把保留连接重新入队的残留由其末尾补排空兜住
+                // 停止定时器并等待在途回调结束，最长等 3 秒；超时放弃等待，回调把保留连接重新入队的残留由其末尾补排空覆盖
                 var waitHandle = new ManualResetEvent(false);
                 cleanupTimer.Dispose(waitHandle);
                 waitHandle.WaitOne(TimeSpan.FromSeconds(3));

@@ -185,7 +185,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public async Task GetXxx_MatchesEngineNullSemantics()
         {
-            // DBNull 行为矩阵横切，原始出口透传、类型化出口按目标类型分派
+            // DBNull 行为矩阵横切，原始读取透传、类型化读取按目标类型分派
             using var reader = await ReadAsync();
 
             Assert.IsType<DBNull>(reader.GetValue("NullVal"));

@@ -31,8 +31,8 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 初始化分配器，登记已有参数占用的名称，之后的分配会避开它们。
-        /// <para>已有参数名先剥去方言前缀（<c>@Age</c> → <c>Age</c>）再登记，与 <see cref="Allocate(string)"/> 生成的裸名比较；
-        /// 若直接登记全名 <c>@Age</c>，生成的裸名 <c>Age</c> 与其永不相等，避让不会生效。</para>
+        /// <para>已有参数名先剥去方言前缀（<c>@Age</c> → <c>Age</c>）再登记，与 <see cref="Allocate(string)"/> 生成的无前缀名比较；
+        /// 若直接登记全名 <c>@Age</c>，生成的无前缀名 <c>Age</c> 与其永不相等，避让不会生效。</para>
         /// </summary>
         /// <param name="reservedParameters">已有参数集合，null 表示无，无名参数跳过。</param>
         /// <param name="parameterPrefix">方言参数前缀（IDbParameterBuilder.ParameterPrefix）。</param>
@@ -50,7 +50,7 @@ namespace Xbc.DbAccess
                     continue;
 
                 // 用 StartsWith 精确剥一次前缀而非 TrimStart，参数名可能本就不带前缀，@@X 这类重复前缀也不会误剥。
-                // 裸名原样登记、不再清理，Allocate 的比较基于原始裸名，若先清理（如 1Price → p_1Price）反而会多占一个名字
+                // 无前缀名原样登记、不再清理，Allocate 的比较基于原始无前缀名，若先清理（如 1Price → p_1Price）反而会多占一个名字
                 var bareName = name.StartsWith(parameterPrefix, StringComparison.Ordinal)
                     ? name.Substring(parameterPrefix.Length)
                     : name;

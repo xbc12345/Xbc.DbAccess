@@ -30,7 +30,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         private readonly TimeSpan? _originalIdle = XbcDbEntity.EntityMapperCachePolicy.IdleExpiration;
 
         private static readonly XbcDbEntity.ProjectionPlan AgeScalarPlan
-            = XbcDbEntity.ProjectionPlan.Scalar(new[] { XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(CacheProbeEntity)).GetColumn(nameof(CacheProbeEntity.Age)) });
+            = XbcDbEntity.ProjectionPlan.Scalar(XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(CacheProbeEntity)).GetColumn(nameof(CacheProbeEntity.Age)));
 
         private static Mock<DbDataReader> CreateIntAgeReader(int value)
         {
@@ -64,7 +64,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             XbcDbEntity.EntityMapperCachePolicy.MaxEntries = _originalMax;
             XbcDbEntity.EntityMapperCachePolicy.IdleExpiration = _originalIdle;
-            XbcDbEntity.EntityMapperCore.ClearAllCache();
+            XbcDbEntity.EntityMapperCache.ClearAllCache();
         }
 
         [Fact]
@@ -72,22 +72,22 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             try
             {
-                XbcDbEntity.EntityMapperCore.ClearAllCache();
+                XbcDbEntity.EntityMapperCache.ClearAllCache();
                 SetPolicy(1, null);
 
-                var toInt = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(42).Object, AgeScalarPlan);
-                Assert.Equal(1, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                var toInt = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(42).Object, AgeScalarPlan);
+                Assert.Equal(1, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
 
                 Thread.Sleep(50);// 保证两形态最后访问时间可分先后（淘汰取最旧）
-                var toLong = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, long>(CreateLongAgeReader(42L).Object, AgeScalarPlan);
+                var toLong = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, long>(CreateLongAgeReader(42L).Object, AgeScalarPlan);
 
                 // 第二次插入触发清扫：最后访问更旧的 int 形态被移出，缓存维持在上限 1 条
-                Assert.Equal(1, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                Assert.Equal(1, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
                 Assert.Equal(42L, toLong(CreateLongAgeReader(42L).Object));
 
                 // 重建语义：被淘汰的 int 形态再次访问走 miss→编译，委托可用且取值正确；被淘汰前持有的原委托引用不受影响
-                var toIntAgain = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(42).Object, AgeScalarPlan);
-                Assert.Equal(1, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                var toIntAgain = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(42).Object, AgeScalarPlan);
+                Assert.Equal(1, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
                 Assert.Equal(42, toIntAgain(CreateIntAgeReader(42).Object));
                 Assert.Equal(42, toInt(CreateIntAgeReader(42).Object));
             }
@@ -102,26 +102,26 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             try
             {
-                XbcDbEntity.EntityMapperCore.ClearAllCache();
+                XbcDbEntity.EntityMapperCache.ClearAllCache();
                 SetPolicy(null, TimeSpan.FromMilliseconds(150));
 
                 var intReader = CreateIntAgeReader(7);
-                var toInt = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(intReader.Object, AgeScalarPlan);
-                Assert.Equal(1, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                var toInt = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(intReader.Object, AgeScalarPlan);
+                Assert.Equal(1, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
 
                 Thread.Sleep(100);
                 // 命中续期走 GetOrAdd 入口（与真实查询执行同路径；直接调用委托不经过缓存，无续期语义）
-                toInt = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(intReader.Object, AgeScalarPlan);
+                toInt = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(intReader.Object, AgeScalarPlan);
 
                 // 距最后命中约 100ms < 150ms：显式清扫不动热条目
                 Thread.Sleep(100);
                 XbcDbEntity.EntityMapperCachePolicy.Sweep();
-                Assert.Equal(1, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                Assert.Equal(1, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
 
                 // 距最后命中约 350ms ≥ 150ms：显式清扫回收空闲条目
                 Thread.Sleep(250);
                 XbcDbEntity.EntityMapperCachePolicy.Sweep();
-                Assert.Equal(0, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                Assert.Equal(0, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
             }
             finally
             {
@@ -134,16 +134,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             try
             {
-                XbcDbEntity.EntityMapperCore.ClearAllCache();
+                XbcDbEntity.EntityMapperCache.ClearAllCache();
                 SetPolicy(null, null);
 
-                XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(1).Object, AgeScalarPlan);
-                XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, long>(CreateLongAgeReader(1L).Object, AgeScalarPlan);
+                XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, int>(CreateIntAgeReader(1).Object, AgeScalarPlan);
+                XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<CacheProbeEntity, long>(CreateLongAgeReader(1L).Object, AgeScalarPlan);
 
                 // 默认（未设置策略）：两形态共存无淘汰，显式清扫为无操作，与治理前的原行为一致
-                Assert.Equal(2, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                Assert.Equal(2, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
                 XbcDbEntity.EntityMapperCachePolicy.Sweep();
-                Assert.Equal(2, XbcDbEntity.EntityMapperCore.ProjectionMapperCacheEntryCount);
+                Assert.Equal(2, XbcDbEntity.EntityMapperCache.ProjectionMapperCacheEntryCount);
             }
             finally
             {

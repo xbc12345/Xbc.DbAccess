@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <para>场景在元数据构建期显式拦截：EntityMetadataCache 构建抛 InvalidOperationException
     ///（消息含导航属性名与键列名）；列级与全局转换器经 HasConverterTransform 一并拦截，枚举键列不豁免。</para>
     /// <para>对照项不注册转换器验证同一场景两端存储域一致时导航装配正常，证明拦截确由全局转换器引发。</para>
-    /// <para>全局转换器为进程级静态状态，本类挂入 DbValueConverterRegistrySerial 串行集合并在测试前后注销，避免污染其他测试。</para>
+    /// <para>全局转换器为进程级静态状态，本类挂入 DbValueConverterRegistrySerial 串行集合并在测试前后重置，避免污染其他测试。</para>
     /// </summary>
     [Collection("DbValueConverterRegistrySerial")]
     public class NavigationGlobalConverterDomainTests : EntityTestBase
@@ -116,16 +116,16 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         public NavigationGlobalConverterDomainTests()
         {
-            // 串行集合内先行清理，避免前序测试残留
-            DbValueConverterRegistry.Unregister<string>();
+            // 串行集合内先行重置（清空并解冻），避免前序测试残留
+            DbValueConverterRegistry.Reset();
         }
 
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
 
-            // 兜底注销，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
-            DbValueConverterRegistry.Unregister<string>();
+            // 兜底重置，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
+            DbValueConverterRegistry.Reset();
         }
 
         protected override async Task InitializeDatabaseAsync()
@@ -162,7 +162,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Unregister<string>();
+                DbValueConverterRegistry.Reset();
             }
         }
 
@@ -183,7 +183,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Unregister<string>();
+                DbValueConverterRegistry.Reset();
             }
         }
 

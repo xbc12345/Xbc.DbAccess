@@ -1,4 +1,4 @@
-using Moq;
+﻿using Moq;
 using System.Data.Common;
 using Xunit;
 using XbcDbEntity = Xbc.DbAccess.Entity;
@@ -94,7 +94,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
         #endregion
 
-        #region EntityMapper<T> 泛型版本测试
+        #region EntityMapper 泛型入口测试
         #endregion
 
         #region EntityMapper 非泛型版本测试
@@ -125,7 +125,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetString(1)).Returns("测试");
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
-            var result = await XbcDbEntity.EntityMapper<EntityWithProviderException>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<EntityWithProviderException>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(42, result[0].Number);
@@ -142,7 +142,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetInt32(0)).Throws(new InvalidOperationException("Data is Null. This method or property cannot be called on Null values."));
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<EntityWithProviderException>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<EntityWithProviderException>(mockReader.Object));
             Assert.Contains("Data is Null", exception.Message);// 确认是读取方法抛出的异常，而非其他来源
         }
 
@@ -172,7 +172,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetInt32(2)).Returns(25);
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
-            var result = await XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(1, result[0].Id);
@@ -194,7 +194,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetInt32(2)).Throws(new InvalidOperationException("Data is Null. This method or property cannot be called on Null values."));
 
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object));
             Assert.Contains("Data is Null", exception.Message);
         }
 
@@ -207,7 +207,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
             mockReader.Setup(r => r.GetString(1)).Returns("测试");
 
-            var result = await XbcDbEntity.EntityMapper<EntityWithSkipAssignment>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<EntityWithSkipAssignment>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(0, result[0].Number);
@@ -297,11 +297,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var columnMetadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(SimpleEntity)).GetColumn(nameof(SimpleEntity.Age));
 
             // int 投影：固化 Func<DbDataReader, int> 委托
-            var intMapper = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<SimpleEntity, int>(reader, XbcDbEntity.ProjectionPlan.Scalar(new[] { columnMetadata }));
+            var intMapper = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<SimpleEntity, int>(reader, XbcDbEntity.ProjectionPlan.Scalar(columnMetadata));
             Assert.Equal(21, intMapper(reader));
 
             // long 投影：同一实体同一列，缓存键包含结果类型，不应误用 int 委托
-            var longMapper = XbcDbEntity.EntityMapperCore.GetOrAddProjectionMapper<SimpleEntity, long>(reader, XbcDbEntity.ProjectionPlan.Scalar(new[] { columnMetadata }));
+            var longMapper = XbcDbEntity.ProjectionMapperCore.GetOrAddProjectionMapper<SimpleEntity, long>(reader, XbcDbEntity.ProjectionPlan.Scalar(columnMetadata));
             Assert.Equal(21L, longMapper(reader));
         }
 
@@ -344,7 +344,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object));
 
             Assert.Contains("带非零小数部分", ex.Message);
         }
@@ -364,7 +364,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object));
 
             Assert.Contains("超出目标类型", ex.Message);
         }
@@ -382,7 +382,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetString(1)).Returns("测试");
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
-            var result = await XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(42, result[0].Age);
@@ -401,7 +401,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetString(1)).Returns("测试");
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
-            var result = await XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(42, result[0].Age);
@@ -423,7 +423,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetInt32(0)).Returns(1);
             mockReader.Setup(r => r.GetInt32(1)).Returns(987654321);
 
-            var result = await XbcDbEntity.EntityMapper<EntityWithWideValue>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<EntityWithWideValue>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(987654321L, result[0].WideCount);
@@ -443,7 +443,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object));
 
             Assert.Contains("带非零小数部分", ex.Message);
         }
@@ -463,7 +463,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object));
 
             Assert.Contains("带非零小数部分", ex.Message);
         }
@@ -481,7 +481,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetString(1)).Returns("测试");
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
-            var result = await XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object);
+            var result = await XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object);
 
             Assert.Single(result);
             Assert.Equal(42, result[0].Age);
@@ -505,7 +505,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.GetInt64(1)).Returns(-1L);
 
             var ex = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => XbcDbEntity.EntityMapper<EntityWithUnsignedValue>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<EntityWithUnsignedValue>(mockReader.Object));
 
             Assert.Contains("超出目标类型", ex.Message);
         }
@@ -526,7 +526,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             mockReader.Setup(r => r.IsDBNull(1)).Returns(false);
 
             var ex = await Assert.ThrowsAsync<OverflowException>(
-                () => XbcDbEntity.EntityMapper<SimpleEntity>.MapListAsync(mockReader.Object));
+                () => XbcDbEntity.EntityMapper.MapListAsync<SimpleEntity>(mockReader.Object));
 
             Assert.NotNull(ex);
         }
