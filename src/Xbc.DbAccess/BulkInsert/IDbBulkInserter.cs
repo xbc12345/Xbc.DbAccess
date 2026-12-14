@@ -3,21 +3,17 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 原生 bulk 插入器接口，封装数据库原生批量写入 API 的执行细节。
-    /// <para>由各方言包实现（如 SQL Server 的 SqlBulkCopy、PostgreSQL 的 COPY、Oracle 的 ArrayBind），经
-    /// <see cref="DbAccessProviderFactory.BulkInserter"/> 暴露；未提供原生实现的方言（如 SQLite）返回 null，由调用方回退。</para>
-    /// <para>连接与事务由调用方保证已就绪（连接已打开、事务已开始），本接口只负责执行批量写入；
-    /// 行值已由调用方转换为数据库值（null 统一为 <see cref="DBNull"/>）。</para>
+    /// 原生批量插入操作接口。
     /// </summary>
     public interface IDbBulkInserter
     {
         /// <summary>
-        /// 执行原生 bulk 插入，返回已写入的行数。
+        /// 原生批量插入数据，返回受影响的行数。
         /// </summary>
-        /// <param name="connection">连接（真实提供程序连接，已打开）。</param>
-        /// <param name="transaction">事务（真实提供程序事务），参与调用方事务时非 null。</param>
-        /// <param name="context">bulk 插入上下文（目标表、列与行数据）。</param>
-        /// <param name="options">bulk 插入选项，null 时使用方言默认值。</param>
+        /// <param name="connection">已打开的连接。</param>
+        /// <param name="transaction">事务（可选）。</param>
+        /// <param name="context">批量插入操作的上下文。</param>
+        /// <param name="options">批量插入操作选项。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         Task<long> InsertAsync(
             DbConnection connection,

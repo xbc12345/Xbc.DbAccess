@@ -3,36 +3,35 @@ using System.Data;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 原生 bulk 插入上下文，描述目标表、列集与行数据。
-    /// <para>行数据延迟枚举，是否及如何缓冲由各方言的 bulk 实现决定。</para>
+    /// 批量插入操作的上下文。
     /// </summary>
     public sealed class BulkInsertContext
     {
         /// <summary>
-        /// 目标表架构名，null 或空时表示无架构（由方言决定是否拼接）。
+        /// 架构名。
         /// </summary>
         public string Schema { get; }
 
         /// <summary>
-        /// 目标表名（原始未引用形式）。
+        /// 表名。
         /// </summary>
         public string TableName { get; }
 
         /// <summary>
-        /// 目标列集（原始未引用形式，与每行数组的元素一一对应）。
+        /// 目标列集。
         /// </summary>
         public IReadOnlyList<BulkInsertColumn> Columns { get; }
 
         /// <summary>
-        /// 行数据（每行一个数组，数组元素与 <see cref="Columns"/> 一一对应；值为数据库值，null 统一为 <see cref="DBNull"/>）。
+        /// 行数据，每个数组为一行数据，数组元素与 <see cref="Columns"/> 一一对应。
         /// </summary>
         public IEnumerable<object[]> Rows { get; }
 
         /// <summary>
-        /// 初始化 bulk 插入上下文。
+        /// 初始化批量插入操作的上下文。
         /// </summary>
-        /// <param name="schema">目标表架构名，null 或空时表示无架构。</param>
-        /// <param name="tableName">目标表名。</param>
+        /// <param name="schema">架构名。</param>
+        /// <param name="tableName">表名。</param>
         /// <param name="columns">目标列集。</param>
         /// <param name="rows">行数据。</param>
         public BulkInsertContext(string schema, string tableName, IReadOnlyList<BulkInsertColumn> columns, IEnumerable<object[]> rows)
@@ -48,7 +47,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将列集与行数据构建为 <see cref="DataTable"/>（列类型取列描述统一后的 CLR 类型），供以 DataTable 为数据源的原生 bulk API 使用。行数据此时物化。
+        /// 将列集与行数据构建为 <see cref="DataTable"/>，供以 DataTable 为数据源的原生 bulk API 使用。调用本方法时才真正枚举行数据。
         /// </summary>
         public DataTable BuildDataTable()
         {
@@ -61,9 +60,9 @@ namespace Xbc.DbAccess
             int rowIndex = 0;
             foreach (var row in Rows)
             {
-                // 长度契约在单次枚举循环内校验，避免 DataTable 静默补 DBNull 写入数据库
+                // 校验行数据的长度是否与列数一致，必须一一对应
                 if (row.Length != table.Columns.Count)
-                    throw new InvalidOperationException($"bulk 插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {Columns.Count} 不一致。");
+                    throw new InvalidOperationException($"批量插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {Columns.Count} 不一致。");
 
                 table.Rows.Add(row);
                 rowIndex++;
