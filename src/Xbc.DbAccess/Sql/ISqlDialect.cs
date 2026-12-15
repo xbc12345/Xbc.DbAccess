@@ -77,7 +77,7 @@ namespace Xbc.DbAccess
         /// 生成数值列的 AVG 聚合函数调用文本，默认 <c>AVG({quotedColumn})</c>。
         /// <para>SQL Server 的 AVG 继承参数整数类型（AVG(int) 返回 int），重写为 <c>AVG(CAST(... AS DECIMAL(38,6)))</c> 以保持各方言结果语义一致。</para>
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <param name="quotedColumn">列名。</param>
         string GetAverageFunction(string quotedColumn);
 
         /// <summary>
@@ -96,7 +96,7 @@ namespace Xbc.DbAccess
         /// 生成日期列的日期部分提取函数调用文本（如 <c>YEAR(col)</c>、<c>EXTRACT(YEAR FROM col)</c>、SQLite 的 <c>strftime</c>）。
         /// <see cref="Xbc.DbAccess.DatePart.Date"/> 为截断到零时刻（<c>CAST(col AS DATE)</c> 等）。
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <param name="quotedColumn">列名。</param>
         /// <param name="part">日期部分种类。</param>
         string GetDatePartFunction(string quotedColumn, DatePart part);
 
@@ -106,7 +106,7 @@ namespace Xbc.DbAccess
         /// <para>单参函数为 <c>name(col)</c>，Pow 为 <c>name(col, exponentParameter)</c>，指数参数占位名由翻译器生成传入（参数化、永不内联）。</para>
         /// </summary>
         /// <param name="function">Math 函数种类。</param>
-        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <param name="quotedColumn">列名。</param>
         /// <param name="exponentParameter">Pow 的指数参数占位名（含前缀）；其余函数传 null。</param>
         string GetMathFunction(MathFunction function, string quotedColumn, string exponentParameter);
 
@@ -114,7 +114,7 @@ namespace Xbc.DbAccess
         /// 生成字符串列长度提取函数（对应 C# <c>string.Length</c>），默认 <c>LENGTH({quotedColumn})</c>。
         /// <para>SQL Server 无 LENGTH 函数，重写为 <c>LEN</c>（已知边缘差异：LEN 会去除尾随空格，C# Length 不去）。</para>
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名（经 <see cref="QuoteIdentifier"/> 处理）。</param>
+        /// <param name="quotedColumn">列名。</param>
         string GetStringLengthFunction(string quotedColumn);
     }
 }

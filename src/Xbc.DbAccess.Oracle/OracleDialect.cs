@@ -70,7 +70,7 @@ namespace Xbc.DbAccess.Oracle
         /// 包裹 <c>TRUNC(...)</c> 截断为整秒（秒域非负，向零截断与取整等价），
         /// 保持与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。</para>
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名。</param>
+        /// <param name="quotedColumn">列名。</param>
         /// <param name="part">日期部分种类。</param>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {

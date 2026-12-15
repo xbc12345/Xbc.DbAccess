@@ -1,12 +1,13 @@
 using BenchmarkDotNet.Attributes;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.Sqlite;
 
 namespace Xbc.DbAccess.Benchmarks
 {
     /// <summary>
-    /// 端到端执行基准：真实 SQLite（本地文件，WAL 模式），三方对照 Xbc / Dapper / 原生 ADO.NET。
+    /// 端到端执行基准：真实 SQLite（本地文件，WAL 模式，统一 Microsoft.Data.Sqlite 驱动），三方对照 Xbc / Dapper / 原生 ADO.NET。
     /// <para>所有对照均按"每次操作新建并打开连接"（无连接池），条件一致，衡量各库的执行管道与映射开销：</para>
     /// <para>Xbc 走 Query&lt;T&gt;.ToListAsync / ExecuteNonQueryAsync(匿名参数)；Dapper 走 Query/Execute；原生为手写 ADO.NET。</para>
     /// </summary>
@@ -30,12 +31,15 @@ namespace Xbc.DbAccess.Benchmarks
             TryDeleteFile(dbPath + "-wal");
             TryDeleteFile(dbPath + "-shm");
 
-            // Synchronous=Normal 经连接串对每个连接生效（三组对照一致）；WAL 模式持久化在库文件中
-            connectionString = "Data Source=" + dbPath + ";Synchronous=Normal;";
+            // MDS 不支持连接串内嵌 PRAGMA 关键字（Synchronous 等为 System.Data.SQLite 专有），三组统一默认 synchronous=FULL；
+            // WAL 模式经 PRAGMA 持久化在库文件中。
+            // 显式 Pooling=False：MDS 默认开启内置池，不显式关闭会让 Dapper/原生对照组偷跑池化（open/close 几乎零成本），
+            // 与 Xbc 组（框架归一化默认关 MDS 池）失去"每次真实新建连接"的同口径
+            connectionString = "Data Source=" + dbPath + ";Pooling=False;";
             dbAccessFactory = SqliteAccessFactory.CreateSqliteFactory(connectionString);
             dbAccess = dbAccessFactory.Create();
 
-            using (var connection = new System.Data.SQLite.SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
 
@@ -93,7 +97,7 @@ namespace Xbc.DbAccess.Benchmarks
         [Benchmark(Description = "Dapper 查询100行")]
         public List<BenchmarkEntities.BenchRow> Dapper_Select_100()
         {
-            using (var connection = new System.Data.SQLite.SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
                 return connection.Query<BenchmarkEntities.BenchRow>(SelectSql).ToList();
@@ -103,7 +107,7 @@ namespace Xbc.DbAccess.Benchmarks
         [Benchmark(Description = "原生 查询100行")]
         public List<BenchmarkEntities.BenchRow> Raw_Select_100()
         {
-            using (var connection = new System.Data.SQLite.SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = SelectSql;
@@ -139,7 +143,7 @@ namespace Xbc.DbAccess.Benchmarks
         [Benchmark(Description = "Dapper 插入单行")]
         public int Dapper_Insert_1()
         {
-            using (var connection = new System.Data.SQLite.SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             {
                 connection.Open();
                 return connection.Execute(InsertSql, new { Name = "基准行", Price = 1.5, CreatedAt = InsertTime });
@@ -149,7 +153,7 @@ namespace Xbc.DbAccess.Benchmarks
         [Benchmark(Description = "原生 插入单行")]
         public int Raw_Insert_1()
         {
-            using (var connection = new System.Data.SQLite.SQLiteConnection(connectionString))
+            using (var connection = new SqliteConnection(connectionString))
             using (var command = connection.CreateCommand())
             {
                 command.CommandText = InsertSql;

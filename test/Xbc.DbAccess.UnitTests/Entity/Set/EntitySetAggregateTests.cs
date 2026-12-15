@@ -296,7 +296,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Sum_UnmappedSelector_Throws()
         {
-            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.Set<UserEntity>().AsQuery().SumAsync(u => u.Note));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.Set<UserEntity>().AsQuery().SumAsync(u => u.Note));
         }
 
         [Fact]
@@ -454,7 +454,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Max_UnmappedSelector_Throws()
         {
-            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.Set<UserEntity>().AsQuery().MaxAsync(u => u.Level));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.Set<UserEntity>().AsQuery().MaxAsync(u => u.Level));
         }
 
         [Fact]

@@ -9,7 +9,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 查询去重（Distinct）的 SQLite 真库端到端测试 + 方言 SQL 快照：
-    /// 实体/投影/分组三路径的 DISTINCT 出口形态（DISTINCT 出口矩阵）、Select 前对源全列去重与 Select 后对投影列去重的分叉、
+    /// 实体/投影/分组三路径的 DISTINCT 组装形态（DISTINCT 形态矩阵）、Select 前对源全列去重与 Select 后对投影列去重的分叉、
     /// 窗口包裹（先去重后取页）、分组外层前缀（窗口豁免）、聚合子查询包裹、Keyset/Include 组合、
     /// 窗口态校验（实体/投影抛、分组豁免）、源查询重复执行两次结果一致与幂等。
     /// </summary>
@@ -91,7 +91,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 "SELECT City, Country FROM DistinctUsers UNION ALL SELECT City, Country FROM DistinctUsers");
         }
 
-        #region 实体路径（出口矩阵：原样 / 纯排序 / 窗口 / 聚合 / keyset）
+        #region 实体路径（形态矩阵：原样 / 纯排序 / 窗口 / 聚合 / keyset）
 
         [Fact]
         public async Task Entity_Distinct_NoState_DedupesRows_SourceUnaffected()

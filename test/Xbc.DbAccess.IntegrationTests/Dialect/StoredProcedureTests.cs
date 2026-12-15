@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;
 using Xbc.DbAccess.SqlServer;
 using Xunit;
@@ -22,7 +22,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 ConnectionString = RealDbProbe.MsSqlConnectionString,
                 PoolOptions = { Enabled = false }
             };
-            DbAccess = new SqlAccessFactory(connectionOptions).Create();
+            DbAccess = new SqlServerAccessFactory(connectionOptions).Create();
         }
 
         public async Task InitializeAsync()

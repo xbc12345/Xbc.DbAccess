@@ -72,6 +72,11 @@ namespace Xbc.DbAccess.Entity
         public static IEntitySet<T> Set<T>(this IDbAccess dbAccess) where T : class
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
+
+            // 入口即拦截非框架实现，避免推迟到首次写入才失败
+            if (dbAccess is not DbAccess)
+                throw new NotSupportedException($"Set<T>() 仅支持框架的 DbAccess 实现，不支持自定义实现 '{dbAccess.GetType()}'。");
+
             return new EntitySet<T>(dbAccess);
         }
     }

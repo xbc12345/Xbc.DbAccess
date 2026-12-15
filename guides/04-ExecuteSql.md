@@ -308,6 +308,11 @@ await using (var reader = await db.ExecuteReaderAsync(@"
 
 使用 `ExecuteDataSetAsync` 执行查询并填充 `DataSet`，适用于需要离线处理数据的场景。
 
+> ⚠️ **方言限制**：DataSet 系方法依赖提供程序的 `DbDataAdapter`。**SQLite 的 Microsoft.Data.Sqlite 驱动不提供 DbDataAdapter**，
+> 在该栈上调用 `ExecuteDataSetAsync` 及 `ExecuteDataSetWithPaginationAsync` 会抛出 `NotSupportedException`
+> （框架不做手工装载模仿 `adapter.Fill` 语义），请改用 `ExecuteReaderAsync` / `ExecuteReaderWithPaginationAsync`；
+> SQL Server / MySQL / PostgreSQL / Oracle 不受影响。可通过 `db.ProviderFactory.DbProviderFactory.CreateDataAdapter() != null` 探测能力。
+
 ```csharp
 // 单表查询 - 使用匿名对象
 var dataSet = await db.ExecuteDataSetAsync(
@@ -434,6 +439,9 @@ decimal chineseDecimal = DbValueConvert.ChangeType<decimal>("1.234,56", chineseC
 
 使用分页扩展方法执行分页查询，自动构建分页 SQL。
 
+> ⚠️ **契约**：基础查询 SQL **不得包含 `ORDER BY`**（排序由 `orderBy` 参数传入）。框架不做检测由调用者保证——
+> 违约后果：SQL Server 报语法错误，MySQL/PostgreSQL/SQLite **静默错页**（内层排序被优化器忽略）。
+
 #### `ExecuteReaderWithPaginationAsync`
 
 ```csharp
@@ -451,6 +459,8 @@ await using (var reader = await db.ExecuteReaderWithPaginationAsync(
 ```
 
 #### `ExecuteDataSetWithPaginationAsync`
+
+> SQLite（Microsoft.Data.Sqlite）栈不支持本方法（无 DbDataAdapter），其余方言可用。
 
 ```csharp
 var dataSet = await db.ExecuteDataSetWithPaginationAsync(
@@ -508,10 +518,10 @@ await using (var reader = await db.ExecuteReaderWithPaginationAsync(
 **选择合适的查询方法：**
 
 - **大数据量**：使用 `ExecuteReaderAsync` 避免内存溢出
-- **小数据量/离线处理**：使用 `ExecuteDataSetAsync`
+- **小数据量/离线处理**：使用 `ExecuteDataSetAsync`（SQLite/Microsoft.Data.Sqlite 栈除外，见上文方言限制）
 - **单个值（非 NULL 值）**：使用 `ExecuteScalarAsync`
 - **单个值（NULL）**：使用 `ExecuteScalarAsync<T>`，其中 `T` 应为可空类型（如 `int?`、`DateTime?` 等）
-- **分页数据**：使用 `ExecuteReaderWithPaginationAsync` 或 `ExecuteDataSetWithPaginationAsync`
+- **分页数据**：使用 `ExecuteReaderWithPaginationAsync` 或 `ExecuteDataSetWithPaginationAsync`（后者 SQLite/MDS 栈除外）
 
 ### 7.2 使用参数化查询防止 SQL 注入
 

@@ -161,9 +161,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         #region 校验异常
 
         [Fact]
-        public async Task Upsert_NoPrimaryKey_ThrowsNotSupportedException()
+        public async Task Upsert_NoPrimaryKey_ThrowsInvalidOperationException()
         {
-            await Assert.ThrowsAsync<NotSupportedException>(
+            await Assert.ThrowsAsync<InvalidOperationException>(
                 () => DbAccess.Set<NoPkEntity>().UpsertAsync(new NoPkEntity { Name = "x" }));
         }
 

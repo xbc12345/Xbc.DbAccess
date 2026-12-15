@@ -58,7 +58,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Name { get; set; }
         }
 
-        // L380：多个标识列，通常一张表只有一个自增列
+        // L380：多个自增列，通常一张表只有一个自增列
         private class DuplicateIdentityEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -132,7 +132,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        // L666/L736：非主键标识列类型不支持（string 不在 int/long/uint/ulong 集合内）
+        // L666/L736：非主键自增列类型不支持（string 不在 int/long/uint/ulong 集合内）
         private class StringIdentityEntity
         {
             [XbcDbEntity.PrimaryKey(IsIdentity = true)]
@@ -603,13 +603,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Metadata_多个标识列_应抛出InvalidOperationException()
+        public void Metadata_多个自增列_应抛出InvalidOperationException()
         {
-            // 主键标识列之外的列再声明 IsIdentity 即构成第二个标识列
+            // 主键自增列之外的列再声明 IsIdentity 即构成第二个自增列
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(DuplicateIdentityEntity)));
 
-            Assert.Contains("定义了多个标识列", ex.Message);
+            Assert.Contains("定义了多个自增列", ex.Message);
         }
 
         [Fact]
@@ -692,13 +692,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void Metadata_非主键标识列类型为string_应抛出InvalidOperationException()
+        public void Metadata_非主键自增列类型为string_应抛出InvalidOperationException()
         {
-            // 标识列（数据库自增）仅支持 int/long/uint/ulong，string 标识列在构建期拒绝
+            // 自增列（数据库自增）仅支持 int/long/uint/ulong，string 自增列在构建期拒绝
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(StringIdentityEntity)));
 
-            Assert.Contains("是标识列，其类型 'String' 不是有效的类型", ex.Message);
+            Assert.Contains("是自增列，其类型 'String' 不是有效的类型", ex.Message);
             Assert.Contains("int/long/uint/ulong", ex.Message);
         }
 

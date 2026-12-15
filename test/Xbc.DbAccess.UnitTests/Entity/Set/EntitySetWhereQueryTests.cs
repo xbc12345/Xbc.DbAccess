@@ -229,6 +229,23 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Equal("Alice", users[0].Name);
         }
 
+        /// <summary>
+        /// 不等比较遵循 SQL 三值逻辑（语义声明钉住）：Score 为 NULL 的行（Bob）在 <c>!=</c> 比较中不命中——
+        /// SQL 的 NULL &lt;&gt; 90 为 UNKNOWN 而非 C# 可空提升比较的 true（C# 语义下该行应命中），
+        /// 需要匹配 NULL 行时使用显式判空（<c>== null</c>）。
+        /// </summary>
+        [Fact]
+        public async Task Where_NotEqual_FollowsSqlNullSemantics_NullRowsExcluded()
+        {
+            var users = await DbAccess.Set<UserEntity>()
+                .Where(u => u.Score != 90)
+                .ToListAsync();
+
+            // SQL 语义：Bob（Score 为 NULL）不命中，仅 Carol（60）命中
+            Assert.Single(users);
+            Assert.Equal("Carol", users[0].Name);
+        }
+
         [Fact]
         public async Task Where_HasValue_NullableColumn()
         {

@@ -23,20 +23,20 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         [Fact]
-        public void NormalizeValue_NullAndDBNull_BecomeDBNull()
+        public void NormalizeDbValue_NullAndDBNull_BecomeDBNull()
         {
             // bulk 数组绑定路径不经参数层的 null 转换，null 与 DBNull 统一为 DBNull，其余方言原生路径有同等防护
-            Assert.Equal(DBNull.Value, OracleParameterBuilder.NormalizeValue(null));
-            Assert.Equal(DBNull.Value, OracleParameterBuilder.NormalizeValue(DBNull.Value));
+            Assert.Equal(DBNull.Value, builder.NormalizeDbValue(null));
+            Assert.Equal(DBNull.Value, builder.NormalizeDbValue(DBNull.Value));
         }
 
         [Fact]
-        public void NormalizeValue_BoolAndGuid_ConvertToOracleBindableTypes()
+        public void NormalizeDbValue_BoolAndGuid_ConvertToOracleBindableTypes()
         {
-            Assert.Equal(1m, OracleParameterBuilder.NormalizeValue(true));
-            Assert.Equal(0m, OracleParameterBuilder.NormalizeValue(false));
-            Assert.IsType<byte[]>(OracleParameterBuilder.NormalizeValue(Guid.NewGuid()));
-            Assert.Equal("text", OracleParameterBuilder.NormalizeValue("text"));
+            Assert.Equal(1m, builder.NormalizeDbValue(true));
+            Assert.Equal(0m, builder.NormalizeDbValue(false));
+            Assert.IsType<byte[]>(builder.NormalizeDbValue(Guid.NewGuid()));
+            Assert.Equal("text", builder.NormalizeDbValue("text"));
         }
 
         [Fact]

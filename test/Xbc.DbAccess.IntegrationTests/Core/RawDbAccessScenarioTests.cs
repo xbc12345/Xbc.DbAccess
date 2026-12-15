@@ -103,6 +103,8 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task ExecuteDataSet_FillsDataTable()
         {
             SkipIfDialectUnavailable();
+            // SQLite（Microsoft.Data.Sqlite）无 DbDataAdapter，ExecuteDataSet 显式不支持
+            Skip.If(Dialect == RealDbDialect.Sqlite, "SQLite（Microsoft.Data.Sqlite）不提供 DbDataAdapter，DataSet 系入口不支持。");
             var entitySet = new EntitySet<RawProduct>(DbAccess);
             await entitySet.InsertRangeAsync(new[]
             {

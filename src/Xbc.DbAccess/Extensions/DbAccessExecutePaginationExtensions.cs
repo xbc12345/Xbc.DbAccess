@@ -73,10 +73,9 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNegativeOrZero(pageSize, nameof(pageSize));
             Guard.ThrowIfNullOrWhiteSpace(orderBy, nameof(orderBy));
 
-            // 与实体查询同规则：内层不能包含 ORDER BY（排序由 orderBy 参数传入），顺带去尾分号与空白
-            if (SqlStatementHelper.ContainsOrderByClause(querySql))
-                throw new InvalidOperationException("分页查询的基础 SQL 不能包含 ORDER BY，排序请通过 orderBy 参数指定。");
-
+            // 契约（裸 SQL 信任边界，调用者保证）：querySql 不得包含顶层 ORDER BY，排序由 orderBy 参数传入；
+            // 框架不做词法检测（引用/注释/窗口函数语境判定等同半套 SQL 词法分析）——
+            // 违约后果：SQL Server 报语法错误，MySQL/PostgreSQL/SQLite 静默错页（内层排序被优化器忽略）
             querySql = SqlFormatter.TrimSql(querySql);
 
             // long 计算防 int 溢出生成负数 OFFSET；超出 int.MaxValue 属无效分页参数（SQL 窗口以 int 行计数），按越界抛出

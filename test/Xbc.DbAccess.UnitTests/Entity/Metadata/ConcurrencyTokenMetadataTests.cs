@@ -5,7 +5,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 并发令牌列（[Column(IsConcurrencyToken = true)]）的元数据构建测试：
-    /// 识别、类型约束（byte[]）、与标识列互斥、唯一性约束。
+    /// 识别、类型约束（byte[]）、与自增列互斥、唯一性约束。
     /// </summary>
     public class ConcurrencyTokenMetadataTests
     {
@@ -65,7 +65,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 令牌列与标识列同时声明：语义矛盾（标识列由数据库生成、不进写路径列清单），应显式失败。
+        /// 令牌列与自增列同时声明：语义矛盾（自增列由数据库生成、不进写路径列清单），应显式失败。
         /// </summary>
         [XbcDbEntity.Table("MixedTokenUsers")]
         public class MixedTokenEntity
@@ -185,7 +185,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetMetadata_令牌列与标识列同时声明_应抛出InvalidOperationException()
+        public void GetMetadata_令牌列与自增列同时声明_应抛出InvalidOperationException()
         {
             Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(MixedTokenEntity)));

@@ -4,194 +4,64 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// DbAccess.ExecuteDataSet 的单元测试，使用 SQLite 内存数据库。
+    /// ExecuteDataSet 的能力契约测试：SQLite 单测栈经 Microsoft.Data.Sqlite，不提供 DbDataAdapter，
+    /// DataSet 系入口统一抛 NotSupportedException（框架不做手工装载模仿 adapter.Fill 语义）。
+    /// <para>adapter.Fill 的行为覆盖由 SqlServer 真库集成测试承担（System.Data.SqlClient 提供 DbDataAdapter）。</para>
     /// </summary>
     public class DbAccessExecuteDataSetTests : SqliteTestBase
     {
-        #region ExecuteDataSet 同步方法测试
-
         [Fact]
-        public async Task ExecuteDataSet_有效SQL_返回数据集()
+        public async Task ExecuteDataSet_无DbDataAdapter_抛出NotSupportedException()
         {
-            // Arrange
-            const string sql = "SELECT * FROM TestUsers";
+            // Act & Assert
+            var exception = await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetAsync("SELECT * FROM TestUsers"));
 
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Single(result.Tables);
-            Assert.True(result.Tables[0].Rows.Count >= 3);
+            Assert.Contains("DbDataAdapter", exception.Message);
         }
 
         [Fact]
-        public async Task ExecuteDataSet_带参数_参数正确设置()
+        public async Task ExecuteDataSet_带参数_能力检查先于参数处理_抛出NotSupportedException()
         {
-            // Arrange
-            const string sql = "SELECT * FROM TestUsers WHERE Id = @id";
             var param = CreateParameter("@id", 1);
 
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql, param);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Single(result.Tables);
-            Assert.Single(result.Tables[0].Rows);
+            // Act & Assert
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetAsync("SELECT * FROM TestUsers WHERE Id = @id", param));
         }
 
         [Fact]
-        public async Task ExecuteDataSet_SQL为空_抛出ArgumentNullException()
+        public async Task ExecuteDataSet_多语句SQL_无DbDataAdapter_抛出NotSupportedException()
+        {
+            // Act & Assert（多结果集场景依赖 adapter.Fill 语义，无适配器方言直接不支持）
+            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.ExecuteDataSetAsync(
+                "SELECT * FROM TestUsers WHERE Id = 1; SELECT * FROM TestOrders WHERE UserId = 1;"));
+        }
+
+        [Fact]
+        public async Task ExecuteDataSetAsync_无DbDataAdapter_抛出NotSupportedException()
+        {
+            // Act & Assert
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetAsync("SELECT * FROM TestUsers"));
+        }
+
+        [Fact]
+        public async Task ExecuteDataSet_取消令牌_能力检查先于执行_抛出NotSupportedException()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            // Act & Assert：能力检查位于连接借出与执行之前，已取消的令牌不影响异常形态
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetAsync("SELECT * FROM TestUsers", null, cts.Token));
+        }
+
+        [Fact]
+        public async Task ExecuteDataSet_SQL为空_参数校验先于能力检查_抛出ArgumentNullException()
         {
             // Act & Assert
             await Assert.ThrowsAsync<ArgumentNullException>(() => DbAccess.ExecuteDataSetAsync(null!));
         }
-
-        [Fact]
-        public async Task ExecuteDataSet_执行异常_抛出异常()
-        {
-            // Arrange
-            const string sql = "INVALID SQL SYNTAX";
-
-            // Act & Assert
-            await Assert.ThrowsAnyAsync<Exception>(() => DbAccess.ExecuteDataSetAsync(sql));
-        }
-
-        [Fact]
-        public async Task ExecuteDataSet_多表查询_返回多个数据表()
-        {
-            // Arrange
-            const string sql = @"
-                SELECT * FROM TestUsers WHERE Id = 1;
-                SELECT * FROM TestOrders WHERE UserId = 1;
-            ";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(2, result.Tables.Count);
-        }
-
-        [Fact]
-        public async Task ExecuteDataSet_空结果_返回空数据集()
-        {
-            // Arrange
-            const string sql = "SELECT * FROM TestUsers WHERE Id = -1";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            // 即使查询没有结果，也会返回一个包含空表的 DataSet
-            Assert.Single(result.Tables);
-            Assert.Empty(result.Tables[0].Rows);
-        }
-
-        #endregion
-
-        #region ExecuteDataSetAsync 异步方法测试
-
-        [Fact]
-        public async Task ExecuteDataSetAsync_有效SQL_返回数据集()
-        {
-            // Arrange
-            const string sql = "SELECT * FROM TestUsers";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Single(result.Tables);
-        }
-
-        [Fact]
-        public async Task ExecuteDataSetAsync_取消操作_抛出OperationCanceledException()
-        {
-            // Arrange
-            const string sql = "SELECT * FROM TestUsers";
-            using var cts = new CancellationTokenSource();
-            cts.Cancel();
-
-            // Act & Assert
-            // TaskCanceledException 继承自 OperationCanceledException，所以使用 ThrowsAny
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-                await DbAccess.ExecuteDataSetAsync(sql, null, cts.Token));
-        }
-
-        [Fact]
-        public async Task ExecuteDataSetAsync_执行异常_抛出异常()
-        {
-            // Arrange
-            const string sql = "INVALID SQL SYNTAX";
-
-            // Act & Assert
-            await Assert.ThrowsAnyAsync<Exception>(() => DbAccess.ExecuteDataSetAsync(sql));
-        }
-
-        [Fact]
-        public async Task ExecuteDataSetAsync_多表查询_返回多个数据表()
-        {
-            // Arrange
-            const string sql = @"
-                SELECT * FROM TestUsers WHERE Id = 1;
-                SELECT * FROM TestOrders WHERE UserId = 1;
-            ";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(2, result.Tables.Count);
-        }
-
-        #endregion
-
-        #region 复杂查询测试
-
-        [Fact]
-        public async Task ExecuteDataSet_聚合查询_返回正确结果()
-        {
-            // Arrange
-            const string sql = @"
-                SELECT COUNT(*) as UserCount FROM TestUsers;
-                SELECT SUM(Amount) as TotalAmount FROM TestOrders;
-            ";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Equal(2, result.Tables.Count);
-            Assert.True(result.Tables[0].Rows.Count > 0);
-            Assert.True(result.Tables[1].Rows.Count > 0);
-        }
-
-        [Fact]
-        public async Task ExecuteDataSet_连接查询_返回正确结果()
-        {
-            // Arrange
-            const string sql = @"
-                SELECT u.Name, o.ProductName, o.Amount 
-                FROM TestUsers u 
-                INNER JOIN TestOrders o ON u.Id = o.UserId
-            ";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Single(result.Tables);
-            Assert.True(result.Tables[0].Rows.Count > 0);
-        }
-
-        #endregion
     }
 }

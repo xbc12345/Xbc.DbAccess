@@ -55,6 +55,8 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task DataSetWithPagination_ReturnsRequestedPage()
         {
             SkipIfDialectUnavailable();
+            // DataSet 系分页依赖 adapter.Fill 语义，SQLite（Microsoft.Data.Sqlite）无 DbDataAdapter 显式不支持
+            Skip.If(Dialect == RealDbDialect.Sqlite, "SQLite（Microsoft.Data.Sqlite）不提供 DbDataAdapter，DataSet 系入口不支持。");
             await SeedEightRowsAsync();
 
             // DataSet 形态：同一窗口 SQL 经 DataTable 承载
@@ -71,6 +73,7 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task Pagination_LastPage_ReturnsRemainingRows()
         {
             SkipIfDialectUnavailable();
+            Skip.If(Dialect == RealDbDialect.Sqlite, "SQLite（Microsoft.Data.Sqlite）不提供 DbDataAdapter，DataSet 系入口不支持。");
             await SeedEightRowsAsync();
 
             // 第 3 页（每页 3 行）：仅剩 2 行，窗口不越界返回尾部行集
@@ -86,6 +89,7 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task Pagination_ParameterizedFilter_PaginatesFilteredRows()
         {
             SkipIfDialectUnavailable();
+            Skip.If(Dialect == RealDbDialect.Sqlite, "SQLite（Microsoft.Data.Sqlite）不提供 DbDataAdapter，DataSet 系入口不支持。");
             await SeedEightRowsAsync();
 
             // 参数化过滤 + 分页组合：过滤后 4 行（Amount >= 50），第 2 页（每页 3 行）= 80 单行

@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 自增取回协议方言：INSERT 语句自增 ID 的取回方式探测与取回 SQL 生成。
+    /// 自增取回方言协议，承载 INSERT 语句自增 ID 的取回方式探测与取回 SQL 生成。
     /// <para>纯 SQL 片段生成协议（方言域），不承担语句组装；与组装侧的 <see cref="IInsertUpsertSqlBuilder"/>
     /// 经 <see cref="DbAccessProviderFactory"/> 一并聚合供写入路径消费。</para>
     /// </summary>

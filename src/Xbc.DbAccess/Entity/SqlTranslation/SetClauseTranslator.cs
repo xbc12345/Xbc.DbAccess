@@ -11,9 +11,9 @@ namespace Xbc.DbAccess.Entity
         /// 翻译赋值表达式为 SET 子句赋值清单。
         /// <para>支持对象初始化器（<c>x => new User { Age = 18 }</c>）与匿名类型（<c>x => new { Age = 18 }</c>）两种形式；
         /// 赋值右侧支持一切不引用实体参数的可求值表达式（常量、闭包变量及含嵌套 lambda 的表达式）。</para>
-        /// <para>不支持（抛 <see cref="NotSupportedException"/>）：元组形态与带参构造形态（SET 按成员名寻址落列，
-        /// 两者均无成员名可承载寻址语义）、赋值右侧引用实体属性、赋值到主键列/标识列/并发令牌列/导航属性、
-        /// 重复赋值同一列、带参构造 + 初始化器混合形态。</para>
+        /// <para>不支持（抛 <see cref="NotSupportedException"/>）：元组形态与带参构造函数形态（SET 按成员名寻址落列，
+        /// 两者均无成员名可承载寻址语义）、赋值右侧引用实体属性、赋值到主键列/自增列/并发令牌列/导航属性、
+        /// 重复赋值同一列、带参构造函数 + 初始化器混合形态。</para>
         /// <para>赋值值的类型正确性由调用方保证，框架仅校验成员名与列映射正确性。</para>
         /// </summary>
         /// <param name="assignment">赋值表达式，如 <c>x => new { Age = 18 }</c>。</param>
@@ -34,7 +34,7 @@ namespace Xbc.DbAccess.Entity
             var detector = new ParameterReferenceDetector(assignment.Parameters[0]);
             var assignments = new List<(ColumnMetadata Column, object Value)>();
 
-            // 映射形态识别与共同守卫（带参构造 + 初始化器混合形态、非简单赋值绑定）由 MemberMappingParser 单点执行；
+            // 映射形态识别与共同守卫（带参构造函数 + 初始化器混合形态、非简单赋值绑定）由 MemberMappingParser 单点执行；
             // 空形态（空初始化器/零实参构造）产出空配对，由下方赋值计数检查统一报出
             var kind = MemberMappingParser.TryParse(assignment.Body, out var mappings);
             if (kind == MemberMappingKind.None)
@@ -44,9 +44,9 @@ namespace Xbc.DbAccess.Entity
             if (kind == MemberMappingKind.Tuple)
                 throw new NotSupportedException("SET 表达式不支持元组形态（x => ValueTuple.Create(...)），请使用对象初始化器或匿名类型。");
 
-            // 带参构造形态显式拒绝：SET 赋值按成员名寻址落列，构造实参不承载「更新哪一列」的语义（位置即映射），寻址落点不成立
-            if (kind == MemberMappingKind.Constructor)
-                throw new NotSupportedException("SET 表达式不支持带参构造形态（x => new T(...)），请使用对象初始化器或匿名类型。");
+            // 带参构造函数形态显式拒绝：SET 赋值按成员名寻址落列，构造函数实参不承载「更新哪一列」的语义（位置即映射），寻址依据不成立
+            if (kind == MemberMappingKind.NamedTypeConstructor)
+                throw new NotSupportedException("SET 表达式不支持带参构造函数形态（x => new T(...)），请使用对象初始化器或匿名类型。");
 
             foreach (var (memberName, valueExpression) in mappings)
             {
@@ -74,7 +74,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 解析 SET 赋值的目标列并校验约束：非映射列与导航属性、主键、标识列、并发令牌列一律拒绝。
+        /// 解析 SET 赋值的目标列并校验约束：非映射列与导航属性、主键、自增列、并发令牌列一律拒绝。
         /// </summary>
         /// <param name="metadata">实体元数据。</param>
         /// <param name="memberName">成员名。</param>
@@ -95,7 +95,7 @@ namespace Xbc.DbAccess.Entity
                 throw new NotSupportedException($"属性 '{memberName}' 是主键列，主键是行的稳定标识，条件更新不允许改写。");
 
             if (column.IsIdentity)
-                throw new NotSupportedException($"属性 '{memberName}' 是标识列，其值由数据库自动生成，不允许赋值。");
+                throw new NotSupportedException($"属性 '{memberName}' 是自增列，其值由数据库自动生成，不允许赋值。");
 
             // 令牌由框架在更新时自动换发，手工赋值会破坏乐观并发校验（与实体版更新跳过令牌列的契约一致）
             if (column.IsConcurrencyToken)

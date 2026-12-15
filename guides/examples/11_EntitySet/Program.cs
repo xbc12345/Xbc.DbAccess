@@ -1,4 +1,4 @@
-using System.IO;
+﻿using System.IO;
 using Xbc.DbAccess;
 using Xbc.DbAccess.Entity;
 using Xbc.DbAccess.Sqlite;
@@ -79,7 +79,7 @@ namespace EntitySetExample
             IDbAccess db = null;
             try
             {
-                var factory = SqlAccessFactory.CreateSqlServerFactory(options =>
+                var factory = SqlServerAccessFactory.CreateSqlServerFactory(options =>
                 {
                     options.ConnectionString = "Server=.;Database=DbAccessTest;Integrated Security=True;TrustServerCertificate=True;";
                 });

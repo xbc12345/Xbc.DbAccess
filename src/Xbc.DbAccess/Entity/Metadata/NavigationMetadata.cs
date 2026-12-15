@@ -77,7 +77,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 读取属性的 .NET 原值（不应用转换器）。
+        /// 读取属性的 .NET 原值。
         /// </summary>
         /// <param name="entity">实体对象。</param>
         public object GetValue(object entity)
@@ -86,7 +86,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 将 .NET 原值直接设置到属性（不应用转换器）。
+        /// 将 .NET 原值直接设置到属性。
         /// </summary>
         /// <param name="entity">实体对象。</param>
         /// <param name="value">要设置的值。</param>

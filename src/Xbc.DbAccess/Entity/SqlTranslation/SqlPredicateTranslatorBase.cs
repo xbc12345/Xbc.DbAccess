@@ -8,9 +8,12 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// SQL 谓词翻译器的统一骨架（<see cref="WhereClauseTranslator"/> 与 <see cref="AggregateSqlTranslator.HavingTranslator"/> 的共享基础设施）。
-    /// <para>单次翻译守卫、谓词参数与引用检测器初始化、各节点类型的谓词访问骨架（逻辑运算括号包裹、比较运算共享流程、HasValue/布尔裸谓词/
+    /// <para>单次翻译守卫、谓词参数与引用检测器初始化、各节点类型的谓词访问骨架（逻辑运算括号包裹、比较运算共享流程、HasValue/布尔直接谓词/
     /// Equals 改写识别）与比较操作数解析模板（节点类型互斥分派，分支按常用度排序）单点实现。</para>
-    /// <para>语境差异（列解析）经抽象成员下沉子类、操作数解析的语境兜底落点经虚钩子注入，拒绝消息由本类统一承载。</para>
+    /// <para>语境差异（列解析）经抽象成员下沉子类、操作数解析的语境兜底目标经虚钩子注入，拒绝消息由本类统一承载。</para>
+    /// <para><b>NULL 三值逻辑语义</b>：与值的比较遵循 SQL 标准——列值为 NULL 时 <c>!=</c>（含 <c>!(==)</c> 与双列 <c>!=</c>）结果为 UNKNOWN
+    /// 而非 C# 可空提升比较的 true，该行不命中；<c>==</c> 两侧一致（C# false、SQL UNKNOWN 均不命中）。
+    /// 需要匹配 NULL 行时使用显式判空（<c>== null</c> 翻译为 IS NULL）。</para>
     /// <para>实例仅支持单次 TranslateCore 调用（文本与参数在实例字段上累积），调用方每次翻译新建实例。</para>
     /// </summary>
     internal abstract class SqlPredicateTranslatorBase : ExpressionVisitor
@@ -30,7 +33,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>参数构建器（创建带提供程序前缀的 DbParameter，SQL 文本直接引用其 ParameterName）。</summary>
         protected readonly IDbParameterBuilder parameterBuilder;
 
-        /// <summary>参数名分配器（与同语句其他参数共享名域）。</summary>
+        /// <summary>参数名分配器（与同语句其他参数共享名称域）。</summary>
         protected readonly ParameterNameAllocator parameterNameAllocator;
 
         /// <summary>翻译产出的 SQL 片段构建器。</summary>
@@ -51,7 +54,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="metadata">实体元数据。</param>
         /// <param name="sqlDialect">SQL 方言（提供标识符引用与单语句参数上限）。</param>
         /// <param name="parameterBuilder">参数构建器（创建带提供程序前缀的 DbParameter，SQL 文本直接引用其 ParameterName）。</param>
-        /// <param name="parameterNameAllocator">参数名分配器（与同语句其他参数共享名域）。</param>
+        /// <param name="parameterNameAllocator">参数名分配器（与同语句其他参数共享名称域）。</param>
         protected SqlPredicateTranslatorBase(
             EntityMetadata metadata,
             ISqlDialect sqlDialect,
@@ -100,7 +103,7 @@ namespace Xbc.DbAccess.Entity
         protected void VisitPredicate(Expression expression)
         {
             // ① 恒定谓词折叠：完全不引用谓词参数的表达式（x => flag、x => true、x => 1 > 2）过滤结果与数据库无关，
-            // 在翻译期求值折叠为常量条件（1 = 1 / 1 = 0），命中即完成翻译；非布尔求值结果显式拒绝（手搭树可达，常规代码由编译器类型系统挡住）
+            // 在翻译期求值折叠为常量条件（1 = 1 / 1 = 0），命中即完成翻译；非布尔求值结果显式拒绝（手工构建的表达式树可达，常规代码由编译器类型系统挡住）
             //（逻辑运算嵌套的操作数也经本入口访问，嵌套位置的恒定子树同样覆盖）
             if (!referenceDetector.Detect(expression))
             {
@@ -118,8 +121,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 尝试将裸列成员访问表达式解析为列元数据（仅直连列形态，含可空列 .Value 解包；不含字符串变换、日期部分、聚合等派生形态）：
-        /// HasValue 通用识别与布尔列裸谓词的内层解析落点，语境差异（WHERE 直连实体列 / HAVING 键列引用）经子类实现。
+        /// 尝试将直接列成员访问表达式解析为列元数据（仅直连列形态，含可空列 .Value 解包；不含字符串变换、日期部分、聚合等派生形态）：
+        /// HasValue 通用识别与布尔列直接谓词的内层解析目标，语境差异（WHERE 直连实体列 / HAVING 键列引用）经子类实现。
         /// </summary>
         /// <param name="expression">待解析表达式（实现内部剥离编译器转换节点）。</param>
         /// <returns>命中的列元数据；非语境列形态时返回 null，交回调用方按常规路径处理。</returns>
@@ -145,7 +148,7 @@ namespace Xbc.DbAccess.Entity
                 return node;
             }
 
-            // ② 比较运算交共享流程（HasValue 布尔比较在流程入口改写为谓词同款形态先行化简）：仅比较形态到达此处，
+            // ② 比较运算交共享流程（HasValue 布尔比较在流程入口改写为与谓词一致的形态先行化简）：仅比较形态到达此处，
             // 其余二元形态直落 ③ 能力边界拒绝
             switch (node.NodeType)
             {
@@ -313,7 +316,7 @@ namespace Xbc.DbAccess.Entity
                 return false;
             }
 
-            // ③ 值侧求值（常量直接取值、闭包布尔变量编译求值）；引用谓词参数/非布尔值显式拒绝（手搭树可达）
+            // ③ 值侧求值（常量直接取值、闭包布尔变量编译求值）；引用谓词参数/非布尔值显式拒绝（手工构建的表达式树可达）
             if (referenceDetector.Detect(valueExpression))
                 throw new NotSupportedException($"HasValue 比较的值侧不支持引用谓词参数的表达式 '{valueExpression}'，请使用布尔常量或闭包布尔变量。");
 
@@ -322,7 +325,7 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException($"HasValue 比较的值必须是布尔常量或闭包布尔变量，实际为 '{value?.GetType()?.ToString() ?? "null"}'。");
 
             // ④ 按比较符与布尔值改写为 null 比较重入：HasValue == true / != false → != null（IS NOT NULL），
-            // HasValue == false / != true → == null（IS NULL），与 Equals(null) 改写的规范形态同款；
+            // HasValue == false / != true → == null（IS NULL），与 Equals(null) 改写的规范形态一致；
             // 重入为普通 null 比较（下游零 HasValue 识别），列侧/常量侧不会再次命中本方法，无递归风险
             var isNotNull = node.NodeType == ExpressionType.Equal ? flag : !flag;
             VisitPredicate(BuildHasValueNullComparison(hasValueExpression, isNotNull));
@@ -439,7 +442,7 @@ namespace Xbc.DbAccess.Entity
                 return false;
 
             // 实例 Equals（x.Name.Equals("abc")、x.Status.Equals(Status.Draft) 装箱绑定）：接收者剥转换后与实参构造等值比较，
-            // 改写一律经 VisitPredicate 递归（子类谓词入口的分派链完整，裸 Visit 在未重写 VisitBinary 的语境会落空）。
+            // 改写一律经 VisitPredicate 递归（子类谓词入口的分派链完整，直接调用 Visit 在未重写 VisitBinary 的语境会落空）。
             // 值侧实参求值一次判 null 分流构造；列实参类型对齐后走双列比较流程
             if (!node.Method.IsStatic && node.Arguments.Count == 1)
             {
@@ -454,7 +457,7 @@ namespace Xbc.DbAccess.Entity
                     if (value == null)
                     {
                         // null 实参（装箱 null 常量、可空闭包值）改写为 == null 的规范形态：非可空值类型经可空提升构造，
-                        // 引用/可空类型直接与同型 null 常量比较，拆箱求值会对装箱 null 裸抛 NRE，规范形态走比较流程的
+                        // 引用/可空类型直接与同型 null 常量比较，拆箱求值会对装箱 null 直接抛出 NRE，规范形态走比较流程的
                         // null 特判产出 IS [NOT] NULL（非可空值类型列受数据库非空约束恒不命中，与 C# 恒 false 语义一致）
                         var comparedType = receiver.Type.IsValueType && Nullable.GetUnderlyingType(receiver.Type) == null
                             ? typeof(Nullable<>).MakeGenericType(receiver.Type)
@@ -487,7 +490,7 @@ namespace Xbc.DbAccess.Entity
                 return true;
             }
 
-            // 静态两参 Equals（string.Equals(x.Name, "abc")、DateTime.Equals(x.CreatedAt, cutoff)、手搭 object.Equals(...)）：
+            // 静态两参 Equals（string.Equals(x.Name, "abc")、DateTime.Equals(x.CreatedAt, cutoff)、手工构建的 object.Equals(...)）：
             // 任意声明类型统一按方法名与形态识别（BCL 值类型 DateTime/TimeSpan/DateTimeOffset/decimal 也有静态两参 Equals），两侧构造等值比较递归
             if (node.Method.IsStatic && node.Arguments.Count == 2)
             {
@@ -544,7 +547,7 @@ namespace Xbc.DbAccess.Entity
                 return true;
             }
 
-            // 方法名为 Contains 但不匹配集合包含形态：string 实例 Contains（子串语义）交 ④ LIKE 三件套，
+            // 方法名为 Contains 但不匹配集合包含形态：string 实例 Contains（子串语义）交 ④ LIKE 匹配方法，
             // 其余（比较器重载、自定义静态 Contains、非集合接收者）交骨架 ⑤ 兜底拒绝
             return false;
         }
@@ -617,7 +620,7 @@ namespace Xbc.DbAccess.Entity
         #region 字符串 Contains/StartsWith/EndsWith
         /// <summary>
         /// 字符串成员方法谓词识别（VisitMethodCall ④）：x.Name.Contains/StartsWith/EndsWith("...") →
-        /// LIKE 三件套，接收者经 <see cref="TryResolveColumn"/> 语境解析，
+        /// LIKE 匹配方法，接收者经 <see cref="TryResolveColumn"/> 语境解析，
         /// WHERE 实体列与 HAVING 分组键列统一；按声明类型精确匹配 string，自定义同名方法不误入为 LIKE。
         /// 转换器列按存储域语义翻译（匹配值先经转换链，通配符在转换产物上追加）。
         /// </summary>
@@ -625,7 +628,7 @@ namespace Xbc.DbAccess.Entity
         /// <returns>命中字符串匹配方法并完成翻译时返回 true；其余形态返回 false（交后续骨架）。</returns>
         protected bool TryTranslateStringMethod(MethodCallExpression node)
         {
-            // string 的实例单参调用才可能是匹配三件套（静态调用与其余实例方法返回 false 交后续骨架）
+            // string 的实例单参调用才可能是匹配方法（静态调用与其余实例方法返回 false 交后续骨架）
             if (node.Method.IsStatic
                 || node.Arguments.Count != 1
                 || node.Method.DeclaringType != typeof(string))
@@ -747,8 +750,8 @@ namespace Xbc.DbAccess.Entity
 
         #region 成员访问表达式
         /// <summary>
-        /// 谓词位置的成员访问统一落点：① HasValue 裸谓词改写为 null 比较（x.Score.HasValue → x.Score != null，
-        /// 重入通用流程产出 IS NOT NULL）→ ② 布尔列裸谓词（x.IsActive / g.Key.IsActive → [Col] = @p）→
+        /// 谓词位置的成员访问统一处理入口：① HasValue 直接谓词改写为 null 比较（x.Score.HasValue → x.Score != null，
+        /// 重入通用流程产出 IS NOT NULL）→ ② 布尔列直接谓词（x.IsActive / g.Key.IsActive → [Col] = @p）→
         /// ③ 其余形态拒绝（解析不出语境列的成员访问）。
         /// <para>值位置的列引用不经过本方法（比较操作数经 TryResolveComparisonOperand 解析、值侧经求值），本方法触达形态均为谓词位置。</para>
         /// </summary>
@@ -756,13 +759,13 @@ namespace Xbc.DbAccess.Entity
         /// <returns>原节点（翻译产物累积在 sql 上）。</returns>
         protected override Expression VisitMember(MemberExpression node)
         {
-            // ① 可空列 HasValue 裸谓词改写为与 null 的比较（x.Score.HasValue → x.Score != null，可空值语义恒等式）：
+            // ① 可空列 HasValue 直接谓词改写为与 null 的比较（x.Score.HasValue → x.Score != null，可空值语义恒等式）：
             // 两级成员链须先于语境列解析（嵌套成员守卫）识别，改写重入后由 null 特判产出 IS NOT NULL（本方法零 SQL 产出）
             if (TryRewriteHasValue(node, isNotNull: true))
                 return node;
 
-            // ② 布尔列裸谓词：x.IsActive / g.Key.IsActive → [Col] = @p（部分方言的布尔列如 bit 不能直接
-            // 作谓词，统一参数化比较对所有方言合法）。解析裸列（含可空列 .Value 解包，闭包变量等非列形态
+            // ② 布尔列直接谓词：x.IsActive / g.Key.IsActive → [Col] = @p（部分方言的布尔列如 bit 不能直接
+            // 作谓词，统一参数化比较对所有方言合法）。解析直接列引用（含可空列 .Value 解包，闭包变量等非列形态
             // 交后续骨架）；非布尔列拒绝（带 implicit operator bool 的自定义结构体列经 Convert 透传到达）
             var column = TryResolveColumn(node);
             if (column != null)
@@ -790,7 +793,7 @@ namespace Xbc.DbAccess.Entity
 
         #region HasValue 成员
         /// <summary>
-        /// HasValue 改写重入一体（VisitMember ① 裸谓词 / VisitUnary Not ② 取反形态共用）：
+        /// HasValue 改写重入一体（VisitMember ① 直接谓词 / VisitUnary Not ② 取反形态共用）：
         /// 识别（<see cref="IsHasValueMember"/>）→ 构造改写表达式（<see cref="BuildHasValueNullComparison"/>）→ VisitPredicate 重入。
         /// </summary>
         /// <param name="node">谓词位置表达式（原始表达式，允许带转换包裹）。</param>
@@ -839,11 +842,11 @@ namespace Xbc.DbAccess.Entity
 
         #region IsNullOrEmpty/IsNullOrWhiteSpace
         /// <summary>
-        /// 判空调用改写重入一体（VisitMethodCall ② 裸形态 / VisitUnary Not ① 取反形态共用）：
+        /// 判空调用改写重入一体（VisitMethodCall ② 非取反形态 / VisitUnary Not ① 取反形态共用）：
         /// 识别（<see cref="IsEmptinessCheck"/>）→ 构造改写表达式（<see cref="BuildEmptinessComparisons"/>）→ VisitPredicate 重入。
         /// </summary>
         /// <param name="node">谓词位置表达式（原始操作数，允许带转换包裹）。</param>
-        /// <param name="negated">true 为取反语境（De Morgan 合取展开），false 为裸形态。</param>
+        /// <param name="negated">true 为取反语境（De Morgan 合取展开），false 为非取反形态。</param>
         /// <returns>命中判空调用并完成改写重入时返回 true；其余形态返回 false（交后续骨架）。</returns>
         private bool TryRewriteEmptinessCheck(Expression node, bool negated)
         {
@@ -856,7 +859,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 识别判空调用形态（剥转换后为 string.IsNullOrEmpty/IsNullOrWhiteSpace 单参静态调用）：
-        /// VisitMethodCall ② 裸形态与 VisitUnary Not ① 取反形态的共用判定（与 IsHasValueMember 识别方式一致）。
+        /// VisitMethodCall ② 非取反形态与 VisitUnary Not ① 取反形态的共用判定（与 IsHasValueMember 识别方式一致）。
         /// </summary>
         /// <param name="node">待识别表达式。</param>
         /// <param name="call">识别命中的判空调用（已剥转换）。</param>
@@ -872,14 +875,14 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 构造判空调用的改写表达式（形态识别经 <see cref="IsEmptinessCheck"/>）：裸形态 OR 恒等式组合、取反形态 De Morgan AND 组合。
+        /// 构造判空调用的改写表达式（形态识别经 <see cref="IsEmptinessCheck"/>）：非取反形态 OR 恒等式组合、取反形态 De Morgan AND 组合。
         /// </summary>
         /// <param name="call">判空调用（已剥转换）。</param>
-        /// <param name="negated">true 为取反语境（De Morgan 合取展开），false 为裸形态。</param>
+        /// <param name="negated">true 为取反语境（De Morgan 合取展开），false 为非取反形态。</param>
         private Expression BuildEmptinessComparisons(MethodCallExpression call, bool negated)
         {
             // ① 解析参数为语境列（WHERE 直连实体列 / HAVING 分组键列统一；闭包变量、方法调用结果等非列形态语境拒绝），
-            // 且须为字符串列（null/空串比较的树构造前提，编译器保证常规代码，手搭树显式拒绝）
+            // 且须为字符串列（null/空串比较的树构造前提，编译器保证常规代码，手工构建的表达式树显式拒绝）
             var argument = call.Arguments[0].StripConversions();
             var column = TryResolveColumn(argument);
 
@@ -896,7 +899,7 @@ namespace Xbc.DbAccess.Entity
             var degradeToNull = !column.HasConverterTransform && sqlDialect.TreatsEmptyStringAsNull;
 
             // 取反 IsNullOrEmpty 整体退化为仅 null 比较：第二合取 col <> '' 经比较流程的空串内联分支同样
-            // 退化为 IS NOT NULL，语义已由比较流程兜住，此处裁剪该合取（「非 NULL 且非空串」等价于「非 NULL」），
+            // 退化为 IS NOT NULL，语义已由比较流程保证，此处裁剪该合取（「非 NULL 且非空串」等价于「非 NULL」），
             // 避免产出加倍谓词（IS NOT NULL AND IS NOT NULL）
             if (negated && !isWhiteSpace && degradeToNull)
                 return Expression.NotEqual(argument, Expression.Constant(null, typeof(string)));
@@ -933,12 +936,12 @@ namespace Xbc.DbAccess.Entity
 
         #region 比较操作数解析模板
         /// <summary>
-        /// 解析单侧比较操作数为语境操作数（比较流程对两侧各调一次，<see cref="TryGetCoalesce"/> 的列槽落点）。
-        /// <para>形态分派按节点类型互斥（成员访问/方法调用/空合并），分支序即常用度序：直连列比较最高频居首、函数包裹次之、空合并殿后；
+        /// 解析单侧比较操作数为语境操作数（比较流程对两侧各调一次，<see cref="TryGetCoalesce"/> 的列槽解析入口）。
+        /// <para>形态分派按节点类型互斥（成员访问/方法调用/空合并），分支序即常用度序：直连列比较最高频居首、函数包裹次之、空合并最后；
         /// 真实序约束在成员分支内部：日期部分/字符串长度/HasValue 为二级成员链，须先于直连列兜底识别。</para>
         /// <para>引用谓词参数的受支持形态返回操作数，与参数无关的表达式（常量/闭包）返回 null 交由求值路径。</para>
         /// <para>语境差异经语境兜底钩子 <see cref="TryResolveContextOperand"/> 注入（成员/调用两分支的
-        /// 最终落点：WHERE 按形态不支持拒绝 / HAVING 聚合白名单匹配与分组键引用守卫）；直连列兜底经
+        /// 最终解析目标：WHERE 按形态不支持拒绝 / HAVING 聚合白名单匹配与分组键引用守卫）；直连列兜底经
         /// <see cref="TryResolveColumn"/> 语境解析（WHERE 实体列 / HAVING 分组键引用）。</para>
         /// </summary>
         /// <param name="node">比较的一侧表达式。</param>
@@ -1136,8 +1139,8 @@ namespace Xbc.DbAccess.Entity
         #endregion
 
         /// <summary>
-        /// 比较操作数的语境兜底钩子（模板成员/调用分支经各自识别器后的最终落点）：
-        /// 基类默认按"引用谓词参数的兜底形态不支持"拒绝（消息按节点类型区分，与谓词位置各骨架同款立场）；
+        /// 比较操作数的语境兜底钩子（模板成员/调用分支经各自识别器后的最终解析目标）：
+        /// 基类默认按"引用谓词参数的兜底形态不支持"拒绝（消息按节点类型区分，与谓词位置各骨架同一立场）；
         /// 与谓词参数无关的形态（闭包成员/方法）返回 null 交由求值路径。HAVING 语境改写为聚合白名单匹配与分组键引用守卫。
         /// </summary>
         /// <param name="node">成员访问或方法调用表达式（调用方已剥离转换）。</param>
@@ -1268,7 +1271,7 @@ namespace Xbc.DbAccess.Entity
                     return false;
             }
 
-            // 单参函数与双参 Pow 的实参数须匹配，其余形态（如手搭的 Math.Abs(x, y)）交由通用拒绝路径
+            // 单参函数与双参 Pow 的实参数须匹配，其余形态（如手工构建的 Math.Abs(x, y)）交由通用拒绝路径
             if (node.Arguments.Count != (function == MathFunction.Pow ? 2 : 1))
                 return false;
 

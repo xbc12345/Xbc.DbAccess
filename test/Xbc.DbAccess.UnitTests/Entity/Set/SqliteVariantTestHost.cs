@@ -1,5 +1,5 @@
 using System.Data.Common;
-using System.Data.SQLite;
+using Microsoft.Data.Sqlite;
 using Xbc.DbAccess.Sqlite;
 
 namespace Xbc.DbAccess.UnitTests.Entity.Set
@@ -80,7 +80,9 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
             this.dialect = dialect;
         }
 
-        public override DbProviderFactory DbProviderFactory => SQLiteFactory.Instance;
+        // 连接提供程序须与 SqliteParameterBuilder 的参数来源同源（net8.0 目标经 Microsoft.Data.Sqlite），
+        // 否则变体方言产出的 MDS 参数加入 SD 连接的命令集合会类型不匹配
+        public override DbProviderFactory DbProviderFactory => SqliteFactory.Instance;
 
         public override IDbParameterBuilder ParameterBuilder => SqliteParameterBuilder.Instance;
 

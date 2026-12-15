@@ -204,7 +204,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public async Task Projection_WritableFieldBinding_MapsValues()
         {
             // 可写公共字段是编译器允许的绑定形态：属性回查失败后字段回查成功放行，
-            // 映射器按字段回查绑定落点，逐行赋值应与列值一致
+            // 映射器按字段回查绑定目标，逐行赋值应与列值一致
             var rows = await Query<ProjectionProbeEntity>().OrderBy(u => u.Id)
                 .Select(u => new FieldHolderDto { FieldId = u.Id, FieldScore = u.Score })
                 .ToListAsync();
@@ -268,7 +268,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void BuildOrderClause_EmptyOrderings_Throws()
         {
-            // 空链静默返回空串会让下游拼出裸 "ORDER BY"：共享构建器自防御显式失败
+            // 空链静默返回空串会让下游拼出悬空的 "ORDER BY"：共享构建器自防御显式失败
             var dialect = DbAccess.ProviderFactory.SqlDialect;
 
             Assert.Throws<ArgumentException>(

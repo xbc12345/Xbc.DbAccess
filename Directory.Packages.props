@@ -27,7 +27,9 @@
     <PackageVersion Include="MySqlConnector" Version="2.4.0" />
     <!-- Npgsql 方言 -->
     <PackageVersion Include="Npgsql" Version="8.0.3" />
-    <!-- Sqlite 方言 -->
+    <!-- Sqlite 方言：net8.0/netstandard2.0 走 Microsoft.Data.Sqlite（10.x 仍带 netstandard2.0 目标，11.x 起仅 net10.0），
+         net462/net471（.NET Framework）保留 System.Data.SQLite（MDS 无 .NET Framework 目标） -->
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="System.Data.SQLite" Version="1.0.118" />
     <PackageVersion Include="Stub.System.Data.SQLite.Core.NetFramework" Version="1.0.119" />
     <PackageVersion Include="Stub.System.Data.SQLite.Core.NetStandard" Version="1.0.119" />

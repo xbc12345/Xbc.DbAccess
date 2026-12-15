@@ -1,4 +1,4 @@
-namespace Xbc.DbAccess.SqlServer
+﻿namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
     /// SQL Server 方言实现。
@@ -19,7 +19,7 @@ namespace Xbc.DbAccess.SqlServer
         /// <summary>
         /// 保存点 SQL 方言（无状态单例）。
         /// </summary>
-        public override ISavepointSqlDialect Savepoint => SqlSavepointSqlDialect.Instance;
+        public override ISavepointSqlDialect Savepoint => SqlServerSavepointSqlDialect.Instance;
 
         /// <summary>
         /// 自增取回方言（无状态单例）。
@@ -80,7 +80,7 @@ namespace Xbc.DbAccess.SqlServer
         /// 无条件 CAST 为 DECIMAL(38,6) 恢复精确均值语义：decimal 列升位 DECIMAL(38,6) 无损（默认精度低于 38），
         /// 与其余方言（AVG 恒返回精确数值）的结果语义一致。</para>
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名。</param>
+        /// <param name="quotedColumn">列名。</param>
         public override string GetAverageFunction(string quotedColumn)
         {
             return $"AVG(CAST({quotedColumn} AS DECIMAL(38,6)))";
@@ -90,7 +90,7 @@ namespace Xbc.DbAccess.SqlServer
         /// 生成日期部分提取表达式：年/月/日使用 YEAR/MONTH/DAY 函数，时/分/秒使用 DATEPART（SQL Server 无独立的 HOUR 等函数），
         /// 日期截断使用 CAST(col AS DATE)（SQL Server 2008 起支持 DATE 类型）。
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名。</param>
+        /// <param name="quotedColumn">列名。</param>
         /// <param name="part">日期部分种类。</param>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {

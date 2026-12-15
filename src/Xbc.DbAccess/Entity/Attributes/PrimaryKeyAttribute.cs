@@ -3,9 +3,9 @@ using System.Data;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 主键特性，标记属性为主键列，可配置列名、标识列与数据库类型。
+    /// 主键特性，标记属性为主键列，可配置列名、自增列与数据库类型。
     /// <para>约定推断：属性名为 "Id" 或 "{类名}Id"（不区分大小写）的属性自动识别为主键，无需标记此特性；
-    /// 约定主键如需配置标识列或数据库类型时则需要显式标记。</para>
+    /// 约定主键如需配置自增列或数据库类型时则需要显式标记。</para>
     /// <para>注意：不能与 <see cref="ColumnAttribute"/>、<see cref="NavigationAttribute"/> 或 <see cref="NotMappedAttribute"/> 同时标记，
     /// 否则在构建元数据时抛出 <see cref="InvalidOperationException"/>。</para>
     /// </summary>
@@ -18,7 +18,7 @@ namespace Xbc.DbAccess.Entity
         public string Name { get; }
 
         /// <summary>
-        /// 是否为标识列（自增列），属性类型仅支持 int/long/uint/ulong（数据库自增的 32/64 位整数），默认值为 false。
+        /// 是否为自增列，属性类型仅支持 int/long/uint/ulong（数据库自增的 32/64 位整数），默认值为 false。
         /// </summary>
         public bool IsIdentity { get; set; }
 

@@ -63,7 +63,7 @@ namespace Xbc.DbAccess.MySql
         /// <summary>
         /// 生成日期部分提取表达式：年/月/日/时/分/秒使用 YEAR/MONTH/DAY/HOUR/MINUTE/SECOND 函数，日期截断使用 DATE(col) 函数。
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名。</param>
+        /// <param name="quotedColumn">列名。</param>
         /// <param name="part">日期部分种类。</param>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {

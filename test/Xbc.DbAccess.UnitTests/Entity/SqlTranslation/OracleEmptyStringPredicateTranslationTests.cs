@@ -56,6 +56,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public string GetParameterName(string name) => "@" + name;
 
+            public object NormalizeDbValue(object value) => value;
+
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
                 => CreateParameter(name, value, dbType, ParameterDirection.Input);
 

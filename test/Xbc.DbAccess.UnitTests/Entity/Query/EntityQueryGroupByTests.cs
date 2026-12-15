@@ -8,7 +8,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
     /// 查询链 GroupBy/Having 的 SQLite 真库端到端测试：
-    /// 复合键/单成员键分组、聚合投影与别名机制（排序引用未投影聚合）、HAVING 过滤（聚合与键列条件、布尔键列裸谓词）、
+    /// 复合键/单成员键分组、聚合投影与别名机制（排序引用未投影聚合）、HAVING 过滤（聚合与键列条件、布尔键列直接谓词）、
     /// 窗口与排序组合、枚举键/转换器列、CountAsync 终结、Set 桥接与拒绝清单的链式形态。
     /// </summary>
     public class EntityQueryGroupByTests : EntityTestBase
@@ -29,7 +29,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public int Qty { get; set; }
 
-            // 布尔列：HAVING 布尔键列裸谓词的键列
+            // 布尔列：HAVING 布尔键列直接谓词的键列
             public bool Approved { get; set; }
 
             // 带自定义转换器的列：聚合源列的读取值应与实体赋值一致（存储值 enc: 前缀被剥掉）
@@ -48,11 +48,18 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Nine = 9
         }
 
-        /// <summary>Token 列的模拟转换器：存储值带 enc: 前缀。</summary>
-        private sealed class GroupTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
+        /// <summary>Token 列的模拟转换器：存储值带 enc: 前缀，null/DBNull/空串守卫在实现内。</summary>
+        private sealed class GroupTokenConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "enc:" + value;
-            protected override string ConvertFromCore(string value) => value.Substring(4);
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 enc: 前缀
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "enc:" + value;
+
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                var text = (string)dbValue;
+                return text.Length == 0 ? text : text.Substring(4);
+            }
         }
 
         /// <summary>命名复合键载体。</summary>
@@ -206,7 +213,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 .Select(g => g.Key)
                 .ToListAsync();
 
-            // 匿名键整体出列：位置构造映射；按复合键降序（CustomerId, Region）
+            // 匿名类型键整体输出：位置构造映射；按复合键降序（CustomerId, Region）
             Assert.Equal(4, rows.Count);
             Assert.Equal(3L, rows[0].CustomerId);
             Assert.Equal(2L, rows[1].CustomerId);
@@ -323,14 +330,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task GroupBy_HavingBareBooleanKey_FiltersByGroupKey()
         {
-            // 布尔键列裸谓词（g.Key.IsActive 同款）：与 Where 的布尔列裸谓词对齐，翻译为 [Col] = @p 参数化比较
+            // 布尔键列直接谓词（g.Key.IsActive 同形态）：与 Where 的布尔列直接谓词对齐，翻译为 [Col] = @p 参数化比较
             var rows = await Query()
                 .GroupBy(u => new { u.CustomerId, u.Approved })
                 .Having(g => g.Key.Approved)
                 .Select(g => new { g.Key.CustomerId, g.Key.Approved, Cnt = g.Count() })
                 .ToListAsync();
 
-            // 组内 Approved：客户 1（true）、客户 2（false）、客户 3（true），裸谓词只放行 true 组
+            // 组内 Approved：客户 1（true）、客户 2（false）、客户 3（true），直接谓词只放行 true 组
             Assert.Equal(2, rows.Count);
             Assert.Contains(rows, r => r.CustomerId == 1L && r.Approved && r.Cnt == 2);
             Assert.Contains(rows, r => r.CustomerId == 3L && r.Approved && r.Cnt == 1);
@@ -339,7 +346,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task GroupBy_HavingNotBareBooleanKey_FiltersByGroupKey()
         {
-            // NOT 包裹的单成员布尔键裸谓词（g.Key）
+            // NOT 包裹的单成员布尔键直接谓词（g.Key）
             var rows = await Query()
                 .GroupBy(u => u.Approved)
                 .Having(g => !g.Key)
@@ -705,7 +712,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GroupBy_TupleKey_Throws()
         {
-            // 键成员名是 g.Key.X 的寻址落点，元组形态（Create 调用）无元素名：显式拒绝并引导匿名/初始化器形态
+            // 键成员名是 g.Key.X 的寻址依据，元组形态（Create 调用）无元素名：显式拒绝并引导匿名/初始化器形态
             Assert.Throws<NotSupportedException>(
                 () => Query().GroupBy(u => ValueTuple.Create(u.CustomerId, u.Region)));
         }
@@ -754,8 +761,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task GroupedQuery_NonBooleanBareKeyHaving_Throws()
         {
-            // 谓词位置的非布尔键列：裸列名不是合法 SQL 谓词，与 Where 的非布尔列裸谓词同款守卫
-            //（经转换包裹编译为 bool 谓词，框架剥离转换后落到裸键列成员，守卫在此拦截）
+            // 谓词位置的非布尔键列：直接列引用不是合法 SQL 谓词，与 Where 的非布尔列直接谓词相同的守卫
+            //（经转换包裹编译为 bool 谓词，框架剥离转换后落到键列成员本身，守卫在此拦截）
             await Assert.ThrowsAsync<NotSupportedException>(
                 () => Query().GroupBy(u => new { u.CustomerId }).Having(g => (bool)(object)g.Key.CustomerId).CountAsync());
         }
@@ -805,7 +812,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_ExposesAllKeysAndAliasedAggregates()
         {
             // 分组层形态断言：全部键列自然名暴露 + 聚合生成别名 + GROUP BY 键列组（别名机制保证外层可引用）
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<GroupUserEntity, CompositeAliasKey>>)(u => new CompositeAliasKey { CustomerId = u.CustomerId, Region = u.Region }), metadata);
             var orderings = AggregateSqlTranslator.ParseOrderingSelector(
@@ -819,7 +826,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Contains("SELECT \"CustomerId\", \"Region\", SUM(\"Amount\") AS \"s_", layer.Sql);
             Assert.Contains("GROUP BY \"CustomerId\", \"Region\"", layer.Sql);
-            Assert.DoesNotContain("ORDER BY", layer.Sql.Split('\n').First());// 分组层不含裸 ORDER BY（窗口包裹前提）
+            Assert.DoesNotContain("ORDER BY", layer.Sql.Split('\n').First());// 分组层不含顶层 ORDER BY（窗口包裹前提）
             Assert.StartsWith("\"s_", layer.OrderByClause.Split(' ').First());// 排序引用片段 = 聚合别名引用
             Assert.EndsWith(" DESC", layer.OrderByClause);
         }
@@ -827,7 +834,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GroupedLayer_HavingParameters_AreAppendedAfterSourceParameters()
         {
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<GroupUserEntity, CompositeAliasKey>>)(u => new CompositeAliasKey { CustomerId = u.CustomerId }), metadata);
             var sourceParameter = DbAccess.ProviderFactory.ParameterBuilder.CreateParameter("p0", 15);
@@ -843,7 +850,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Contains(layer.Parameters[1].ParameterName, layer.Sql);// HAVING 占位符与参数对应
             Assert.Equal(2, layer.Parameters.Length);
             Assert.Equal("@p0", layer.Parameters[0].ParameterName);// 源参数在前
-            Assert.NotEqual("@p0", layer.Parameters[1].ParameterName);// HAVING 参数名自动避让源参数名域
+            Assert.NotEqual("@p0", layer.Parameters[1].ParameterName);// HAVING 参数名自动避让源参数名称域
             Assert.Equal(2, layer.Parameters[1].Value);
         }
 
@@ -851,7 +858,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_AggregateAliasDeduplication_SharesAliasBetweenProjectionAndOrdering()
         {
             // 同一聚合片段同时出现在投影与排序：别名按片段文本去重共用（分组 SELECT 中片段只出现一次）
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var sqlDialect = DbAccess.ProviderFactory.SqlDialect;
             Expression<Func<IGrouping<CompositeAliasKey, GroupUserEntity>, decimal>> sumAmount = g => g.Sum(x => x.Amount);
             var projectionAggregates = new List<AggregateFragment>
@@ -878,7 +885,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_MultipleHavingPredicates_AreAndCombinedWithParens()
         {
             // 多 HAVING 谓词：各谓词片段包裹括号后 AND 连接（OR 优先级不被合并破坏）
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<GroupUserEntity, CompositeAliasKey>>)(u => new CompositeAliasKey { CustomerId = u.CustomerId }), metadata);
 
@@ -893,7 +900,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 new List<GroupedOrderingTarget>(),
                 projectionAggregates: null, exposeOrderingAggregates: false);
 
-            // HAVING 聚合为裸片段（组级作用域合法，无需别名进分组 SELECT），列名带方言引用
+            // HAVING 聚合为不带别名的片段（组级作用域合法，无需别名进分组 SELECT），列名带方言引用
             Assert.Contains("HAVING (COUNT(*) >= @Count) AND (SUM(\"Qty\") <= @Qty)", layer.Sql);
             Assert.DoesNotContain("SUM(\"Qty\") AS", layer.Sql);// HAVING 聚合不进分组 SELECT 暴露集
             Assert.Equal(2, layer.Parameters.Length);
@@ -904,7 +911,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_KeyColumnOrdering_ReferencesNaturalName()
         {
             // 键列排序的引用片段 = 键列自然名（分组 SELECT 已暴露全部键列）
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<GroupUserEntity, CompositeAliasKey>>)(u => new CompositeAliasKey { CustomerId = u.CustomerId, Region = u.Region }), metadata);
             var orderings = AggregateSqlTranslator.ParseOrderingSelector(
@@ -924,7 +931,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_ExposeOrderingAggregatesFalse_IgnoresAggregateOrderings()
         {
             // 排序被忽略方（CountAsync 无窗口）：排序聚合不进分组 SELECT、无排序引用片段
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<GroupUserEntity, CompositeAliasKey>>)(u => new CompositeAliasKey { CustomerId = u.CustomerId }), metadata);
             var orderings = AggregateSqlTranslator.ParseOrderingSelector(
@@ -945,7 +952,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_DuplicateKeyMembers_SingleColumnInSelectAndGroupBy()
         {
             // 两个键成员指向同一列：分组 SELECT 与 GROUP BY 按列名去重各出现一次
-            var metadata = EntityMetadataCache<GroupUserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(GroupUserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<GroupUserEntity, DuplicateAliasKey>>)(u => new DuplicateAliasKey { First = u.CustomerId, Second = u.CustomerId }), metadata);
             Assert.Equal(2, keyColumns.Count);// 键列组保留两个成员（g.Key.First/Second 均可寻址）

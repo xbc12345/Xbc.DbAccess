@@ -1,10 +1,4 @@
-using System.Data.Common;
-
-#if NETFRAMEWORK
-using System.Data.SqlClient;
-#else
-using Microsoft.Data.SqlClient;
-#endif
+﻿using System.Data.Common;
 
 namespace Xbc.DbAccess.SqlServer
 {
@@ -12,12 +6,12 @@ namespace Xbc.DbAccess.SqlServer
     /// SQL Server 参数构建器。
     /// <para>参数前缀为 "@"；变长字符串与二进制输出参数默认 Size 取 -1，按 NVARCHAR(MAX)/VARBINARY(MAX) 绑定。</para>
     /// </summary>
-    internal sealed class SqlParameterBuilder : DbParameterBuilderBase
+    internal sealed class SqlServerParameterBuilder : DbParameterBuilderBase
     {
         /// <summary>
         /// SQL Server 参数构建器实例。
         /// </summary>
-        public static readonly SqlParameterBuilder Instance = new SqlParameterBuilder();
+        public static readonly SqlServerParameterBuilder Instance = new SqlServerParameterBuilder();
 
         /// <summary>
         /// SQL Server 数据库提供程序工厂。
@@ -38,7 +32,7 @@ namespace Xbc.DbAccess.SqlServer
         /// <summary>
         /// 初始化 SQL Server 参数构建器。SQL Server 参数前缀为 "@"。
         /// </summary>
-        private SqlParameterBuilder() : base("@")
+        private SqlServerParameterBuilder() : base("@")
         {
         }
     }

@@ -69,7 +69,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_TupleForm_Throws()
         {
-            // SET 按成员名寻址落列，元组形态（Create 调用）无元素名：显式拒绝并引导初始化器/匿名形态
+            // SET 按成员名寻址落列，元组形态（Create 调用）无元素名：显式拒绝并引导初始化器/匿名类型形态
             var ex = Assert.Throws<NotSupportedException>(
                 () => Translate(r => ValueTuple.Create(18, "Alice")));
 
@@ -88,7 +88,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_ConstructorWithArguments_Throws()
         {
-            // 带参构造的对象初始化器：构造实参无法映射到 SET 赋值，显式失败优于静默丢弃
+            // 带参构造函数的对象初始化器：构造函数实参无法映射到 SET 赋值，显式失败优于静默丢弃
             Assert.Throws<NotSupportedException>(() => Translate(r => new InvalidOperationException("x") { }));
         }
 
@@ -114,7 +114,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_IdentityAssignment_Throws()
         {
-            // TranslatorRow 的 Id 为自增主键：标识列守卫先于主键守卫命中
+            // TranslatorRow 的 Id 为自增主键：自增列守卫先于主键守卫命中
             Assert.Throws<NotSupportedException>(() =>
                 SetClauseTranslator.Translate(
                     (Expression<Func<WhereClauseTranslatorTests.TranslatorRow, object>>)(r => new { Id = 5 }),
@@ -264,7 +264,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_EmptyAnonymousType_ThrowsWithEmptyAssignmentMessage()
         {
-            // 空匿名类型：报"未包含任何赋值"，不再误报"位置参数构造"（后者以存在构造实参为前提）
+            // 空匿名类型：报"未包含任何赋值"，不再误报"位置参数构造"（后者以存在构造函数实参为前提）
             var ex = Assert.Throws<NotSupportedException>(() => Translate(r => new { }));
 
             Assert.Contains("未包含任何赋值", ex.Message);

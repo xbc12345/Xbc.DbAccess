@@ -4,7 +4,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// ThenInclude 扩展方法，支持引用导航和集合导航后的多级导航。
-    /// <para>ThenInclude 依赖协变解包选择重载，只能以扩展方法存在；导航链操作收口在框架实现类内
+    /// <para>ThenInclude 依赖协变解包选择重载，只能以扩展方法存在；导航链操作收敛在框架实现类内
     /// （<see cref="IIncludableQueryDerivation.WithNextNavigation{TEntity, TResult}"/>）。</para>
     /// </summary>
     public static class IncludableEntityQueryExtensions

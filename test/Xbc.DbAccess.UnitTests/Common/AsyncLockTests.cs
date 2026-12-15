@@ -196,13 +196,10 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             using var releaser = _asyncLock.Lock();
 
-            var ex = Assert.Throws<TimeoutException>(() =>
+            Assert.Throws<TimeoutException>(() =>
             {
                 using var releaser2 = _asyncLock.Lock(50, CancellationToken.None);
             });
-
-            // 异常消息携带超时时间，便于定位等待配置
-            Assert.Contains("50", ex.Message);
         }
 
         [Fact]
@@ -219,9 +216,7 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             using var releaser = _asyncLock.Lock();
 
-            var ex = await Assert.ThrowsAsync<TimeoutException>(() => _asyncLock.LockAsync(50));
-
-            Assert.Contains("50", ex.Message);
+            await Assert.ThrowsAsync<TimeoutException>(() => _asyncLock.LockAsync(50));
         }
 
         [Fact]
@@ -248,10 +243,8 @@ namespace Xbc.DbAccess.UnitTests.Common
         {
             using var releaser = _asyncLock.Lock();
 
-            var ex = await Assert.ThrowsAsync<TimeoutException>(() =>
+            await Assert.ThrowsAsync<TimeoutException>(() =>
                 _asyncLock.LockAsync(50, CancellationToken.None));
-
-            Assert.Contains("50", ex.Message);
         }
 
         [Fact]

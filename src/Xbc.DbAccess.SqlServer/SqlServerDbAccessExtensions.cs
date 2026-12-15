@@ -1,10 +1,10 @@
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 
 namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
     /// SQL Server DbAccess DI 扩展。
-    /// <para>AddSqlServerDbAccess 各重载转调核心库标准注册结构 AddDbAccess，以 SqlAccessFactory 创建数据库访问实例。</para>
+    /// <para>AddSqlServerDbAccess 各重载转调核心库标准注册结构 AddDbAccess，以 SqlServerAccessFactory 创建数据库访问实例。</para>
     /// </summary>
     public static class SqlServerDbAccessExtensions
     {
@@ -17,7 +17,7 @@ namespace Xbc.DbAccess.SqlServer
             this IServiceCollection services,
             Action<DbConnectionOptions> configure)
         {
-            return services.AddDbAccess(configure, SqlAccessFactory.CreateSqlServerFactory);
+            return services.AddDbAccess(configure, SqlServerAccessFactory.CreateSqlServerFactory);
         }
 
         /// <summary>
@@ -29,7 +29,7 @@ namespace Xbc.DbAccess.SqlServer
             this IServiceCollection services,
             string connectionString)
         {
-            return services.AddDbAccess(connectionString, SqlAccessFactory.CreateSqlServerFactory);
+            return services.AddDbAccess(connectionString, SqlServerAccessFactory.CreateSqlServerFactory);
         }
 
         /// <summary>
@@ -43,7 +43,7 @@ namespace Xbc.DbAccess.SqlServer
             string name,
             Action<DbConnectionOptions> configure)
         {
-            return services.AddDbAccess(name, configure, SqlAccessFactory.CreateSqlServerFactory);
+            return services.AddDbAccess(name, configure, SqlServerAccessFactory.CreateSqlServerFactory);
         }
 
         /// <summary>
@@ -57,7 +57,7 @@ namespace Xbc.DbAccess.SqlServer
             string name,
             string connectionString)
         {
-            return services.AddDbAccess(name, connectionString, SqlAccessFactory.CreateSqlServerFactory);
+            return services.AddDbAccess(name, connectionString, SqlServerAccessFactory.CreateSqlServerFactory);
         }
     }
 }

@@ -1,23 +1,17 @@
-using System.Data.Common;
-
-#if NETFRAMEWORK
-using System.Data.SqlClient;
-#else
-using Microsoft.Data.SqlClient;
-#endif
+﻿using System.Data.Common;
 
 namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
     /// SQL Server 数据库方言组件集。
-    /// <para>集中提供 SQL Server 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于 SqlBulkCopy 的 bulk 插入器组件单例，由数据库访问工厂组装调用。</para>
+    /// <para>集中提供 SQL Server 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于 SqlBulkCopy 的批量插入器组件单例，由数据库访问工厂组装调用。</para>
     /// </summary>
-    public sealed class SqlAccessProviderFactory : DbAccessProviderFactory
+    public sealed class SqlServerAccessProviderFactory : DbAccessProviderFactory
     {
         /// <summary>
         /// SQL Server 数据库方言组件集实例。
         /// </summary>
-        public static readonly SqlAccessProviderFactory Instance = new SqlAccessProviderFactory();
+        public static readonly SqlServerAccessProviderFactory Instance = new SqlServerAccessProviderFactory();
 
         /// <summary>
         /// 数据库提供程序工厂。
@@ -27,7 +21,7 @@ namespace Xbc.DbAccess.SqlServer
         /// <summary>
         /// 参数构建器。
         /// </summary>
-        public override IDbParameterBuilder ParameterBuilder => SqlParameterBuilder.Instance;
+        public override IDbParameterBuilder ParameterBuilder => SqlServerParameterBuilder.Instance;
 
         /// <summary>
         /// SQL 构建器。
@@ -40,11 +34,11 @@ namespace Xbc.DbAccess.SqlServer
         public override ISqlDialect SqlDialect => SqlServerDialect.Instance;
 
         /// <summary>
-        /// 原生 bulk 插入器（基于 <see cref="SqlBulkCopy"/>）。
+        /// 原生批量插入器（基于 <see cref="SqlBulkCopy"/>）。
         /// </summary>
         public override IDbBulkInserter BulkInserter => SqlServerBulkInserter.Instance;
 
-        private SqlAccessProviderFactory()
+        private SqlServerAccessProviderFactory()
         {
         }
     }

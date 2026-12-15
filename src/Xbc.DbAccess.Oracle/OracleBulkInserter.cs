@@ -6,7 +6,7 @@ using System.Text;
 namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
-    /// Oracle 原生 bulk 插入器，基于 ODP.NET 的数组绑定（ArrayBind）实现：单条 INSERT 语句绑定每列的值数组，一次往返写入全部行。
+    /// Oracle 原生批量插入器，基于 ODP.NET 的数组绑定（ArrayBind）实现：单条 INSERT 语句绑定每列的值数组，一次往返写入全部行。
     /// <para>ArrayBind 为单次写入语义，不支持分批，<see cref="BulkInsertOptions.BatchSize"/> 被静默忽略；
     /// <see cref="BulkInsertOptions.CommandTimeout"/> 映射为命令超时。</para>
     /// <para>行数据在执行前物化为按列的值数组（ArrayBind 的绑定方式）；空集合无插入语句执行、直接返回 0，但扩展层的事务包裹仍会产生 Begin/Commit 往返。</para>
@@ -14,7 +14,7 @@ namespace Xbc.DbAccess.Oracle
     public sealed class OracleBulkInserter : IDbBulkInserter
     {
         /// <summary>
-        /// Oracle 原生 bulk 插入器实例（无状态，全局复用）。
+        /// Oracle 原生批量插入器实例（无状态，全局复用）。
         /// </summary>
         public static readonly OracleBulkInserter Instance = new OracleBulkInserter();
 
@@ -23,12 +23,12 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 使用数组绑定执行 bulk 插入。
+        /// 使用数组绑定执行批量插入。
         /// </summary>
         /// <param name="connection">连接（<see cref="OracleConnection"/>，已打开）。</param>
         /// <param name="transaction">事务（<see cref="OracleTransaction"/>），参与调用方事务时非 null。</param>
-        /// <param name="context">bulk 插入上下文。</param>
-        /// <param name="options">bulk 插入选项，null 时使用默认值（BatchSize 不适用，静默忽略）。</param>
+        /// <param name="context">批量插入上下文。</param>
+        /// <param name="options">批量插入选项，null 时使用默认值（BatchSize 不适用，静默忽略）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
         public async Task<long> InsertAsync(
@@ -43,11 +43,11 @@ namespace Xbc.DbAccess.Oracle
 
             var oracleConnection = connection as OracleConnection;
             if (oracleConnection == null)
-                throw new ArgumentException($"bulk 插入需要 Oracle 连接，实际类型为 '{connection.GetType()}'。", nameof(connection));
+                throw new ArgumentException($"批量插入需要 Oracle 连接，实际类型为 '{connection.GetType()}'。", nameof(connection));
 
             var oracleTransaction = transaction as OracleTransaction;
             if (transaction != null && oracleTransaction == null)
-                throw new ArgumentException($"bulk 插入需要 Oracle 事务，实际类型为 '{transaction.GetType()}'。", nameof(transaction));
+                throw new ArgumentException($"批量插入需要 Oracle 事务，实际类型为 '{transaction.GetType()}'。", nameof(transaction));
 
             var rows = new List<object[]>(context.Rows);
             if (rows.Count == 0)
@@ -57,7 +57,7 @@ namespace Xbc.DbAccess.Oracle
             for (int r = 0; r < rows.Count; r++)
             {
                 if (rows[r].Length != context.Columns.Count)
-                    throw new ArgumentException($"bulk 插入的第 {r} 行数据包含 {rows[r].Length} 个值，与目标列数 {context.Columns.Count} 不一致。", nameof(context));
+                    throw new ArgumentException($"批量插入的第 {r} 行数据包含 {rows[r].Length} 个值，与目标列数 {context.Columns.Count} 不一致。", nameof(context));
             }
 
             using (var command = oracleConnection.CreateCommand())
@@ -74,9 +74,8 @@ namespace Xbc.DbAccess.Oracle
                     var columnValues = new object[rows.Count];
                     for (int r = 0; r < rows.Count; r++)
                     {
-                        // 值域转换（null 统一为 DBNull、bool → 1/0 decimal、Guid → 16 字节数组，
-                        // ODP.NET 拒绝后两者直接绑定），与单条路径共用 OracleParameterBuilder.NormalizeValue
-                        columnValues[r] = OracleParameterBuilder.NormalizeValue(rows[r][i]);
+                        // 经 NormalizeDbValue 归一化（bool/Guid 等类型 ODP.NET 无法直接绑定）
+                        columnValues[r] = OracleParameterBuilder.Instance.NormalizeDbValue(rows[r][i]);
                     }
 
                     // 参数名用序号（p0、p1…），与列名解耦以规避特殊字符

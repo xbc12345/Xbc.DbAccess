@@ -1,3 +1,4 @@
+using System.Data.Common;
 using Xbc.DbAccess.Entity;
 using Xunit;
 using XbcDbEntity = Xbc.DbAccess.Entity;
@@ -171,6 +172,41 @@ namespace Xbc.DbAccess.UnitTests.Entity
             staleEntity.Age = 99;
             await Assert.ThrowsAsync<DbConcurrencyException>(
                 () => DbAccess.Set<UserEntity>().UpdateAsync(staleEntity));
+        }
+
+        /// <summary>
+        /// Upsert 插入路径语句失败（NOT NULL 违例）时恢复实体旧令牌：显式设置的令牌不被换发值覆盖（契约钉住）。
+        /// </summary>
+        [Fact]
+        public async Task Upsert_InsertPathFails_RestoresOldToken()
+        {
+            var originalToken = Guid.NewGuid().ToByteArray();
+            var entity = new UserEntity { Name = null, RowVersion = originalToken };// Name 为 NOT NULL 列，插入必失败
+
+            await Assert.ThrowsAnyAsync<DbException>(
+                () => DbAccess.Set<UserEntity>().UpsertAsync(entity));
+
+            Assert.Equal(originalToken, entity.RowVersion);// 失败后恢复旧令牌，换发值不残留
+        }
+
+        /// <summary>
+        /// Upsert 更新路径语句失败（NOT NULL 违例）时恢复实体旧令牌，且数据库行保持原值。
+        /// </summary>
+        [Fact]
+        public async Task Upsert_UpdatePathFails_RestoresOldToken()
+        {
+            var entity = new UserEntity { Name = "Alice", Age = 20 };
+            await DbAccess.Set<UserEntity>().InsertAsync(entity);
+
+            var stale = new UserEntity { Id = entity.Id, Name = null, Age = 99, RowVersion = entity.RowVersion };
+
+            await Assert.ThrowsAnyAsync<DbException>(
+                () => DbAccess.Set<UserEntity>().UpsertAsync(stale));
+
+            Assert.Equal(entity.RowVersion, stale.RowVersion);// 失败后恢复旧令牌（换发的新令牌不残留）
+            var row = await LoadUserAsync(entity.Id);
+            Assert.Equal("Alice", row.Name);// 数据库行未被部分更新
+            Assert.Equal(20, row.Age);
         }
 
         #endregion

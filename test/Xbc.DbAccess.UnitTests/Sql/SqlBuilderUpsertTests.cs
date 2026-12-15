@@ -45,16 +45,14 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             [Fact]
-            public void BuildUpsertSql_自增上下文_应生成Returning()
+            public void BuildUpsertSql_传入自增列名_应生成Returning()
             {
-                var identity = InsertIdentityContext.ForRetrieval("\"Id\"");
-
                 var sql = SqliteInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { "@Name", "@Age" },
                     "\"Id\"",
-                    identity);
+                    "\"Id\"");
 
                 Assert.Equal(
                     "INSERT INTO \"Users\"\n" +
@@ -70,16 +68,14 @@ namespace Xbc.DbAccess.UnitTests
         public class NpgsqlSqlBuilderTests
         {
             [Fact]
-            public void BuildUpsertSql_自增上下文_应生成Returning()
+            public void BuildUpsertSql_传入自增列名_应生成Returning()
             {
-                var identity = InsertIdentityContext.ForRetrieval("\"Id\"");
-
                 var sql = NpgsqlInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Id\"", "\"Name\"", "\"Age\"" },
                     new List<string> { "@Id", "@Name", "@Age" },
                     "\"Id\"",
-                    identity);
+                    "\"Id\"");
 
                 Assert.Equal(
                     "INSERT INTO \"Users\"\n" +
@@ -113,20 +109,18 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// 自增主键为默认值的 Upsert 由调用方直接走插入路径取回（不构造取回上下文）：
-            /// 构建器对取回上下文一概忽略，不生成任何取回子句。
+            /// 自增主键为默认值的 Upsert 由调用方直接走插入路径取回（不传自增列名）：
+            /// 构建器对自增列名一概忽略，不生成任何取回子句。
             /// </summary>
             [Fact]
-            public void BuildUpsertSql_自增上下文_应忽略不生成取回子句()
+            public void BuildUpsertSql_传入自增列名_应忽略不生成取回子句()
             {
-                var identity = InsertIdentityContext.ForRetrieval("`Id`");
-
                 var sql = MySqlInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "`Users`",
                     new List<string> { "`Id`", "`Name`", "`Age`" },
                     new List<string> { "@Id", "@Name", "@Age" },
                     "`Id`",
-                    identity);
+                    "`Id`");
 
                 Assert.Equal(
                     "INSERT INTO `Users`\n" +
@@ -168,14 +162,12 @@ namespace Xbc.DbAccess.UnitTests
             [Fact]
             public void BuildUpsertSql_自增主键被排除_源表应以Null填充且生成Output()
             {
-                var identity = InsertIdentityContext.ForRetrieval("[Id]");
-
                 var sql = SqlServerInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "[Users]",
                     new List<string> { "[Name]", "[Age]" },
                     new List<string> { "@Name", "@Age" },
                     "[Id]",
-                    identity);
+                    "[Id]");
 
                 Assert.Equal(
                     "MERGE INTO [Users] WITH (HOLDLOCK) AS t\n" +
@@ -215,20 +207,18 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// MERGE 不支持 RETURNING INTO：identity 上下文被忽略，不生成任何取回子句；
+            /// MERGE 不支持 RETURNING INTO：自增列名被忽略，不生成任何取回子句；
             /// 自增主键被排除时源表以 NULL 填充（ON 永不匹配，恒走插入路径）。
             /// </summary>
             [Fact]
             public void BuildUpsertSql_自增主键被排除_应忽略Identity且源表以Null填充()
             {
-                var identity = InsertIdentityContext.ForRetrieval("\"Id\"", ":out_Id");
-
                 var sql = OracleInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { ":Name", ":Age" },
                     "\"Id\"",
-                    identity);
+                    "\"Id\"");
 
                 Assert.Equal(
                     "MERGE INTO \"Users\" t\n" +

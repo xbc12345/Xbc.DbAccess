@@ -8,7 +8,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <summary>
     /// 查询链单列投影（Select）的 SQLite 真库测试：
     /// 验证投影取数、排序/窗口组合、单行终结语义、列值转换（转换器/枚举/NULL）与 Include 互斥、非映射列守卫，
-    /// 以及多列投影各形态（匿名类型/元组/命名类型带参构造/命名类型初始化器）的取数与守卫。
+    /// 以及多列投影各形态（匿名类型/命名类型/对象初始化器/元组）的取数与守卫。
     /// </summary>
     public class EntityQuerySelectTests : EntityTestBase
     {
@@ -60,14 +60,21 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Nine = 9
         }
 
-        /// <summary>Token 列的模拟转换器：属性值加 enc: 前缀后存储，读取剥掉前缀。</summary>
-        private sealed class SelectTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
+        /// <summary>Token 列的模拟转换器：属性值加 enc: 前缀后存储，读取剥掉前缀，守卫在实现内。</summary>
+        private sealed class SelectTokenConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "enc:" + value;
-            protected override string ConvertFromCore(string value) => value.Substring(4);
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 enc: 前缀
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "enc:" + value;
+
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                var text = (string)dbValue;
+                return text.Length == 0 ? text : text.Substring(4);
+            }
         }
 
-        /// <summary>命名类型投影的测试载体：无参构造 + 可写属性（初始化器按成员名映射）；带参构造用于按编译器绑定构造函数的位置映射测试。</summary>
+        /// <summary>命名类型投影的测试载体：无参构造函数 + 可写属性（初始化器按成员名映射）；带参构造函数用于按编译器绑定构造函数的位置映射测试。</summary>
         public sealed class UserDto
         {
             public string Name { get; set; }
@@ -87,7 +94,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：单构造，按实参位置映射。</summary>
+        /// <summary>带参构造函数投影的测试载体：单构造，按实参位置映射。</summary>
         public sealed class SingleCtorDto
         {
             public string Name { get; }
@@ -98,7 +105,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：四个构造重载由编译器按实参类型各自选定（同名属性只读，构造体内赋值）。</summary>
+        /// <summary>带参构造函数投影的测试载体：四个构造重载由编译器按实参类型各自选定（同名属性只读，构造体内赋值）。</summary>
         public sealed class CtorDto
         {
             public string Name { get; }
@@ -128,7 +135,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：同参个数重载（两个 int / 两个 string），验证编译期按实参类型区分重载而非参数个数。</summary>
+        /// <summary>带参构造函数投影的测试载体：同参个数重载（两个 int / 两个 string），验证编译期按实参类型区分重载而非参数个数。</summary>
         public sealed class TwinCtorDto
         {
             public int A { get; }
@@ -152,7 +159,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：混合列型（转换器列/枚举名列/可空列）经构造实参映射。</summary>
+        /// <summary>带参构造函数投影的测试载体：混合列型（转换器列/枚举名列/可空列）经构造函数实参映射。</summary>
         public sealed class MixedCtorDto
         {
             public string Token { get; }
@@ -169,7 +176,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>带参构造投影的测试载体：internal 构造（同程序集可编译绑定，映射器以绑定结果直接装配）。</summary>
+        /// <summary>带参构造函数投影的测试载体：internal 构造（同程序集可编译绑定，映射器以绑定结果直接装配）。</summary>
         public sealed class InternalCtorDto
         {
             public int Id { get; }
@@ -180,7 +187,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>分组投影带参构造的测试载体：键列 + 聚合列按构造实参位置映射。</summary>
+        /// <summary>分组投影带参构造函数的测试载体：键列 + 聚合列按构造函数实参位置映射。</summary>
         public sealed class GroupCtorDto
         {
             public SelectUserStatus Status { get; }
@@ -194,7 +201,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>构造函数归属校验载体：基类构造 + 派生结果类型（手搭树可绑定基类构造，构建期拒绝）。</summary>
+        /// <summary>构造函数归属校验载体：基类构造 + 派生结果类型（手工构建的表达式树可绑定基类构造，构建期拒绝）。</summary>
         public class CtorBaseDto
         {
             public string Name { get; }
@@ -205,7 +212,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
         }
 
-        /// <summary>构造函数归属校验载体：派生类型（自身构造绑定正常，手搭基类构造树被拒绝）。</summary>
+        /// <summary>构造函数归属校验载体：派生类型（自身构造绑定正常，手工构建的基类构造表达式树被拒绝）。</summary>
         public sealed class CtorDerivedDto : CtorBaseDto
         {
             public CtorDerivedDto(string name)
@@ -525,7 +532,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TupleProjection_ComputedElement_Throws()
         {
-            // 元素必须是映射列：计算表达式由 ResolveColumn 以对应异常拒绝（与匿名类型同规矩）
+            // 元素必须是映射列：计算表达式由 ResolveColumn 以对应异常拒绝（与匿名类型同一规则）
             Assert.Throws<ArgumentException>(
                 () => Query().Select(u => ValueTuple.Create(u.Name, u.Score * 2)));
         }
@@ -549,7 +556,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task TupleProjection_HandBuiltNewExpression_RecognizedAsTuple()
         {
-            // 手搭 ValueTuple 构造函数 New 表达式：与 Create 调用形态同语义（解析器识别为元组构造）
+            // 手工构建 ValueTuple 构造函数 New 表达式：与 Create 调用形态同语义（解析器识别为元组创建）
             var parameter = Expression.Parameter(typeof(UserEntity), "u");
             var constructor = typeof(ValueTuple<int, int>).GetConstructor(new[] { typeof(int), typeof(int) });
             var body = Expression.New(constructor, Expression.Property(parameter, nameof(UserEntity.Id)), Expression.Property(parameter, nameof(UserEntity.Score)));
@@ -563,7 +570,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
         #endregion
 
-        #region 带参构造投影（命名类型构造）
+        #region 带参构造函数投影（命名类型构造）
 
         [Fact]
         public async Task CtorProjection_SingleArgument_MapsByPosition()
@@ -633,7 +640,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task CtorProjection_InternalConstructor_MapsByPosition()
         {
-            // internal 构造同程序集可编译绑定：映射器以绑定的构造结果直接装配，不要求公共构造
+            // internal 构造同程序集可编译绑定：映射器以绑定的构造结果直接装配，不要求公共构造函数
             var rows = await Query().OrderBy(u => u.Id).Select(u => new InternalCtorDto(u.Id)).ToListAsync();
 
             Assert.Equal(new[] { 1, 2, 3, 4, 5 }, rows.Select(r => r.Id));
@@ -642,7 +649,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task CtorProjection_WithOrderingWindow_ReturnsWindowRows()
         {
-            // 带参构造与排序/窗口组合：映射分支独立于 SQL 构建路径，窗口行集照常装配
+            // 带参构造函数与排序/窗口组合：映射分支独立于 SQL 构建路径，窗口行集照常装配
             // （Score DESC, Id ASC 全序为 Alice/Cara/Eve/Dave/Bob，Skip(1).Take(2) 取 Cara/Eve）
             var rows = await Query().OrderByDescending(u => u.Score).ThenBy(u => u.Id)
                 .Skip(1).Take(2)
@@ -656,7 +663,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void CtorProjection_ZeroArgument_Throws()
         {
-            // 零实参退化为空配对（与零实参匿名构造同一出口）：投影至少需要一列
+            // 零实参构造退化为空配对，空形态统一拒绝：投影至少需要一列
             Assert.Throws<NotSupportedException>(
                 () => Query().Select(u => new UserDto()));
         }
@@ -664,7 +671,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void CtorProjection_ComputedArgument_Throws()
         {
-            // 实参必须是映射列：计算表达式由 ResolveColumn 以对应异常拒绝（与匿名类型同规矩）
+            // 实参必须是映射列：计算表达式由 ResolveColumn 以对应异常拒绝（与匿名类型同一规则）
             Assert.Throws<ArgumentException>(
                 () => Query().Select(u => new CtorDto(u.Name, u.Score + 1)));
         }
@@ -672,7 +679,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void CtorProjection_HandBuiltBaseConstructorTree_Throws()
         {
-            // 手搭树绑定基类构造（编译器不可达形态）：newobj 按 DeclaringType 精确创建实例，
+            // 手工构建的表达式树绑定基类构造（编译器不可达形态）：newobj 按 DeclaringType 精确创建实例，
             // 基类构造无法产出派生结果类型实例，构建期即拒绝
             var parameter = Expression.Parameter(typeof(UserEntity), "u");
             var baseConstructor = typeof(CtorBaseDto).GetConstructor(new[] { typeof(string) });
@@ -694,7 +701,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Select_NotMappedColumn_Throws()
         {
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<InvalidOperationException>(
                 () => Query().Select(u => u.Note));
         }
 
@@ -760,7 +767,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Select_NamedTypeConstructor_MapsByBoundConstructor()
         {
-            // 原命名类型裸构造用例的反面：UserDto(string) 由编译器按实参类型绑定，按实参位置映射
+            // 原命名类型位置实参构造用例的反面：UserDto(string) 由编译器按实参类型绑定，按实参位置映射
             var rows = await Query().OrderBy(u => u.Id).Select(u => new UserDto(u.Name)).ToListAsync();
 
             Assert.Equal(new[] { "Alice", "Bob", "Cara", "Dave", "Eve" }, rows.Select(r => r.Name));
@@ -797,7 +804,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void MultiColumn_NotMappedColumn_Throws()
         {
-            Assert.Throws<NotSupportedException>(
+            Assert.Throws<InvalidOperationException>(
                 () => Query().Select(u => new { u.Name, u.Note }));
         }
 
@@ -811,7 +818,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Set_CtorForm_Throws()
         {
-            // SET 按成员名寻址落列，构造实参不承载「更新哪一列」的语义（位置即映射），带参构造形态显式拒绝
+            // SET 按成员名寻址落列，构造函数实参不承载「更新哪一列」的语义（位置即映射），带参构造函数形态显式拒绝
             await Assert.ThrowsAsync<NotSupportedException>(
                 () => DbAccess.Set<UserEntity>().UpdateAsync(u => new UserDto(u.Name), u => u.Id == 1));
         }
@@ -819,7 +826,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GroupBy_CtorKey_Throws()
         {
-            // 分组键的成员名是 g.Key.X 的寻址落点，构造实参不携带成员名（位置即映射），带参构造键显式拒绝
+            // 分组键的成员名是 g.Key.X 的寻址依据，构造函数实参不携带成员名（位置即映射），带参构造函数键显式拒绝
             Assert.Throws<NotSupportedException>(
                 () => Query().GroupBy(u => new CtorDto(u.Name)));
         }
@@ -827,7 +834,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task GroupProjection_CtorDto_ReturnsKeyAndAggregateValues()
         {
-            // 分组投影的带参构造：g.Key（键列）与 g.Count()（聚合列）按构造实参位置映射（One 组 3 行、Nine 组 2 行，按组数降序）
+            // 分组投影的带参构造函数：g.Key（键列）与 g.Count()（聚合列）按构造函数实参位置映射（One 组 3 行、Nine 组 2 行，按组数降序）
             var rows = await Query().GroupBy(u => u.Status)
                 .OrderByDescending(g => g.Count())
                 .Select(g => new GroupCtorDto(g.Key, g.Count()))

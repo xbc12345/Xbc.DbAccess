@@ -6,7 +6,7 @@ using System.Reflection;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体属性与数据库列的映射单元，承载列配置（列名、主键/标识列、<c>DbType</c>、DBNull 处理）
+    /// 实体属性与数据库列的映射单元，承载列配置（列名、主键/自增列、<c>DbType</c>、DBNull 处理）
     /// 与属性行为（编译的读写委托、初始值、转换器链、自增 ID 回填）。
     /// </summary>
     internal sealed class ColumnMetadata
@@ -45,7 +45,7 @@ namespace Xbc.DbAccess.Entity
         public bool IsPrimaryKey { get; }
 
         /// <summary>
-        /// 是否为标识列。
+        /// 是否为自增列。
         /// </summary>
         public bool IsIdentity { get; }
 
@@ -150,7 +150,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 读取属性的 .NET 原值（不应用转换器）。
+        /// 读取属性的 .NET 原值。
         /// </summary>
         /// <param name="entity">实体实例。</param>
         public object GetValue(object entity)
@@ -159,7 +159,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 将 .NET 原值直接设置到属性（不应用转换器）。
+        /// 将 .NET 原值直接设置到属性。
         /// </summary>
         /// <param name="entity">实体实例。</param>
         /// <param name="value">要设置的值。</param>
@@ -189,11 +189,15 @@ namespace Xbc.DbAccess.Entity
         /// 回填插入后的自增 ID 到实体，仅在数值类型间做兼容转换后直接赋值，不走转换器链。
         /// </summary>
         /// <param name="entity">实体实例。</param>
-        /// <param name="dbValue">数据库返回的自增 ID（不会是 DBNull）。</param>
+        /// <param name="dbValue">数据库返回的自增 ID，为 null 或 DBNull 时抛出异常。</param>
         public void BackfillIdentity(object entity, object dbValue)
         {
+            // 取回结果为空属于取回失败（正常路径下插入失败会直接抛异常），显式失败避免把 null 写入实体
+            if (dbValue == null || dbValue == DBNull.Value)
+                throw new InvalidOperationException($"自增列 '{ColumnName}' 的取回结果为空，无法回填自增 ID。");
+
             // 部分提供程序的自增 ID 读取结果与属性类型不一致（如 SQLite LAST_INSERT_ROWID() 恒返回 Int64），需在数值类型间做兼容转换后再赋值
-            if (dbValue != null && !PropertyType.IsInstanceOfType(dbValue) && dbValue is IConvertible)
+            if (!PropertyType.IsInstanceOfType(dbValue) && dbValue is IConvertible)
                 dbValue = Convert.ChangeType(dbValue, UnderlyingType ?? PropertyType);
 
             setValueFunc(entity, dbValue);

@@ -8,7 +8,7 @@ using XbcDbEntity = Xbc.DbAccess.Entity;
 namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
-    /// WhereClauseTranslator 的边界拒绝与手搭表达式树用例（变异测试 NoCoverage 补齐）：
+    /// WhereClauseTranslator 的边界拒绝与手工构建表达式树用例（变异测试 NoCoverage 补齐）：
     /// 单次翻译守卫、多参数 lambda、非常量谓词形态、二元/一元运算不支持、
     /// 非列成员、Contains 非直连列元素、字符串变换/日期截断/LIKE 的值类型守卫、
     /// 列间比较的全运算符映射、闭包求值异常还原。
@@ -70,6 +70,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public string GetParameterName(string name) => "@" + name;
 
+            public object NormalizeDbValue(object value) => value;
+
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
                 => CreateParameter(name, value, dbType, ParameterDirection.Input);
 
@@ -128,7 +130,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_TwoParameters_Throws()
         {
-            // 手搭双参数 lambda（编译器无法直接写出）
+            // 手工构建双参数 lambda（编译器无法直接写出）
             var row = Expression.Parameter(typeof(EdgeRow), "row");
             var other = Expression.Parameter(typeof(EdgeRow), "other");
             var lambda = Expression.Lambda(Expression.Constant(true), row, other);
@@ -150,7 +152,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_NonBooleanColumnAsPredicate_Throws()
         {
-            // 手搭裸 int 列谓词（int 不能隐转 bool，编译器挡住），布尔列裸谓词合法、数值列拒绝
+            // 手工构建 int 列直接作谓词体的用例（int 不能隐转 bool，编译器挡住），布尔列直接谓词合法、数值列拒绝
             var row = Expression.Parameter(typeof(EdgeRow), "row");
             var age = Expression.Property(row, nameof(EdgeRow.Age));
             var lambda = Expression.Lambda(age, row);
@@ -190,7 +192,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_ContainsNonDirectColumnElement_Throws()
         {
-            // Contains 元素是算术表达式而非直连列（手搭：List.Contains(r.Age + 1)）
+            // Contains 元素是算术表达式而非直连列（手工构建：List.Contains(r.Age + 1)）
             var row = Expression.Parameter(typeof(EdgeRow), "row");
             var ids = Expression.Constant(new List<int> { 1, 2, 3 });
             var contains = typeof(List<int>).GetMethod(nameof(List<int>.Contains), new[] { typeof(int) });

@@ -1,6 +1,7 @@
-using BenchmarkDotNet.Attributes;
+﻿using BenchmarkDotNet.Attributes;
 using Dapper;
 using Xbc.DbAccess.Benchmarks.Fakes;
+using Xbc.DbAccess.Benchmarks.MethodBased;
 using Xbc.DbAccess.Entity;
 
 namespace Xbc.DbAccess.Benchmarks
@@ -90,15 +91,15 @@ namespace Xbc.DbAccess.Benchmarks
         #region 窄表（5 列）
         [Benchmark(Description = "Xbc 映射 窄表x1")]
         public Task<List<BenchmarkEntities.NarrowEntity>> Xbc_Narrow_x1()
-            => EntityMapper<BenchmarkEntities.NarrowEntity>.MapListAsync(CreateNarrowReader(narrowRows1));
+            => EntityMapper.MapListAsync<BenchmarkEntities.NarrowEntity>(CreateNarrowReader(narrowRows1));
 
         [Benchmark(Description = "Xbc 映射 窄表x100")]
         public Task<List<BenchmarkEntities.NarrowEntity>> Xbc_Narrow_x100()
-            => EntityMapper<BenchmarkEntities.NarrowEntity>.MapListAsync(CreateNarrowReader(narrowRows100));
+            => EntityMapper.MapListAsync<BenchmarkEntities.NarrowEntity>(CreateNarrowReader(narrowRows100));
 
         [Benchmark(Description = "Xbc 映射 窄表x1000")]
         public Task<List<BenchmarkEntities.NarrowEntity>> Xbc_Narrow_x1000()
-            => EntityMapper<BenchmarkEntities.NarrowEntity>.MapListAsync(CreateNarrowReader(narrowRows1000));
+            => EntityMapper.MapListAsync<BenchmarkEntities.NarrowEntity>(CreateNarrowReader(narrowRows1000));
 
         [Benchmark(Description = "Dapper 映射 窄表x1")]
         public List<BenchmarkEntities.NarrowEntity> Dapper_Narrow_x1()
@@ -124,15 +125,15 @@ namespace Xbc.DbAccess.Benchmarks
         #region 宽表（14 列）
         [Benchmark(Description = "Xbc 映射 宽表x1")]
         public Task<List<BenchmarkEntities.WideEntity>> Xbc_Wide_x1()
-            => EntityMapper<BenchmarkEntities.WideEntity>.MapListAsync(CreateWideReader(wideRows1));
+            => EntityMapper.MapListAsync<BenchmarkEntities.WideEntity>(CreateWideReader(wideRows1));
 
         [Benchmark(Description = "Xbc 映射 宽表x100")]
         public Task<List<BenchmarkEntities.WideEntity>> Xbc_Wide_x100()
-            => EntityMapper<BenchmarkEntities.WideEntity>.MapListAsync(CreateWideReader(wideRows100));
+            => EntityMapper.MapListAsync<BenchmarkEntities.WideEntity>(CreateWideReader(wideRows100));
 
         [Benchmark(Description = "Xbc 映射 宽表x1000")]
         public Task<List<BenchmarkEntities.WideEntity>> Xbc_Wide_x1000()
-            => EntityMapper<BenchmarkEntities.WideEntity>.MapListAsync(CreateWideReader(wideRows1000));
+            => EntityMapper.MapListAsync<BenchmarkEntities.WideEntity>(CreateWideReader(wideRows1000));
 
         [Benchmark(Description = "Dapper 映射 宽表x1")]
         public List<BenchmarkEntities.WideEntity> Dapper_Wide_x1()
@@ -156,25 +157,25 @@ namespace Xbc.DbAccess.Benchmarks
 
         [Benchmark(Description = "Xbc 映射 宽表严格x100")]
         public Task<List<BenchmarkEntities.WideStrictEntity>> Xbc_WideStrict_x100()
-            => EntityMapper<BenchmarkEntities.WideStrictEntity>.MapListAsync(CreateWideReader(wideRows100));
+            => EntityMapper.MapListAsync<BenchmarkEntities.WideStrictEntity>(CreateWideReader(wideRows100));
 
         [Benchmark(Description = "Xbc 映射 宽表严格x1000")]
         public Task<List<BenchmarkEntities.WideStrictEntity>> Xbc_WideStrict_x1000()
-            => EntityMapper<BenchmarkEntities.WideStrictEntity>.MapListAsync(CreateWideReader(wideRows1000));
+            => EntityMapper.MapListAsync<BenchmarkEntities.WideStrictEntity>(CreateWideReader(wideRows1000));
         #endregion
 
         #region 超宽表（32 列）
         [Benchmark(Description = "Xbc 映射 超宽表x1")]
         public Task<List<BenchmarkEntities.UltraWideEntity>> Xbc_UltraWide_x1()
-            => EntityMapper<BenchmarkEntities.UltraWideEntity>.MapListAsync(CreateUltraWideReader(ultraWideRows1));
+            => EntityMapper.MapListAsync<BenchmarkEntities.UltraWideEntity>(CreateUltraWideReader(ultraWideRows1));
 
         [Benchmark(Description = "Xbc 映射 超宽表x100")]
         public Task<List<BenchmarkEntities.UltraWideEntity>> Xbc_UltraWide_x100()
-            => EntityMapper<BenchmarkEntities.UltraWideEntity>.MapListAsync(CreateUltraWideReader(ultraWideRows100));
+            => EntityMapper.MapListAsync<BenchmarkEntities.UltraWideEntity>(CreateUltraWideReader(ultraWideRows100));
 
         [Benchmark(Description = "Xbc 映射 超宽表x1000")]
         public Task<List<BenchmarkEntities.UltraWideEntity>> Xbc_UltraWide_x1000()
-            => EntityMapper<BenchmarkEntities.UltraWideEntity>.MapListAsync(CreateUltraWideReader(ultraWideRows1000));
+            => EntityMapper.MapListAsync<BenchmarkEntities.UltraWideEntity>(CreateUltraWideReader(ultraWideRows1000));
 
         [Benchmark(Description = "Dapper 映射 超宽表x1")]
         public List<BenchmarkEntities.UltraWideEntity> Dapper_UltraWide_x1()
@@ -195,6 +196,45 @@ namespace Xbc.DbAccess.Benchmarks
         [Benchmark(Description = "手写映射 超宽表x1000")]
         public List<BenchmarkEntities.UltraWideEntity> Manual_UltraWide_x1000()
             => MapUltraWideManual(CreateUltraWideReader(ultraWideRows1000));
+        #endregion
+
+        #region 普通方法版对照（零表达式树）
+        /// <remarks>
+        /// 对照组：Typed = IL Emit setter + 普通方法逻辑（逻辑搬出表达式的形态）；
+        /// Reflection = PropertyInfo.SetValue 反射赋值（彻底不用生成代码的朴素形态）。
+        /// 与同规模的 Xbc（表达式编译）/ 手写（理论下限）对齐行规模对比。
+        /// </remarks>
+        [Benchmark(Description = "普通方法Typed 窄表x1000")]
+        public List<BenchmarkEntities.NarrowEntity> MethodTyped_Narrow_x1000()
+            => MethodBasedMapper<BenchmarkEntities.NarrowEntity>.MapList(CreateNarrowReader(narrowRows1000), MethodBasedMapper<BenchmarkEntities.NarrowEntity>.Variant.Typed);
+
+        [Benchmark(Description = "普通方法Typed 宽表x1000")]
+        public List<BenchmarkEntities.WideEntity> MethodTyped_Wide_x1000()
+            => MethodBasedMapper<BenchmarkEntities.WideEntity>.MapList(CreateWideReader(wideRows1000), MethodBasedMapper<BenchmarkEntities.WideEntity>.Variant.Typed);
+
+        [Benchmark(Description = "普通方法Typed 超宽表x1000")]
+        public List<BenchmarkEntities.UltraWideEntity> MethodTyped_UltraWide_x1000()
+            => MethodBasedMapper<BenchmarkEntities.UltraWideEntity>.MapList(CreateUltraWideReader(ultraWideRows1000), MethodBasedMapper<BenchmarkEntities.UltraWideEntity>.Variant.Typed);
+
+        [Benchmark(Description = "普通方法TypedStrong 窄表x1000")]
+        public List<BenchmarkEntities.NarrowEntity> MethodTypedStrong_Narrow_x1000()
+            => MethodBasedMapper<BenchmarkEntities.NarrowEntity>.MapList(CreateNarrowReader(narrowRows1000), MethodBasedMapper<BenchmarkEntities.NarrowEntity>.Variant.TypedStrong);
+
+        [Benchmark(Description = "普通方法TypedStrong 宽表x1000")]
+        public List<BenchmarkEntities.WideEntity> MethodTypedStrong_Wide_x1000()
+            => MethodBasedMapper<BenchmarkEntities.WideEntity>.MapList(CreateWideReader(wideRows1000), MethodBasedMapper<BenchmarkEntities.WideEntity>.Variant.TypedStrong);
+
+        [Benchmark(Description = "普通方法TypedStrong 超宽表x1000")]
+        public List<BenchmarkEntities.UltraWideEntity> MethodTypedStrong_UltraWide_x1000()
+            => MethodBasedMapper<BenchmarkEntities.UltraWideEntity>.MapList(CreateUltraWideReader(ultraWideRows1000), MethodBasedMapper<BenchmarkEntities.UltraWideEntity>.Variant.TypedStrong);
+
+        [Benchmark(Description = "普通方法Reflection 窄表x1000")]
+        public List<BenchmarkEntities.NarrowEntity> MethodReflection_Narrow_x1000()
+            => MethodBasedMapper<BenchmarkEntities.NarrowEntity>.MapList(CreateNarrowReader(narrowRows1000), MethodBasedMapper<BenchmarkEntities.NarrowEntity>.Variant.Reflection);
+
+        [Benchmark(Description = "普通方法Reflection 宽表x1000")]
+        public List<BenchmarkEntities.WideEntity> MethodReflection_Wide_x1000()
+            => MethodBasedMapper<BenchmarkEntities.WideEntity>.MapList(CreateWideReader(wideRows1000), MethodBasedMapper<BenchmarkEntities.WideEntity>.Variant.Reflection);
         #endregion
 
         #region 辅助方法

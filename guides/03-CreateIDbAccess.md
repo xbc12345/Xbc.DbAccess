@@ -11,7 +11,7 @@
 | **SQL 执行** | `ExecuteNonQueryAsync` | 执行 INSERT、UPDATE、DELETE 语句，返回受影响行数 |
 | | `ExecuteScalarAsync` | 执行查询，返回第一行第一列的值 |
 | | `ExecuteReaderAsync` | 执行查询，返回 `DbDataReader` 进行流式读取 |
-| | `ExecuteDataSetAsync` | 执行查询，返回 `DataSet` 包含所有结果集 |
+| | `ExecuteDataSetAsync` | 执行查询，返回 `DataSet` 包含所有结果集（SQLite/Microsoft.Data.Sqlite 栈不支持，无 DbDataAdapter） |
 | **事务管理** | `BeginTransactionAsync` | 开启数据库事务，确保操作的原子性 |
 | **连接作用域** | `BeginConnectionScopeAsync` | 创建连接作用域，优化多操作性能 |
 | **提供程序访问** | `ProviderFactory` | 获取数据库特定的工厂，创建参数和命令 |

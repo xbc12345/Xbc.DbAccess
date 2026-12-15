@@ -7,10 +7,10 @@ using XbcDbEntity = Xbc.DbAccess.Entity;
 namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
-    /// 查询起源双表示（13 号设计第一步）的单元测试：TableRef 结构化单表起源的直连组装形态
-    /// （WHERE 片段合并括号规则、参数展平顺序、直连 SELECT 与构造点 BuildSelectSql 产物一致锚点、
+    /// 查询双起源（13 号设计第一步）的单元测试：TableRef 结构化单表起源的直连组装形态
+    /// （WHERE 片段合并括号规则、参数展平顺序、直连 SELECT 与构建点 BuildSelectSql 产物一致性基准、
     /// DISTINCT 直连前缀、选择表达式替换、追加片段并排、分组层直连）与双起源结果集等价不变量
-    /// （Set 起源与等价 FromSql 起源在实体/排序/窗口/聚合/keyset/投影/分组/去重各出口的结果集与行序一致）。
+    /// （Set 起源与等价 FromSql 起源在实体/排序/窗口/聚合/keyset/投影/分组/去重各执行路径的结果集与行序一致）。
     /// </summary>
     public class TableRefOriginTests : EntityTestBase
     {
@@ -48,7 +48,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         private TableRef BuildTableRef(params (string Fragment, DbParameter[] Parameters)[] fragments)
         {
             var dialect = DbAccess.ProviderFactory.SqlDialect;
-            var metadata = EntityMetadataCache<UserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(UserEntity));
             return new TableRef(
                 dialect.QuoteTableName(metadata.Schema, metadata.TableName),
                 metadata.GetQuotedColumnNames(dialect),
@@ -67,7 +67,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void MergeWhereClause_SingleFragment_BareForm()
         {
-            // 单片段常态形态不变（与构造点 BuildSelectSql 的 WHERE 形态一致）
+            // 单片段常态形态不变（与构建点 BuildSelectSql 的 WHERE 形态一致）
             var merged = BuildTableRef(("\"Age\" > @p0", Array.Empty<DbParameter>())).MergeWhereClause();
             Assert.Equal("\"Age\" > @p0", merged);
         }
@@ -75,7 +75,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void MergeWhereClause_MultipleFragments_EachParenthesized()
         {
-            // 多片段各自括号包裹后 AND 连接（翻译器产物不自带顶层括号，裸拼会破坏 AND/OR 优先级）
+            // 多片段各自括号包裹后 AND 连接（翻译器产物不自带顶层括号，直接拼接会破坏 AND/OR 优先级）
             var merged = BuildTableRef(
                 ("\"Age\" > 18", Array.Empty<DbParameter>()),
                 ("\"Name\" = 'x' OR \"Name\" = 'y'", Array.Empty<DbParameter>())).MergeWhereClause();
@@ -111,11 +111,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void BuildBaseSelectSql_EntityForm_MatchesBuildSelectSqlProduct()
         {
-            // 一致性锚点（13 号 §2.4）：实体原样出口的直连产物与构造点 BuildSelectSql 产物完全一致，
-            // 仅组合时机从构造点移到终结点
+            // 一致性基准（13 号 §2.4）：实体原样组装形态的直连产物与构建点 BuildSelectSql 产物完全一致，
+            // 仅组合时机从构建点移到终结点
             var sqlBuilder = DbAccess.ProviderFactory.SqlBuilder;
             var dialect = DbAccess.ProviderFactory.SqlDialect;
-            var metadata = EntityMetadataCache<UserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(UserEntity));
             var tableRef = BuildTableRef(("\"Age\" > @p0", Array.Empty<DbParameter>()));
 
             var direct = tableRef.BuildBaseSelectSql(sqlBuilder);
@@ -165,7 +165,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void GroupedLayer_TableRefOrigin_DirectFromNoDerivedTable()
         {
             // 分组直连（13 号 §3.1）：分组层 FROM 表 [WHERE 合并片段]，源查询派生表包裹消除
-            var metadata = EntityMetadataCache<UserEntity>.Metadata;
+            var metadata = EntityMetadataCache.GetMetadata(typeof(UserEntity));
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(
                 (Expression<Func<UserEntity, string>>)(u => u.Name), metadata);
             var quotedTable = DbAccess.ProviderFactory.SqlDialect.QuoteTableName(metadata.Schema, metadata.TableName);

@@ -1,5 +1,3 @@
-using System.Data.SQLite;
-
 namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
@@ -22,7 +20,7 @@ namespace Xbc.DbAccess.Sqlite
             if (File.Exists(dbPath))
                 File.Delete(dbPath);
 
-            using (var connection = new SQLiteConnection($"Data Source={dbPath}"))
+            using (var connection = new SqliteConnection($"Data Source={dbPath}"))
             {
                 await connection.OpenAsync().ConfigureAwait(false);
 

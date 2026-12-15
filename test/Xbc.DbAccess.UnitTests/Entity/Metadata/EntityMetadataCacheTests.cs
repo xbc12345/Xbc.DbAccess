@@ -192,7 +192,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 标识列配置类型转换器：标识列由数据库生成、回填走数值直转（不经转换器），应显式失败。
+        /// 自增列配置类型转换器：自增列由数据库生成、回填走数值直转（不经转换器），应显式失败。
         /// </summary>
         public class IdentityConverterConflictEntity
         {
@@ -204,7 +204,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 标识列配置枚举字符串存储：标识列由数据库自增生成数值，枚举字符串存储格式不生效，应显式失败。
+        /// 自增列配置枚举字符串存储：自增列由数据库自增生成数值，枚举字符串存储格式不生效，应显式失败。
         /// </summary>
         public class IdentityEnumStringConflictEntity
         {
@@ -216,7 +216,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 标识列测试用枚举。
+        /// 自增列测试用枚举。
         /// </summary>
         public enum IdentityTestEnum
         {
@@ -502,7 +502,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetMetadata_有IsIdentity标记_应返回标识列()
+        public void GetMetadata_有IsIdentity标记_应返回自增列()
         {
             var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).IdentityColumn;
 
@@ -512,7 +512,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetMetadata_无标识列_应返回null()
+        public void GetMetadata_无自增列_应返回null()
         {
             var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProductEntity)).IdentityColumn;
 
@@ -594,7 +594,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void 标识列_配置ConverterType_应抛出InvalidOperationException()
+        public void 自增列_配置ConverterType_应抛出InvalidOperationException()
         {
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(IdentityConverterConflictEntity)));
@@ -604,7 +604,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void 标识列_配置EnumAsString_应抛出InvalidOperationException()
+        public void 自增列_配置EnumAsString_应抛出InvalidOperationException()
         {
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(IdentityEnumStringConflictEntity)));

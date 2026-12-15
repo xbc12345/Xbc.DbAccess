@@ -258,7 +258,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void GetMetadata_带自增列的实体_应正确识别标识列()
+        public void GetMetadata_带自增列的实体_应正确识别自增列()
         {
             var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(EntityWithIdentity)).IdentityColumn;
 

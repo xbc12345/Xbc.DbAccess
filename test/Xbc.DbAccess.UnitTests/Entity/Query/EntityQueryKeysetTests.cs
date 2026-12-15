@@ -45,16 +45,29 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Nine = 9
         }
 
-        /// <summary>
-        /// Token 列的模拟转换器：属性值加前缀后存储（模拟加密等存储值与属性值不一致的场景）。
-        /// </summary>
+        /// <summary>可空键列实体：键集列可空拒绝的测试载体（构建期拒绝，无需建表数据）。</summary>
+        [XbcDbEntity.Table("KeysetNullableUsers")]
+        public class NullableKeyEntity
+        {
+            [XbcDbEntity.PrimaryKey(IsIdentity = true)]
+            public int Id { get; set; }
+
+            public int? Bonus { get; set; }
+        }
+
         /// <summary>
         /// Token 列的模拟转换器：属性值加前缀后存储，读取原样返回（模拟加密等存储值与属性值不一致的场景）。
         /// </summary>
-        private sealed class KeysetTokenConverter : Xbc.DbAccess.Entity.StringValueConverter
+        private sealed class KeysetTokenConverter : IDbValueConverter<string>
         {
-            protected override string ConvertToCore(string value) => "enc:" + value;
-            protected override string ConvertFromCore(string value) => value;
+            // null/DBNull/空串双向守卫：null→null、空串恒空串，非空业务值加 enc: 前缀（读向恒等）
+            public object ConvertTo(string value) => value == null || value.Length == 0 ? value! : "enc:" + value;
+
+            public string ConvertFrom(object dbValue)
+            {
+                if (dbValue is null || dbValue is DBNull) return null!;
+                return (string)dbValue;
+            }
         }
 
         #endregion
@@ -99,7 +112,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 带谓词的混合方向键集查询链：同时验证键参数与谓词参数（同名列 Score）不撞名。
+        /// 带谓词的混合方向键集查询链：同时验证键参数与谓词参数（同名列 Score）不冲突。
         /// </summary>
         private IEntityQuery<UserEntity> FilteredMixedQuery()
         {
@@ -355,6 +368,20 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             await Assert.ThrowsAsync<ArgumentException>(
                 () => query.KeysetAfterAsync(cursor, 3));
+        }
+
+        [Fact]
+        public async Task After_NullableKeyColumn_Throws()
+        {
+            // 可空键列构建期拒绝：键集条件的行值比较对 NULL 行恒 UNKNOWN，而 ORDER BY 的 NULL 位置方言相关，
+            // 数据含 NULL 行时翻页静默丢行——显式失败优于静默丢行（与游标 null 值拒绝同一立场）
+            var query = DbAccess.Set<NullableKeyEntity>().AsQuery().OrderBy(u => u.Bonus);
+
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => query.KeysetAfterAsync(null, 2));
+
+            Assert.Contains("可空类型", ex.Message);
+            Assert.Contains("Bonus", ex.Message);
         }
 
         #endregion

@@ -16,7 +16,7 @@ namespace Xbc.DbAccess.Entity
         public string Name { get; }
 
         /// <summary>
-        /// 是否为标识列（自增列），属性类型仅支持 int/long/uint/ulong（数据库自增的 32/64 位整数，不含可空形式），默认值为 false。
+        /// 是否为自增列，属性类型仅支持 int/long/uint/ulong（数据库自增的 32/64 位整数，不含可空形式），默认值为 false。
         /// </summary>
         public bool IsIdentity { get; set; }
 

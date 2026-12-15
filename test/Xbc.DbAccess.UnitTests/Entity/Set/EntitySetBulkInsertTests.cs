@@ -5,7 +5,7 @@ using XbcDbEntity = Xbc.DbAccess.Entity;
 namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
-    /// bulk 插入（BulkInsertAsync）的 SQLite 真库集成测试：SQLite 无原生批量写入 API，走回退路径（方言逐条策略：事务内逐条 + 命令复用），
+    /// 批量插入（BulkInsertAsync）的 SQLite 真库集成测试：SQLite 无原生批量写入 API，走回退路径（方言逐条策略：事务内逐条 + 命令复用），
     /// 覆盖行数返回、自增列忽略与不回填、退化场景与参数校验异常、并发令牌生成、导航同步、大集合流式执行与调用方事务嵌套。
     /// </summary>
     public class EntitySetBulkInsertTests : EntityTestBase
@@ -50,7 +50,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 配置并发令牌的实体：bulk 插入同样生成初始令牌。
+        /// 配置并发令牌的实体：批量插入同样生成初始令牌。
         /// </summary>
         [XbcDbEntity.Table("BulkTokenUsers")]
         public class BulkTokenUserEntity
@@ -65,7 +65,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         /// <summary>
-        /// 全部列均为自增列的退化实体：bulk 插入应显式失败。
+        /// 全部列均为自增列的退化实体：批量插入应显式失败。
         /// </summary>
         [XbcDbEntity.Table("BulkAllIdentity")]
         public class BulkAllIdentityEntity
@@ -317,7 +317,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var entities = new List<BulkManualUserEntity> { new BulkManualUserEntity { Id = 1, Name = "Alice" } };
 
-            // 调用方已有活动事务：bulk 插入嵌套为保存点子事务，随调用方提交落库
+            // 调用方已有活动事务：批量插入嵌套为保存点子事务，随调用方提交落库
             using (var transaction = await DbAccess.BeginTransactionAsync())
             {
                 await DbAccess.Set<BulkManualUserEntity>().BulkInsertAsync(entities);

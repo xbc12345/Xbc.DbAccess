@@ -27,10 +27,10 @@ namespace Xbc.DbAccess.IntegrationTests
         public async Task GuidPrimaryKey_RoundTrip()
         {
             SkipIfDialectUnavailable();
-            // SQLite 跳过：System.Data.SQLite 驱动默认将 Guid 参数绑定为 BLOB，与 text 列（DdlGenerator 的
-            // Guid 映射）读写不一致，GUIDFormat=PlainText 连接串选项在当前驱动版本未生效，Guid 主键在
-            // SQLite 建议以 string 主键承载（其余四方言的 Guid 主键往返由此用例锁定）
-            Skip.If(Dialect == RealDbDialect.Sqlite, "System.Data.SQLite 的 Guid 绑定格式与 text 列不一致，往返不成立。");
+            // SQLite 跳过：.NET Framework 的 System.Data.SQLite 将 Guid 参数绑定为 BLOB，与 text 列（DdlGenerator 的
+            // Guid 映射）读写不一致；net8.0 的 Microsoft.Data.Sqlite 虽按 TEXT 绑定，text 列读回的 Guid 转换
+            // 尚未在真库集成验证，Guid 主键在 SQLite 建议以 string 主键承载（其余四方言的 Guid 主键往返由此用例锁定）
+            Skip.If(Dialect == RealDbDialect.Sqlite, "SQLite 方言的 Guid 主键往返受驱动绑定格式限制，建议以 string 主键承载。");
 
             var id = Guid.NewGuid();
             var probe = new GuidPkProbe { Id = id, Name = "guid-pk" };

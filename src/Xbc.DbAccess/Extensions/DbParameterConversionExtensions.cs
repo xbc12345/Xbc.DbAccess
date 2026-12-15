@@ -1,6 +1,8 @@
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
 
@@ -9,6 +11,8 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供参数对象转换扩展，将匿名对象、字典等多种形式的参数对象统一转换为 <see cref="DbParameter"/> 数组。
     /// <para>Text 命令下自动将集合参数展开为 IN 子句的多个参数（如 @Ids 展开为 @Ids_0、@Ids_1）。</para>
+    /// <para>对象参数的属性访问按（参数类型, 构建器类型）缓存：编译表达式树取值委托与带前缀参数名只构建一次，
+    /// 后续调用免反射枚举与免前缀拼接分配，语义与逐次反射完全一致。</para>
     /// </summary>
     internal static class DbParameterConversionExtensions
     {
@@ -96,7 +100,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将对象参数（通过反射公共实例属性）转换为参数数组。
+        /// 将对象参数转换为参数数组。
+        /// <para>属性名、编译取值委托与带前缀参数名按（参数类型, 构建器类型）缓存复用，热路径仅委托调用与参数物化。</para>
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
         /// <param name="param">参数对象。</param>
@@ -105,25 +110,102 @@ namespace Xbc.DbAccess
         private static DbParameter[] ConvertFromObject(IDbAccess dbAccess, object param, CommandType commandType, ref string sql)
         {
             var parameterCollection = dbAccess.NewParameters();
-            var properties = param.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            var accessors = GetOrCreateAccessors(param.GetType(), parameterCollection.ParameterBuilder);
 
             // 先登记全部属性名：集合展开生成的组合参数名（如 Ids_0）需避免与用户属性名重名（无论属性顺序），
-            // 否则重名属性会在添加时抛异常、或展开名被错位引用
-            var allocator = new ParameterNameAllocator(properties.Select(property => property.Name));
+            // 否则重名属性会在添加时抛异常、或展开名被错位引用（缓存的名字数组与原反射枚举顺序一致）
+            var allocator = new ParameterNameAllocator(accessors.PropertyNames);
 
-            foreach (var property in properties)
+            var propertyNames = accessors.PropertyNames;
+            var prefixedNames = accessors.PrefixedNames;
+            var getters = accessors.Getters;
+            for (var i = 0; i < getters.Length; i++)
             {
-                var name = property.Name;
-                var value = property.GetValue(param);
+                var value = getters[i](param);
 
-                // 集合展开仅对 Text 命令有意义（存储过程的集合参数由过程自身处理）
-                if (commandType == CommandType.Text && TryExpandCollection(name, value, parameterCollection, allocator, ref sql))
+                // 集合展开仅对 Text 命令有意义（存储过程的集合参数由过程自身处理）；展开逻辑按原始属性名匹配占位符
+                if (commandType == CommandType.Text && TryExpandCollection(propertyNames[i], value, parameterCollection, allocator, ref sql))
                     continue;
 
-                parameterCollection.Add(name, value);
+                // 带前缀参数名直传：GetParameterName 前缀命中即原样返回，免逐次拼接分配
+                parameterCollection.Add(prefixedNames[i], value);
             }
 
             return parameterCollection.ToArray();
+        }
+
+        /// <summary>
+        /// 参数对象属性访问器集：属性名、编译取值委托与带前缀参数名，构建一次终身复用。
+        /// </summary>
+        private sealed class ParameterAccessors
+        {
+            /// <summary>原始属性名（供名称分配器登记与集合展开的占位符匹配）。</summary>
+            public string[] PropertyNames;
+
+            /// <summary>编译表达式树取值委托（索引器属性回退反射路径，保持原失败形态）。</summary>
+            public Func<object, object>[] Getters;
+
+            /// <summary>带前缀参数名（按构建器前缀预构建，直传集合 Add 免逐次拼接）。</summary>
+            public string[] PrefixedNames;
+        }
+
+        /// <summary>
+        /// 属性访问器缓存：键为（参数类型, 构建器类型）——属性集随参数类型固定，前缀随构建器（方言）固定。
+        /// </summary>
+        private static readonly ConcurrentDictionary<(Type ParamType, Type BuilderType), ParameterAccessors> AccessorCache
+            = new ConcurrentDictionary<(Type, Type), ParameterAccessors>();
+
+        /// <summary>
+        /// 获取（或构建）参数类型的属性访问器集。
+        /// </summary>
+        /// <param name="paramType">参数对象类型。</param>
+        /// <param name="parameterBuilder">参数构建器（决定参数名前缀）。</param>
+        private static ParameterAccessors GetOrCreateAccessors(Type paramType, IDbParameterBuilder parameterBuilder)
+        {
+            return AccessorCache.GetOrAdd((paramType, parameterBuilder.GetType()), _ => BuildAccessors(paramType, parameterBuilder));
+        }
+
+        /// <summary>
+        /// 构建参数类型的属性访问器集（仅首次遇到该组合时执行）。
+        /// </summary>
+        /// <param name="paramType">参数对象类型。</param>
+        /// <param name="parameterBuilder">参数构建器。</param>
+        private static ParameterAccessors BuildAccessors(Type paramType, IDbParameterBuilder parameterBuilder)
+        {
+            var properties = paramType.GetProperties(BindingFlags.Public | BindingFlags.Instance);
+            var accessors = new ParameterAccessors
+            {
+                PropertyNames = new string[properties.Length],
+                Getters = new Func<object, object>[properties.Length],
+                PrefixedNames = new string[properties.Length],
+            };
+
+            for (var i = 0; i < properties.Length; i++)
+            {
+                var property = properties[i];
+                accessors.PropertyNames[i] = property.Name;
+                accessors.PrefixedNames[i] = parameterBuilder.GetParameterName(property.Name);
+                accessors.Getters[i] = CompileGetter(property);
+            }
+
+            return accessors;
+        }
+
+        /// <summary>
+        /// 编译属性的取值委托（装箱为 object，与原 <c>PropertyInfo.GetValue</c> 返回形态一致）。
+        /// <para>索引器属性回退反射路径：表达式树对索引属性构建即抛参数数量异常，与原 <c>GetValue</c> 的运行期失败形态保持一致。</para>
+        /// </summary>
+        /// <param name="property">属性信息。</param>
+        private static Func<object, object> CompileGetter(PropertyInfo property)
+        {
+            if (property.GetIndexParameters().Length > 0)
+                return instance => property.GetValue(instance);
+
+            var instance = Expression.Parameter(typeof(object), "instance");
+            var body = Expression.Convert(
+                Expression.Property(Expression.Convert(instance, property.DeclaringType), property),
+                typeof(object));
+            return Expression.Lambda<Func<object, object>>(body, instance).Compile();
         }
 
         /// <summary>

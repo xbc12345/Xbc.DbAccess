@@ -180,20 +180,14 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         [Fact]
-        public async Task ExecuteDataSet_在事务中_使用事务连接()
+        public async Task ExecuteDataSet_在事务中_无DbDataAdapter_抛出NotSupportedException()
         {
             // Arrange
             using var transaction = await DbAccess.BeginTransactionAsync();
-            const string sql = "SELECT * FROM TestUsers";
 
-            // Act
-            var result = await DbAccess.ExecuteDataSetAsync(sql);
-
-            // Assert
-            Assert.NotNull(result);
-
-            // 回滚事务
-            transaction.Rollback();
+            // Act & Assert：事务上下文不影响能力检查（能力错误先于任何执行语义）
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetAsync("SELECT * FROM TestUsers"));
         }
 
         #endregion

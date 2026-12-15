@@ -37,7 +37,7 @@ namespace Xbc.DbAccess.UnitTests.Sql
         /// <summary>输出子句钩子的 stub 构建器：BeforeValues 钩子返回 OUTPUT 形态。</summary>
         private sealed class BeforeValuesBuilder : InsertUpsertSqlBuilderBase
         {
-            protected override string BuildInsertOutputClauseBeforeValues(InsertIdentityContext identity)
+            protected override string BuildInsertOutputClauseBeforeValues(string identityColumn)
                 => "OUTPUT INSERTED.Id";
         }
 
@@ -67,9 +67,8 @@ namespace Xbc.DbAccess.UnitTests.Sql
         {
             // BeforeValues 钩子命中：OUTPUT 子句位于列清单与 VALUES 之间
             var builder = new BeforeValuesBuilder();
-            var identity = InsertIdentityContext.ForRetrieval("Id");
 
-            var sql = builder.BuildInsertSql("Users", new List<string> { "Name" }, new List<string> { "@p0" }, identity);
+            var sql = builder.BuildInsertSql("Users", new List<string> { "Name" }, new List<string> { "@p0" }, "Id");
 
             var valuesIndex = sql.IndexOf("VALUES", StringComparison.Ordinal);
             var outputIndex = sql.IndexOf("OUTPUT INSERTED.Id", StringComparison.Ordinal);

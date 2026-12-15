@@ -7,7 +7,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <summary>
     /// 列级存储格式开关的 SQLite 真库集成测试：
     /// [Column(EnumAsString = true)]（枚举名称字符串存储）与 [Column(IsJson = true)]（复杂类型 JSON 文本存储）
-    /// 的读写往返、谓词过滤、条件更新、bulk 插入与构建期校验异常。
+    /// 的读写往返、谓词过滤、条件更新、批量插入与构建期校验异常。
     /// </summary>
     public class EntitySetJsonEnumTests : EntityTestBase
     {

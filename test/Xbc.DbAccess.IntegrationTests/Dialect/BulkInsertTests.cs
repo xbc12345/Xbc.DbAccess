@@ -6,7 +6,7 @@ using static Xbc.DbAccess.IntegrationTests.Infrastructure.RealDbDialect;
 namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
-    /// bulk 插入的真库回归：方言原生批量路径（SQL Server SqlBulkCopy / PostgreSQL COPY）、
+    /// 批量插入的真库回归：方言原生批量路径（SQL Server SqlBulkCopy / PostgreSQL COPY）、
     /// 多值 INSERT 分批与逐条回退（SQLite）三条执行路径在真实库上语义一致（行数、NULL 值、守卫异常）。
     /// </summary>
     public abstract class BulkInsertTestsBase : RealDbTestBase
@@ -104,11 +104,11 @@ namespace Xbc.DbAccess.IntegrationTests
         }
 
         [SkippableFact]
-        public async Task BulkInsert_ColumnCountMismatch_ThrowsArgumentException()
+        public async Task BulkInsert_ColumnCountMismatch_ThrowsInvalidOperationException()
         {
             SkipIfDialectUnavailable();
 
-            // 行数组长度与列集不一致
+            // 行数组长度与列集不一致（行数据是上下文状态，与 BuildDataTable 的物化校验同用 InvalidOperationException）
             var context = new BulkInsertContext(
                 null,
                 "it_bulk_order",
@@ -119,7 +119,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 },
                 new object[][] { new object[] { "only_name" } });
 
-            await Assert.ThrowsAnyAsync<ArgumentException>(() => DbAccess.BulkInsertAsync(context));
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => DbAccess.BulkInsertAsync(context));
         }
 
         [SkippableFact]
@@ -147,7 +147,7 @@ namespace Xbc.DbAccess.IntegrationTests
 
         #region 测试实体
 
-        /// <summary>bulk 插入测试实体（本测试类专属，表名 it_bulk_order）。</summary>
+        /// <summary>批量插入测试实体（本测试类专属，表名 it_bulk_order）。</summary>
         [Table("it_bulk_order")]
         public class BulkOrder
         {
@@ -163,7 +163,7 @@ namespace Xbc.DbAccess.IntegrationTests
         #endregion
     }
 
-    /// <summary>bulk 插入回归的 PostgreSQL 真库用例（COPY 原生路径）。</summary>
+    /// <summary>批量插入回归的 PostgreSQL 真库用例（COPY 原生路径）。</summary>
     public class PgSqlBulkInsertTests : BulkInsertTestsBase
     {
         public PgSqlBulkInsertTests() : base(PgSql)
@@ -171,7 +171,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>bulk 插入回归的 SQL Server 真库用例（SqlBulkCopy 原生路径）。</summary>
+    /// <summary>批量插入回归的 SQL Server 真库用例（SqlBulkCopy 原生路径）。</summary>
     public class SqlServerBulkInsertTests : BulkInsertTestsBase
     {
         public SqlServerBulkInsertTests() : base(RealDbDialect.SqlServer)
@@ -179,7 +179,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>bulk 插入回归的 MySQL 真库用例（多值 INSERT 自动分批回退）。</summary>
+    /// <summary>批量插入回归的 MySQL 真库用例（多值 INSERT 自动分批回退）。</summary>
     public class MySqlBulkInsertTests : BulkInsertTestsBase
     {
         public MySqlBulkInsertTests() : base(RealDbDialect.MySql)
@@ -187,7 +187,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>bulk 插入回归的 Oracle 真库用例。</summary>
+    /// <summary>批量插入回归的 Oracle 真库用例。</summary>
     public class OracleBulkInsertTests : BulkInsertTestsBase
     {
         public OracleBulkInsertTests() : base(RealDbDialect.Oracle)
@@ -195,7 +195,7 @@ namespace Xbc.DbAccess.IntegrationTests
         }
     }
 
-    /// <summary>bulk 插入回归的 SQLite 真库用例（逐条 + 命令复用回退）。</summary>
+    /// <summary>批量插入回归的 SQLite 真库用例（逐条 + 命令复用回退）。</summary>
     public class SqliteBulkInsertTests : BulkInsertTestsBase
     {
         public SqliteBulkInsertTests() : base(RealDbDialect.Sqlite)

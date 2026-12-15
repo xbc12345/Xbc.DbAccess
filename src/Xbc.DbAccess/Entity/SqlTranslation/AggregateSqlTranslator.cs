@@ -8,19 +8,19 @@ namespace Xbc.DbAccess.Entity
     /// 分组聚合表达式翻译器，分组查询（GroupBy/Having/Select/排序）的表达式解析与 SQL 片段产出单点。
     /// <para>lambda 参数用 BCL 的 <see cref="IGrouping{TKey, TElement}"/>：聚合方法编译为 <see cref="Enumerable"/> 静态调用
     /// （按 DeclaringType 形态匹配白名单），g.Key 为普通属性访问。</para>
-    /// <para>键选择器复用 <see cref="MemberMappingParser"/> 三形态分派，成员解析落点是实体列元数据（含扁平视图实体声明的连接列），
+    /// <para>键选择器复用 <see cref="MemberMappingParser"/> 三形态分派，成员解析目标是实体列元数据（含扁平视图实体声明的连接列），
     /// 列资格守卫（JSON/并发令牌/转换器变换拒绝）与排序路径对齐。</para>
     /// <para>聚合 SQL 片段在 Select/排序收集期即产出（方言相关，构造查询时方言已确定）。</para>
-    /// <para>HAVING 常量/闭包值经参数化，与 WhereClauseTranslator 同款机制（<see cref="ParameterNameAllocator"/> 与源参数共享名域，闭包值一律参数化、永不内联）。</para>
+    /// <para>HAVING 常量/闭包值经参数化，与 WhereClauseTranslator 相同的机制（<see cref="ParameterNameAllocator"/> 与源参数共享名称域，闭包值一律参数化、永不内联）。</para>
     /// </summary>
     internal static class AggregateSqlTranslator
     {
         #region 键选择器解析
 
         /// <summary>
-        /// 解析 GroupBy 键选择器为键列组：裸成员访问（None 形态，单键列）、匿名类型（Positional）与对象初始化器（Initializer），
+        /// 解析 GroupBy 键选择器为键列组：直接成员访问（None 形态，单键列）、匿名类型（Positional）与对象初始化器（Initializer），
         /// 配对解释与守卫由 <see cref="MemberMappingParser"/> 单点执行，成员解析经 <see cref="ResolveGuardedColumn"/> 落到实体列元数据。
-        /// 元组与带参构造形态显式拒绝（复合键的成员名是 g.Key.X 的寻址落点，两者均无成员名可承载寻址语义）。
+        /// 元组与带参构造函数形态显式拒绝（复合键的成员名是 g.Key.X 的寻址依据，两者均无成员名可承载寻址语义）。
         /// </summary>
         /// <param name="keySelector">键选择器表达式（如 <c>x =&gt; new {{ x.CustomerId, x.Status }}</c>）。</param>
         /// <param name="metadata">实体元数据。</param>
@@ -36,28 +36,34 @@ namespace Xbc.DbAccess.Entity
             var body = keySelector.Body.StripConversions();
             var kind = MemberMappingParser.TryParse(body, out var mappings);
 
-            // None 形态 = 单成员键（裸成员访问，g.Key 即键列本身）
+            // None 形态 = 单成员键（直接成员访问，g.Key 即键列本身）
             if (kind == MemberMappingKind.None)
             {
                 var column = ResolveGuardedColumn(metadata, Expression.Lambda(body, keySelector.Parameters[0]), "分组键");
                 return new List<GroupedKeyColumn> { new GroupedKeyColumn(column, null) };
             }
 
-            // 元组键显式拒绝：复合键的成员名是 g.Key.X 的寻址落点，元组形态（Create 调用）不携带元素名，寻址语义无法成立
+            // 元组键显式拒绝：复合键的成员名是 g.Key.X 的寻址依据，元组形态（Create 调用）不携带元素名，寻址语义无法成立
             if (kind == MemberMappingKind.Tuple)
                 throw new NotSupportedException("分组键选择器不支持元组形态（x => ValueTuple.Create(...)），请使用匿名类型或对象初始化器。");
 
-            // 带参构造键显式拒绝：构造实参不携带成员名（位置即映射），g.Key.X 的寻址落点不成立，与元组键同一立场
-            if (kind == MemberMappingKind.Constructor)
-                throw new NotSupportedException("分组键选择器不支持带参构造形态（x => new T(...)），请使用匿名类型或对象初始化器。");
+            // 带参构造函数键显式拒绝：构造函数实参不携带成员名（位置即映射），g.Key.X 的寻址依据不成立，与元组键同一立场
+            if (kind == MemberMappingKind.NamedTypeConstructor)
+                throw new NotSupportedException("分组键选择器不支持带参构造函数形态（x => new T(...)），请使用匿名类型或对象初始化器。");
 
             if (mappings.Count == 0)
                 throw new NotSupportedException("分组键选择器未包含任何列，分组键至少需要一列。");
 
-            // 复合键（匿名类型/初始化器）：成员名是 g.Key.X 的寻址落点
+            // 复合键（匿名类型/初始化器）：成员名是 g.Key.X 的寻址依据；
+            // 重复成员名构建期显式拒绝（编译器产物不可达：匿名类型同名成员编译错、初始化器重复赋值 CS1912，手工构建表达式树可达；
+            // 重复名使 g.Key.X 寻址与 HAVING 键寻址的解析目标分裂，与投影选择器的重复绑定守卫同一立场）
             var keyColumns = new List<GroupedKeyColumn>(mappings.Count);
+            var seenKeyMembers = new HashSet<string>(StringComparer.Ordinal);
             foreach (var (memberName, valueExpression) in mappings)
             {
+                if (!seenKeyMembers.Add(memberName))
+                    throw new NotSupportedException($"分组键选择器对成员 '{memberName}' 重复赋值，成员名是 g.Key.X 的寻址依据，重复名无法成立寻址语义。");
+
                 var column = ResolveGuardedColumn(metadata, Expression.Lambda(valueExpression, keySelector.Parameters[0]), "分组键");
                 keyColumns.Add(new GroupedKeyColumn(column, memberName));
             }
@@ -70,19 +76,19 @@ namespace Xbc.DbAccess.Entity
         #region Select 与排序目标解析
 
         /// <summary>
-        /// 解析分组投影选择器为输出列组与成员绑定：单列形态（g.Key / g.Key.X / 聚合调用）、匿名类型与元组多列（Positional 位置映射）、
-        /// 命名类型带参构造多列（Positional + 编译器绑定的构造函数）与命名类型初始化器（绑定序 + 成员名落点）。
-        /// 复合 g.Key 仅支持作为整个投影结果（展开为全部键列，匿名键走位置构造映射、命名键走成员绑定）；
+        /// 解析分组投影选择器为输出列组与成员绑定：单列形态（g.Key / g.Key.X / 聚合调用）、匿名类型多列（Positional 位置映射）、
+        /// 命名类型多列（Positional + 编译器绑定的构造函数）、对象初始化器（绑定序 + 成员名寻址）与元组多列（Positional 位置映射）。
+        /// 复合 g.Key 仅支持作为整个投影结果（展开为全部键列，匿名类型键走位置构造映射、命名键走成员绑定）；
         /// 多列选择器内的复合 g.Key 拒绝（位置映射无法承载展开）。
         /// </summary>
         /// <param name="selector">分组投影选择器表达式。</param>
         /// <param name="keyColumns">分组键列组。</param>
-        /// <param name="resultType">投影结果类型（复合键整体出列时决定成员绑定形态）。</param>
+        /// <param name="resultType">投影结果类型（复合键整体输出时决定对象初始化器形态）。</param>
         /// <param name="metadata">实体元数据。</param>
         /// <param name="sqlDialect">SQL 方言（聚合片段引用）。</param>
-        /// <returns>输出列组（列序 = 结果集列序）、命名类型初始化器各列绑定的目标成员（匿名/元组/单列为 null，
+        /// <returns>输出列组（列序 = 结果集列序）、对象初始化器各列绑定的目标成员（匿名类型/元组/单列为 null，
         /// 解析层经 <see cref="ReflectionHelper.ResolveWritableMember"/> 解析并校验可写）、
-        /// 命名类型带参构造绑定的构造函数（其余形态为 null）与投影结果形态。</returns>
+        /// 命名类型所绑定的构造函数（其余形态为 null）与投影结果形态。</returns>
         internal static (GroupedOutputColumn[] Columns, MemberInfo[] Members, ConstructorInfo Constructor, ProjectionPlan.Shape Shape) ParseSelectSelector(
             LambdaExpression selector,
             List<GroupedKeyColumn> keyColumns,
@@ -107,7 +113,7 @@ namespace Xbc.DbAccess.Entity
             {
                 if (IsGroupKeyAccess(body, groupParameter))
                 {
-                    // 复合键整体出列：匿名键走位置构造（Positional），命名键走成员绑定（Members 非空）
+                    // 复合键整体输出：匿名类型键走位置构造（Positional），命名键走成员绑定（Members 非空）
                     var (wholeColumns, wholeMembers) = ResolveWholeKeyOutputs(keyColumns, resultType);
                     return (wholeColumns, wholeMembers, null, wholeMembers == null ? ProjectionPlan.Shape.Positional : ProjectionPlan.Shape.MemberBinding);
                 }
@@ -123,21 +129,21 @@ namespace Xbc.DbAccess.Entity
                 throw new NotSupportedException("暂不支持 8 元素及以上的元组分组投影（TRest 嵌套构造），请使用 7 元素以内的元组或匿名类型。");
 
             var columns = new GroupedOutputColumn[mappings.Count];
-            if (kind == MemberMappingKind.Positional || kind == MemberMappingKind.Tuple || kind == MemberMappingKind.Constructor)
+            if (kind == MemberMappingKind.AnonymousType || kind == MemberMappingKind.Tuple || kind == MemberMappingKind.NamedTypeConstructor)
             {
-                // 匿名类型、元组与命名类型带参构造：位置映射，成员名不参与映射（匿名类型由编译器保证属性名唯一且只读，经构造函数赋值；
-                // 元组无元素名可提取，经构造函数位置赋值；带参构造的构造函数由编译器按实参绑定，构造参数与实参一一对应，位置即映射）
+                // 匿名类型、命名类型与元组：位置映射，成员名不参与映射（匿名类型由编译器保证属性名唯一且只读，经构造函数赋值；
+                // 命名类型由编译器按实参绑定构造函数，构造函数形参与实参一一对应，位置即映射；元组无元素名可提取，经构造函数位置赋值）
                 ConstructorInfo constructor = null;
-                if (kind == MemberMappingKind.Constructor)
+                if (kind == MemberMappingKind.NamedTypeConstructor)
                 {
                     constructor = ((NewExpression)body).Constructor;
 
-                    // 构造函数须归属结果类型自身：newobj 按 DeclaringType 精确创建实例，基类构造无法产出结果类型实例兑现 lambda 返回契约；
-                    // 编译器绑定（g => new TResult(...)）恒满足，手搭表达式树绑定基类/无关类型构造在构建期即拒绝
+                    // 构造函数须归属结果类型自身：newobj 按 DeclaringType 精确创建实例，基类构造无法产出结果类型实例满足 lambda 返回契约；
+                    // 编译器绑定（g => new TResult(...)）恒满足，手工构建表达式树绑定基类/无关类型构造在构建期即拒绝
                     if (constructor.DeclaringType != resultType)
                         throw new NotSupportedException($"分组投影构造函数声明类型 '{constructor.DeclaringType}' 与结果类型 '{resultType}' 不一致：构造函数须归属结果类型自身（编译器按实参绑定保证，基类构造无法构造出结果类型实例）。");
 
-                    // 手搭表达式树可令实参数与构造参数数不符（编译器绑定保证一致），构建期即拒绝
+                    // 手工构建表达式树可令实参个数与构造函数形参个数不符（编译器绑定保证一致），构建期即拒绝
                     if (constructor.GetParameters().Length != mappings.Count)
                         throw new NotSupportedException($"分组投影构造函数的参数数（{constructor.GetParameters().Length}）与实参数（{mappings.Count}）不一致，请核对投影选择器。");
                 }
@@ -150,7 +156,7 @@ namespace Xbc.DbAccess.Entity
                 return (columns, null, constructor, ProjectionPlan.Shape.Positional);
             }
 
-            // 命名类型初始化器：成员是结果落点（绑定序 = 列序），须可写且不可重复绑定（与实体投影同规矩）；
+            // 对象初始化器：成员是解析目标（绑定序 = 列序），须可写且不可重复绑定（与实体投影同一规则）；
             // 解析产物（MemberInfo）固化进 plan，mapper 直接绑定（解析规则单点在 ReflectionHelper.ResolveWritableMember）
             var members = new MemberInfo[mappings.Count];
             var boundMembers = new HashSet<string>(StringComparer.Ordinal);
@@ -267,11 +273,11 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 分组键整体出列（Select(g => g.Key)）：单成员标量键输出单列（g.Key 即键列本身，Members 为 null）；
-        /// 复合键展开为全部键列，匿名键走位置构造映射（Members 为 null）、命名键走成员绑定（Members = 键成员名的解析产物）。
+        /// 分组键整体输出（Select(g => g.Key)）：单成员标量键输出单列（g.Key 即键列本身，Members 为 null）；
+        /// 复合键展开为全部键列，匿名类型键走位置构造映射（Members 为 null）、命名键走成员绑定（Members = 键成员名的解析产物）。
         /// </summary>
         /// <param name="keyColumns">分组键列组。</param>
-        /// <param name="resultType">投影结果类型（须与键类型一致，编译器保证；手搭表达式树不一致时由映射器报错）。</param>
+        /// <param name="resultType">投影结果类型（须与键类型一致，编译器保证；手工构建表达式树不一致时由映射器报错）。</param>
         private static (GroupedOutputColumn[] Columns, MemberInfo[] Members) ResolveWholeKeyOutputs(
             List<GroupedKeyColumn> keyColumns,
             Type resultType)
@@ -283,7 +289,7 @@ namespace Xbc.DbAccess.Entity
             if (TypeHelper.IsAnonymousType(resultType))
                 return (columns, null);
 
-            // 命名键：成员名解析为绑定目标（可写属性优先、可写字段兜底），g.Key 整体出列与多列初始化器同一规矩，
+            // 命名键：成员名解析为绑定目标（可写属性优先、可写字段兜底），g.Key 整体输出与多列初始化器同一规则，
             // 解析产物固化进计划；可写校验在构建期显式失败，不推迟到 mapper 编译期
             var members = new MemberInfo[keyColumns.Count];
             for (var i = 0; i < keyColumns.Count; i++)
@@ -361,7 +367,7 @@ namespace Xbc.DbAccess.Entity
                     var sql = methodName == "Sum" ? $"SUM({quoted})"
                         : methodName == "Max" ? $"MAX({quoted})"
                         : methodName == "Min" ? $"MIN({quoted})"
-                        : sqlDialect.GetAverageFunction(quoted);   // 与 AverageAsync 同约定：SQL Server 整型列裸 AVG 会截断小数
+                        : sqlDialect.GetAverageFunction(quoted);   // 与 AverageAsync 同约定：SQL Server 整型列直接 AVG 会截断小数
                     return new AggregateFragment(sql, column);
 
                 default:
@@ -475,7 +481,7 @@ namespace Xbc.DbAccess.Entity
             }
             catch (ArgumentException ex) when (IsNavigationRootFailure(metadata, selector))
             {
-                // 导航路径（x.Customer.Name）无法推导手写 SQL 结果集列名（别名契约不可知、同名列撞名无法消解），
+                // 导航路径（x.Customer.Name）无法推导手写 SQL 结果集列名（别名契约不可知、同名列冲突无法消解），
                 // 拒绝并引导连接列以列形态声明进视图实体
                 throw new NotSupportedException(
                     $"'{selector.Body}' 是导航路径，不支持作为{usage}——导航路径无法推导结果集列名，请将连接列以列形态声明进视图实体（如 [Column(\"CustomerName\")]），表达式按属性访问引用。", ex);
@@ -525,7 +531,7 @@ namespace Xbc.DbAccess.Entity
         /// <para>支持：聚合与常量/闭包值的比较（含操作数交换、与 null 的 =/!= 特判）、聚合间比较（如 g.Count() 与 g.Sum 的比较）、
         /// 键列与常量/闭包值的比较、键列间比较、键列的日期部分提取（g.Key.Year / g.Key.CreatedAt.Year 等，方言函数包裹）、
         /// 集合 Contains（IN 展开）与字符串 Contains/StartsWith/EndsWith（LIKE + ESCAPE，作用于键列，基类共享识别）、
-        /// 判空（string.IsNullOrEmpty/IsNullOrWhiteSpace）、Equals 改写、布尔键列裸谓词（[Col] = @p）、逻辑组合（&amp;&amp;/||/！）；
+        /// 判空（string.IsNullOrEmpty/IsNullOrWhiteSpace）、Equals 改写、布尔键列直接谓词（[Col] = @p）、逻辑组合（&amp;&amp;/||/！）；
         /// 恒定谓词折叠为常量条件（1 = 1 / 1 = 0）。</para>
         /// <para>不支持：聚合上的算术运算（g.Sum(...) * 2）、条件聚合 g.Count(条件)、聚合内变换表达式（g.Sum(x => x.A + 1)）
         /// 与引用分组参数的非键非聚合成员，聚合算术与条件聚合等形态可用嵌套查询或内存侧组合替代。</para>
@@ -536,7 +542,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="keyColumns">分组键列组。</param>
         /// <param name="sqlDialect">SQL 方言。</param>
         /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="allocator">参数名分配器（与同语句其他参数共享名域）。</param>
+        /// <param name="allocator">参数名分配器（与同语句其他参数共享名称域）。</param>
         internal static HavingTranslation TranslateHaving(
             LambdaExpression predicate,
             EntityMetadata metadata,
@@ -668,12 +674,12 @@ namespace Xbc.DbAccess.Entity
             {
                 var stripped = expression.StripConversions();
 
-                // g.Key 整体：单成员可空键即键列本身（复合键无单一列落点，返回 null 交回调用方语境处理）
+                // g.Key 整体：单成员可空键即键列本身（复合键无单一列解析目标，返回 null 交回调用方语境处理）
                 if (IsGroupKeyAccess(stripped, predicateParameter))
                     return singleKeyColumn;
 
                 // 可空键成员的 .Value 解包（g.Key.CreatedAt.Value）：剥离后按内层键成员翻译（仅可空键成员命中），
-                // 与 WHERE 的同款解包对齐；实体自身名为 Value 的映射键列不受影响（其 DeclaringType 是实体类型而非 Nullable<>）
+                // 与 WHERE 的解包方式一致；实体自身名为 Value 的映射键列不受影响（其 DeclaringType 是实体类型而非 Nullable<>）
                 if (stripped.TryUnwrapNullableValue(out var unwrapped))
                 {
                     var innerColumn = TryResolveColumn(unwrapped);

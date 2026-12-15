@@ -20,6 +20,12 @@ namespace Xbc.DbAccess
         string GetParameterName(string name);
 
         /// <summary>
+        /// 参数值归一化，方言对特定值类型做存储形态转换，参数创建与重绑路径均须执行。
+        /// </summary>
+        /// <param name="value">绑定值（列转换链产物或框架托管值）。</param>
+        object NormalizeDbValue(object value);
+
+        /// <summary>
         /// 创建输入方向参数。
         /// </summary>
         /// <param name="name">参数名。</param>

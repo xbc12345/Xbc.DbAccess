@@ -34,7 +34,7 @@ namespace Xbc.DbAccess.Entity
         /// <summary>聚合表达式 SQL 文本（如 <c>SUM("Amount")</c>、<c>COUNT(*)</c>、方言 AVG 表达式）。</summary>
         public string Sql { get; }
 
-        /// <summary>聚合源列元数据；Count/LongCount 无源列为 null（投影读取走 mapper 裸读取分支）。</summary>
+        /// <summary>聚合源列元数据；Count/LongCount 无源列为 null（投影读取走 mapper 无元数据读取分支）。</summary>
         public ColumnMetadata Column { get; }
 
         /// <summary>无源列片段的参数名基名（COUNT 类为 Count），供比较位置经 PredicateOperand.ForAggregate 携带进操作数；有源列片段为 null（参数名取列名）。</summary>
@@ -43,7 +43,7 @@ namespace Xbc.DbAccess.Entity
 
     /// <summary>
     /// 分组投影输出列：键列引用或聚合片段（互斥）。Column 供投影 mapper 按位读取
-    /// （键列为键列元数据、聚合为源列元数据、COUNT 为 null 走裸读取分支）。
+    /// （键列为键列元数据、聚合为源列元数据、COUNT 为 null 走无元数据读取分支）。
     /// </summary>
     internal sealed class GroupedOutputColumn
     {

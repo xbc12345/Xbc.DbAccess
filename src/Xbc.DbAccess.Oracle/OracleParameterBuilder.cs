@@ -6,7 +6,7 @@ namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
     /// Oracle 参数构建器。
-    /// <para>参数前缀为 ":"；变长字符串输出参数默认 Size 32767，bool 与 Guid 值经 NormalizeValue 转换。</para>
+    /// <para>参数前缀为 ":"；变长字符串输出参数默认 Size 32767，bool 与 Guid 值经 <see cref="NormalizeDbValue"/> 转换。</para>
     /// </summary>
     internal sealed class OracleParameterBuilder : DbParameterBuilderBase
     {
@@ -34,12 +34,12 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// Oracle 参数值域转换，null 统一为 DBNull（bulk 数组绑定路径不经参数层的 null 转换，与其余方言原生路径的 null 行为一致），
+        /// 参数值归一化，null 统一为 DBNull（bulk 数组绑定路径不经参数层的 null 转换，与其余方言原生路径的 null 行为一致），
         /// bool 转换为 decimal 的 1/0（Oracle 无原生布尔类型），Guid 转换为 16 字节数组
-        /// （ODP.NET 拒绝 Guid 直接绑定，RAW(16) 列语义按字节绑定），其余值原样返回，单条与 bulk 两条写入路径共用。
+        /// （ODP.NET 拒绝 Guid 直接绑定，RAW(16) 列语义按字节绑定），其余值原样返回。
         /// </summary>
         /// <param name="value">参数值。</param>
-        internal static object NormalizeValue(object value)
+        public override object NormalizeDbValue(object value)
         {
             if (value == null || value == DBNull.Value)
                 return DBNull.Value;
@@ -54,7 +54,7 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 创建参数，bool 参数值转为 decimal 的 1/0（Oracle 无原生布尔类型）。
+        /// 创建参数，剥离显式 DbType.Boolean（值已在基类归一化为 decimal 的 1/0）。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
@@ -63,9 +63,7 @@ namespace Xbc.DbAccess.Oracle
         /// <param name="size">参数长度（字符/字节数），null 时沿用基类的输出参数默认长度策略。</param>
         public override DbParameter CreateParameter(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
-            // bool → 1/0 转为 decimal（与 NUMBER 列域一致）；显式配置的 DbType.Boolean 同步剥离，
-            // ODP.NET 对 Boolean DbType 映射 PL/SQL BOOLEAN，与 NUMBER 列比较时抛 ORA-00932（读路径按非零转 true 已兼容）
-            value = NormalizeValue(value);
+            // 剥离显式 DbType.Boolean，ODP.NET 映射 PL/SQL BOOLEAN，与 NUMBER 列比较时抛 ORA-00932（读路径按非零转 true 已兼容）
             if (dbType == DbType.Boolean)
                 dbType = null;
 

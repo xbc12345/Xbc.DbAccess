@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Xunit;
 using Xbc.DbAccess.SqlServer;
 
@@ -10,7 +10,7 @@ namespace Xbc.DbAccess.UnitTests
     /// </summary>
     public class SqlParameterBuilderTests
     {
-        private readonly IDbParameterBuilder builder = SqlAccessProviderFactory.Instance.ParameterBuilder;
+        private readonly IDbParameterBuilder builder = SqlServerAccessProviderFactory.Instance.ParameterBuilder;
 
         [Theory]
         [InlineData(DbType.String)]

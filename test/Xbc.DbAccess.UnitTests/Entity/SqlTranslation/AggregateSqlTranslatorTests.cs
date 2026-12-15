@@ -10,7 +10,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
     /// <summary>
     /// AggregateSqlTranslator 的纯翻译单元测试（不依赖数据库）：键选择器三形态解析与资格守卫、Enumerable 白名单聚合匹配、
     /// 分组投影项/排序目标解析、HAVING 谓词翻译（参数化、null 特判、逻辑组合）与拒绝清单（设计文档 §5）。
-    /// <para>lambda 的 TKey 以命名替身类型承载（匿名键的类型由编译器生成无法显式命名，成员引用路径在 SQLite 端到端测试覆盖）。</para>
+    /// <para>lambda 的 TKey 以命名替身类型承载（匿名类型键的类型由编译器生成无法显式命名，成员引用路径在 SQLite 端到端测试覆盖）。</para>
     /// </summary>
     public class AggregateSqlTranslatorTests
     {
@@ -82,7 +82,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Tag { get; set; }
         }
 
-        /// <summary>复合键的命名替身类型（成员名与匿名键一致；匿名类型由编译器生成无法显式命名）。</summary>
+        /// <summary>复合键的命名替身类型（成员名与匿名类型键一致；匿名类型由编译器生成无法显式命名）。</summary>
         public sealed class CompositeKeyRow
         {
             public long CustomerId { get; set; }
@@ -100,7 +100,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Year { get; set; }
         }
 
-        /// <summary>命名复合键的初始化器形态载体（无参构造 + 可写属性）。</summary>
+        /// <summary>命名复合键的初始化器形态载体（无参构造函数 + 可写属性）。</summary>
         public sealed class GroupKeyDto
         {
             public long CustomerId { get; set; }
@@ -108,7 +108,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string Region { get; set; }
         }
 
-        /// <summary>命名投影结果类型载体（成员名 = 绑定落点）。</summary>
+        /// <summary>命名投影结果类型载体（成员名 = 绑定目标）。</summary>
         public sealed class GroupStatDto
         {
             public long CustomerId { get; set; }
@@ -118,7 +118,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public decimal Total { get; set; }
         }
 
-        /// <summary>复合键整体出列 + 计数的命名投影载体（多列内复合 g.Key 拒绝的编译可达形态）。</summary>
+        /// <summary>复合键整体输出 + 计数的命名投影载体（多列内复合 g.Key 拒绝的编译可达形态）。</summary>
         public sealed class KeyWithCntDto
         {
             public GroupKeyDto Key { get; set; }
@@ -165,6 +165,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string ParameterPrefix => "@";
 
             public string GetParameterName(string name) => "@" + name;
+
+            public object NormalizeDbValue(object value) => value;
 
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
                 => CreateParameter(name, value, dbType, ParameterDirection.Input);
@@ -374,7 +376,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateAgg_Average_UsesDialectExpression()
         {
-            // AVG 走方言表达式（SQL Server 整型列裸 AVG 截断小数，与 AverageAsync 同约定）；int 列的 Average 返回 double
+            // AVG 走方言表达式（SQL Server 整型列直接 AVG 截断小数，与 AverageAsync 同约定）；int 列的 Average 返回 double
             var fragment = TranslateAgg((Expression<Func<IGrouping<long, GroupRow>, double>>)(g => g.Average(x => x.Qty)));
 
             Assert.Equal("AVG(Qty)", fragment.Sql);
@@ -461,7 +463,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Equal(2, columns.Length);
             Assert.Equal("CustomerId", columns[0].Column.ColumnName);
             Assert.Equal("Region", columns[1].Column.ColumnName);
-            // 命名结果类型走成员绑定（真实匿名键走位置构造映射，端到端测试覆盖），绑定目标为键成员名的解析产物
+            // 命名结果类型走对象初始化器形态（真实匿名类型键走位置构造映射，端到端测试覆盖），绑定目标为键成员名的解析产物
             Assert.Equal(new[] { "CustomerId", "Region" }, members.Select(m => m.Name));
         }
 
@@ -606,7 +608,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_KeyMemberEquals_TranslatesAsEquality()
         {
-            // 实例 Equals 与 == 语义同义，改写为比较运算走共享流程（与 WhereClauseTranslator 同款识别）
+            // 实例 Equals 与 == 语义同义，改写为比较运算走共享流程（与 WhereClauseTranslator 相同的识别）
             var keys = ParseKey(x => new { x.CustomerId, x.Status });
             Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.CustomerId.Equals(7L);
 
@@ -707,8 +709,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var keys = ParseKey(x => new { x.CustomerId, x.Region });
 
-            // 复合键整体不能参与比较（无单一列落点）：编译器对匿名键无 == 运算（编译期不可达），
-            // 手搭 g.Key 整体比较的表达式树同样在运行时拒绝，引导比较具体键成员
+            // 复合键整体不能参与比较（无单一列解析目标）：编译器对匿名类型键无 == 运算（编译期不可达），
+            // 手工构建 g.Key 整体比较的表达式树同样在运行时拒绝，引导比较具体键成员
             var gParameter = Expression.Parameter(typeof(IGrouping<CompositeKeyRow, GroupRow>), "g");
             var keyAccess = Expression.Property(gParameter, "Key");
             var predicate = Expression.Lambda<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>>(
@@ -723,7 +725,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var keys = ParseKey(x => x.IsActive);
             Expression<Func<IGrouping<bool, GroupRow>, bool>> predicate = g => g.Key;
 
-            // 布尔键列裸谓词与 WhereClauseTranslator 同款：[Col] = @p 参数化比较（部分方言布尔列不能直接作谓词）
+            // 布尔键列直接谓词与 WhereClauseTranslator 一致：[Col] = @p 参数化比较（部分方言布尔列不能直接作谓词）
             var result = TranslateHaving(predicate, keys);
 
             Assert.Equal("IsActive = @IsActive", result.Fragment);
@@ -733,8 +735,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_NonBoolBareKeyPredicate_Throws()
         {
-            // 谓词位置解析到非布尔键列：裸列名不是合法谓词，与 WhereClauseTranslator 同款守卫
-            //（单成员键的 g.Key 经转换包裹编译为 bool 谓词，剥离转换后落到裸键列，守卫在此拦截）
+            // 谓词位置解析到非布尔键列：直接列引用不是合法谓词，与 WhereClauseTranslator 相同的守卫
+            //（单成员键的 g.Key 经转换包裹编译为 bool 谓词，剥离转换后落到键列本身，守卫在此拦截）
             var keys = ParseKey(x => x.CustomerId);
             var gParameter = Expression.Parameter(typeof(IGrouping<long, GroupRow>), "g");
             var keyAccess = Expression.Property(gParameter, "Key");
@@ -811,7 +813,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_CompositeKeyMemberHasValuePredicate_TranslatesToIsNotNull()
         {
-            // 复合键可空成员的 HasValue 裸谓词（g.Key.Score.HasValue）：键成员寻址与 HasValue 化简组合
+            // 复合键可空成员的 HasValue 直接谓词（g.Key.Score.HasValue）：键成员寻址与 HasValue 化简组合
             var keys = ParseKey(x => new { x.CustomerId, x.Score });
             Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Score.HasValue;
 
@@ -824,7 +826,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_NegatedHasValuePredicate_TranslatesToIsNull()
         {
-            // NOT 语境提前识别 HasValue，直接化简为 IS NULL（免双重否定包裹，与 WhereClauseTranslator 同款）
+            // NOT 语境提前识别 HasValue，直接化简为 IS NULL（免双重否定包裹，与 WhereClauseTranslator 一致）
             var keys = ParseKey(x => x.Score);
             Expression<Func<IGrouping<int?, GroupRow>, bool>> predicate = g => !g.Key.HasValue;
 
@@ -837,7 +839,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_HasValueBooleanComparison_SimplifiesToIsNullCheck()
         {
-            // HasValue 与布尔值的比较化简为 IS [NOT] NULL（WhereClauseTranslator 同款语义）
+            // HasValue 与布尔值的比较化简为 IS [NOT] NULL（与 WhereClauseTranslator 语义相同）
             var keys = ParseKey(x => x.Score);
             Expression<Func<IGrouping<int?, GroupRow>, bool>> predicate = g => g.Key.HasValue == true;
 
@@ -864,7 +866,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_NegatedKeyColumnEmptinessCheck_DeMorganPositiveForm()
         {
-            // 取反形态按 De Morgan 展开为 AND 正形（WhereClauseTranslator 同款），免双重否定包裹；空串内联 ''
+            // 取反形态按 De Morgan 展开为 AND 正形（与 WhereClauseTranslator 一致），免双重否定包裹；空串内联 ''
             var keys = ParseKey(x => x.Region);
             Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => !string.IsNullOrEmpty(g.Key);
 
@@ -992,7 +994,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_CompositeKeyStringTransform_FoldsToTransformFunction()
         {
-            // 复合键成员的字符串变换（基类共享识别，与 WHERE 同款）：g.Key.Region.ToLower() → 列侧 LOWER 包裹，值侧参数化
+            // 复合键成员的字符串变换（基类共享识别，与 WHERE 一致）：g.Key.Region.ToLower() → 列侧 LOWER 包裹，值侧参数化
             var keys = ParseKey(x => new { x.Region, x.CustomerId });
             Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.ToLower() == "cn";
 
@@ -1006,7 +1008,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void TranslateHaving_NamedYearKeyMember_TakesPrecedenceOverDatePart()
         {
             // 键成员名寻址优先于日期部分提取：复合键 {Year, Region} 的 g.Key.Year 是名为 Year 的键成员
-            //（EF Core 键解构同款优先级），译文为键列等值比较而非日期函数
+            //（与 EF Core 键解构优先级一致），译文为键列等值比较而非日期函数
             var keys = ParseKey(x => new { x.Year, x.Region });
             Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Year == 2024;
 
@@ -1091,7 +1093,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_KeyEqualsNull_TranslatesToIsNull()
         {
-            // 键列的 Equals(null)（装箱绑定 Equals(object)）：null 实参改写为 == null 规范形态产出 IS NULL（与 WHERE 侧同款）
+            // 键列的 Equals(null)（装箱绑定 Equals(object)）：null 实参改写为 == null 规范形态产出 IS NULL（与 WHERE 侧一致）
             var keys = ParseKey(x => new { x.CustomerId, x.CreatedAt });
             Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.CreatedAt.Equals(null);
 
@@ -1118,7 +1120,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_NegatedBareBoolKey_TranslatesToNot()
         {
-            // NOT 语境的布尔键列裸谓词：常规 NOT 括号包裹（非判空/HasValue 免包裹形态）
+            // NOT 语境的布尔键列直接谓词：常规 NOT 括号包裹（非判空/HasValue 免包裹形态）
             var keys = ParseKey(x => x.IsActive);
             Expression<Func<IGrouping<bool, GroupRow>, bool>> predicate = g => !g.Key;
 
@@ -1131,7 +1133,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_NegatedKeyIn_WrapsWithNot()
         {
-            // !regions.Contains(g.Key)：IN 展开整体括号包裹于 NOT，与 WHERE 侧同款优先级保护
+            // !regions.Contains(g.Key)：IN 展开整体括号包裹于 NOT，与 WHERE 侧相同的优先级保护
             var keys = ParseKey(x => x.Region);
             var regions = new[] { "East", "West" };
             Expression<Func<IGrouping<string, GroupRow>, bool>> predicate = g => !regions.Contains(g.Key);
@@ -1145,7 +1147,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateHaving_KeyToUpper_TranslatesToUpperFunction()
         {
-            // 键列 ToUpper：列侧 UPPER 包裹，值侧原样参数化（与 WHERE 侧字符串变换同款）
+            // 键列 ToUpper：列侧 UPPER 包裹，值侧原样参数化（与 WHERE 侧字符串变换一致）
             var keys = ParseKey(x => new { x.Region, x.CustomerId });
             Expression<Func<IGrouping<CompositeKeyRow, GroupRow>, bool>> predicate = g => g.Key.Region.ToUpper() == "CN";
 

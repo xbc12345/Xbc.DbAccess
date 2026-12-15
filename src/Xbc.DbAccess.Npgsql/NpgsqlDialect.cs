@@ -50,7 +50,7 @@ namespace Xbc.DbAccess.Npgsql
         /// 与 C# <see cref="DateTime.Second"/> 的整秒语义分裂（含小数秒的行会命中错误的整秒值），
         /// 包裹 <c>FLOOR(...)</c> 截断为整秒，保持与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。</para>
         /// </summary>
-        /// <param name="quotedColumn">已引用的列名。</param>
+        /// <param name="quotedColumn">列名。</param>
         /// <param name="part">日期部分种类。</param>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {

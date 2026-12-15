@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using Xbc.DbAccess.IntegrationTests.Infrastructure;
 using Xbc.DbAccess.SqlServer;
@@ -22,7 +22,7 @@ namespace Xbc.DbAccess.IntegrationTests
         /// </summary>
         private static IDbAccess CreateDbAccess()
         {
-            var factory = new SqlAccessFactory(new DbConnectionOptions
+            var factory = new SqlServerAccessFactory(new DbConnectionOptions
             {
                 ConnectionString = RealDbProbe.MsSqlConnectionString,
                 PoolOptions = { Enabled = false }

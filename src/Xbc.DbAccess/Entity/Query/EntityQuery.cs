@@ -19,8 +19,9 @@ namespace Xbc.DbAccess.Entity
             List<(ColumnMetadata Column, bool Descending)> orderings = null,
             int? skip = null,
             int? take = null,
-            bool distinct = false)
-            : base(dbAccess, sql, parameters, orderings, skip, take, distinct)
+            bool distinct = false,
+            TableRef tableRef = null)
+            : base(dbAccess, sql, parameters, orderings, skip, take, distinct, tableRef)
         {
         }
 
@@ -38,7 +39,7 @@ namespace Xbc.DbAccess.Entity
             var navigationIncludes = new List<NavigationInclude> { newNavInclude };
 
             return new IncludableEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters,
-                navigationIncludes, newNavInclude, orderings, skip, take, distinct);
+                navigationIncludes, newNavInclude, orderings, skip, take, distinct, tableRef);
         }
 
         protected override Task PopulateNavigationsAsync(List<T> entities, CancellationToken cancellationToken)
@@ -48,7 +49,7 @@ namespace Xbc.DbAccess.Entity
         }
         #endregion
 
-        #region 排序与窗口
+        #region 排序/窗口/去重
         /// <summary>
         /// 设置查询级排序（升序），开启新的排序链（多次调用时后者替换整条链，与 LINQ 语义一致）。
         /// </summary>
@@ -98,7 +99,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 去重：对查询结果整体做 DISTINCT，按全部映射列组合去重（与 EF Core 的 Distinct 一致）。
+        /// 去重：对查询结果整体做 DISTINCT，按全部结果列组合去重（与 EF Core 的 Distinct 一致）。
         /// </summary>
         public IEntityQuery<T> Distinct()
         {
@@ -110,7 +111,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         protected override EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take, bool distinct)
         {
-            return new EntityQuery<T>(dbAccess, originalSql, originalParameters, orderings, skip, take, distinct);
+            return new EntityQuery<T>(dbAccess, originalSql, originalParameters, orderings, skip, take, distinct, tableRef);
         }
         #endregion
 
@@ -129,8 +130,8 @@ namespace Xbc.DbAccess.Entity
             var keyColumns = AggregateSqlTranslator.ParseKeySelector(keySelector, entityMetadata);
 
             // GroupBy 之前设置的 Distinct 表示对最终返回行去重，状态随 GroupBy 传入分组查询，
-            // 经 Select 落到裁剪外层（分组层键列不会重复，源行不需要去重）
-            return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns, distinct: distinct);
+            // 经 Select 落到裁剪外层（分组层键列不会重复，源行不需要去重）；起源随链传入
+            return new GroupedEntityQuery<T, TKey>(dbAccess, originalSql, originalParameters, keyColumns, distinct: distinct, tableRef: tableRef);
         }
         #endregion
     }

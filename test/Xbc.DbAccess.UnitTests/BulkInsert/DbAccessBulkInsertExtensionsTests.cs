@@ -6,7 +6,7 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// bulk 插入扩展方法（<see cref="DbAccessBulkInsertExtensions.BulkInsertAsync"/>）的 SQLite 真库测试：
+    /// 批量插入扩展方法（<see cref="DbAccessBulkInsertExtensions.BulkInsertAsync"/>）的 SQLite 真库测试：
     /// 不经实体层直接以 <see cref="BulkInsertContext"/> 写入，覆盖回退路径（SQLite 逐条策略：事务内逐条 + 命令复用）的行数返回、
     /// 参数校验异常、行数组长度校验、空行集、大集合流式执行与调用方事务嵌套。
     /// </summary>
@@ -24,7 +24,7 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         /// <summary>
-        /// 构建 L2Users 表的 bulk 插入上下文（Id/Name/Age 三列）。
+        /// 构建 L2Users 表的批量插入上下文（Id/Name/Age 三列）。
         /// </summary>
         private static BulkInsertContext CreateContext(IEnumerable<object[]> rows)
         {
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess.UnitTests
             // 行值数量（2）与目标列数（3）不一致：给出明确异常优于索引越界的隐晦错误
             var rows = new List<object[]> { new object[] { 1, "Alice" } };
 
-            await Assert.ThrowsAsync<ArgumentException>(() => DbAccess.BulkInsertAsync(CreateContext(rows)));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.BulkInsertAsync(CreateContext(rows)));
             Assert.Equal(0L, await DbAccess.ExecuteScalarAsync("SELECT COUNT(*) FROM L2Users"));
         }
 
@@ -131,7 +131,7 @@ namespace Xbc.DbAccess.UnitTests
         {
             var rows = new List<object[]> { new object[] { 1, "Alice", 20 } };
 
-            // 调用方已有活动事务：bulk 插入嵌套为保存点子事务，随调用方提交落库
+            // 调用方已有活动事务：批量插入嵌套为保存点子事务，随调用方提交落库
             using (var transaction = await DbAccess.BeginTransactionAsync())
             {
                 await DbAccess.BulkInsertAsync(CreateContext(rows));

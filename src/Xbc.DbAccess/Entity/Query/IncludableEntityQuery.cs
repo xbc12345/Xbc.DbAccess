@@ -1,6 +1,6 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {
@@ -19,6 +19,9 @@ namespace Xbc.DbAccess.Entity
         private readonly List<NavigationInclude> includes;
         private readonly NavigationInclude chainTip;// 导航链链尾节点（ThenInclude 挂载点）
 
+        // 各导航目标实体的引用列名清单缓存，列集随导航绑定恒定，同一查询对象多次枚举时复用
+        private readonly ConcurrentDictionary<NavigationInclude, List<string>> targetColumnNamesCache = new();
+
         protected override bool HasNavigations => true;
 
         /// <summary>
@@ -33,8 +36,9 @@ namespace Xbc.DbAccess.Entity
             List<(ColumnMetadata Column, bool Descending)> orderings = null,
             int? skip = null,
             int? take = null,
-            bool distinct = false)
-            : base(dbAccess, sql, parameters, orderings, skip, take, distinct)
+            bool distinct = false,
+            TableRef tableRef = null)
+            : base(dbAccess, sql, parameters, orderings, skip, take, distinct, tableRef)
         {
             this.includes = includes ?? throw new ArgumentNullException(nameof(includes));
             this.chainTip = chainTip ?? throw new ArgumentNullException(nameof(chainTip));
@@ -46,7 +50,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <typeparam name="TResult">导航属性类型。</typeparam>
         /// <param name="selector">导航属性选择器表达式。</param>
-        /// <returns>新的导航链查询实例。</returns>
         public IIncludableEntityQuery<T, TResult> Include<TResult>(Expression<Func<T, TResult>> selector)
         {
             Guard.ThrowIfNull(selector, nameof(selector));
@@ -59,7 +62,7 @@ namespace Xbc.DbAccess.Entity
             var existing = includes.FirstOrDefault(i => i.Parent == null && i.Path == newNavInclude.Path);
             if (existing != null)
                 return new IncludableEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters,
-                    new List<NavigationInclude>(includes), existing, orderings, skip, take, distinct);
+                    new List<NavigationInclude>(includes), existing, orderings, skip, take, distinct, tableRef);
 
             // 复制导航链并追加新导航
             var newNavIncludes = new List<NavigationInclude>(includes.Count + 1);
@@ -68,7 +71,7 @@ namespace Xbc.DbAccess.Entity
 
             // 创建新的导航链查询实例，链尾指向新追加的根导航
             return new IncludableEntityQuery<T, TResult>(dbAccess, originalSql, originalParameters,
-                newNavIncludes, newNavInclude, orderings, skip, take, distinct);
+                newNavIncludes, newNavInclude, orderings, skip, take, distinct, tableRef);
         }
 
         IIncludableEntityQuery<TEntity, TResult> IIncludableQueryDerivation.WithNextNavigation<TEntity, TResult>(LambdaExpression selector)
@@ -94,14 +97,14 @@ namespace Xbc.DbAccess.Entity
             var existing = includes.FirstOrDefault(i => i.Path == newNavInclude.Path);
             if (existing != null)
                 return new IncludableEntityQuery<TEntity, TResult>(dbAccess, originalSql, originalParameters,
-                    new List<NavigationInclude>(includes), existing, orderings, skip, take, distinct);
+                    new List<NavigationInclude>(includes), existing, orderings, skip, take, distinct, tableRef);
 
             var newNavIncludes = new List<NavigationInclude>(includes.Count + 1);
             newNavIncludes.AddRange(includes);
             newNavIncludes.Add(newNavInclude);
 
             return new IncludableEntityQuery<TEntity, TResult>(dbAccess, originalSql, originalParameters,
-                newNavIncludes, newNavInclude, orderings, skip, take, distinct);
+                newNavIncludes, newNavInclude, orderings, skip, take, distinct, tableRef);
         }
         #endregion
 
@@ -111,7 +114,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="entities">查询结果实体列表。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns></returns>
         protected override async Task PopulateNavigationsAsync(List<T> entities, CancellationToken cancellationToken)
         {
             if (entities == null || entities.Count == 0)
@@ -195,9 +197,9 @@ namespace Xbc.DbAccess.Entity
             var otherKeyCol = sqlDialect.QuoteIdentifier(nav.OtherKeyColumn.ColumnName);
             var relatedEntities = new List<object>();
 
-            // 显式映射列清单：目标实体的全部映射列（替代 SELECT *，未映射列不进入框架 SQL）；列集批间不变，循环外计算一次
-            var targetColumns = EntityMetadataCache.GetMetadata(nav.TargetType)
-                .GetQuotedColumnNames(dbAccess.ProviderFactory.SqlDialect);
+            // 显式映射列清单：目标实体的全部映射列（替代 SELECT *，未映射列不进入框架 SQL）；列集与导航绑定恒定，实例内缓存复用
+            var targetColumns = targetColumnNamesCache.GetOrAdd(include,
+                _ => nav.TargetEntityMetadata.GetQuotedColumnNames(sqlDialect));
 
             for (int i = 0; i < keyValues.Count; i += maxKeysPerBatch)
             {
@@ -206,8 +208,8 @@ namespace Xbc.DbAccess.Entity
                 // 直接构建参数与参数名列表，不走匿名对象参数化，避免每批次分配与反射开销；
                 // 参数名按批次内序号组合（如 @CustomerId_0），满批次间 SQL 文本相同，列名经分配器清洗
                 var allocator = new ParameterNameAllocator();
-                var parameters = new DbParameter[batchCount];
                 var parameterNames = new string[batchCount];
+                var parameters = new DbParameter[batchCount];
 
                 for (int j = 0; j < batchCount; j++)
                 {
@@ -240,7 +242,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <param name="entities">本方实体列表。</param>
         /// <param name="navigation">导航属性元数据。</param>
-        /// <returns>去重后的数据库域键值列表。</returns>
         private List<object> ExtractKeyValues(IReadOnlyList<object> entities, NavigationMetadata navigation)
         {
             // 去重集合 + 有序列表双结构：同一键值落入不同 IN 批次会取回重复关联行，
@@ -310,7 +311,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 去重：对查询结果整体做 DISTINCT，按全部映射列组合去重（与 EF Core 的 Distinct 一致）。
+        /// 去重：对查询结果整体做 DISTINCT，按全部结果列组合去重（与 EF Core 的 Distinct 一致）。
         /// </summary>
         public IIncludableEntityQuery<T, TPrevious> Distinct()
         {
@@ -322,7 +323,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         protected override EntityQueryBase<T> CreateDerived(List<(ColumnMetadata Column, bool Descending)> orderings, int? skip, int? take, bool distinct)
         {
-            return new IncludableEntityQuery<T, TPrevious>(dbAccess, originalSql, originalParameters, includes, chainTip, orderings, skip, take, distinct);
+            return new IncludableEntityQuery<T, TPrevious>(dbAccess, originalSql, originalParameters, includes, chainTip, orderings, skip, take, distinct, tableRef);
         }
         #endregion
     }

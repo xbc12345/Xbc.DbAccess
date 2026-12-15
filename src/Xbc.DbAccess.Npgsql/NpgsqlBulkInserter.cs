@@ -7,7 +7,7 @@ using System.Text;
 namespace Xbc.DbAccess.Npgsql
 {
     /// <summary>
-    /// PostgreSQL 原生 bulk 插入器，基于 COPY BINARY（<see cref="NpgsqlConnection.BeginBinaryImport(string)"/>）实现。
+    /// PostgreSQL 原生批量插入器，基于 COPY BINARY（<see cref="NpgsqlConnection.BeginBinaryImport(string)"/>）实现。
     /// <para>COPY 为单次流式写入语义，不支持分批与超时控制，<see cref="BulkInsertOptions"/> 的选项被静默忽略；
     /// 返回的行数由本实现按写入行数计数（与服务端实际写入行数一致）。</para>
     /// <para>列值按运行时类型映射为 <see cref="NpgsqlDbType"/> 写入；二进制 COPY 要求值类型与目标列类型精确匹配，
@@ -17,7 +17,7 @@ namespace Xbc.DbAccess.Npgsql
     public sealed class NpgsqlBulkInserter : IDbBulkInserter
     {
         /// <summary>
-        /// PostgreSQL 原生 bulk 插入器实例（无状态，全局复用；类型映射表为进程级缓存）。
+        /// PostgreSQL 原生批量插入器实例（无状态，全局复用；类型映射表为进程级缓存）。
         /// </summary>
         public static readonly NpgsqlBulkInserter Instance = new NpgsqlBulkInserter();
 
@@ -29,12 +29,12 @@ namespace Xbc.DbAccess.Npgsql
         }
 
         /// <summary>
-        /// 使用 COPY BINARY 执行 bulk 插入。
+        /// 使用 COPY BINARY 执行批量插入。
         /// </summary>
         /// <param name="connection">连接（<see cref="NpgsqlConnection"/>，已打开）。</param>
         /// <param name="transaction">事务（<see cref="NpgsqlTransaction"/>），参与调用方事务时非 null。</param>
-        /// <param name="context">bulk 插入上下文。</param>
-        /// <param name="options">bulk 插入选项（COPY 不支持，静默忽略）。</param>
+        /// <param name="context">批量插入上下文。</param>
+        /// <param name="options">批量插入选项（COPY 不支持，静默忽略）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
         public Task<long> InsertAsync(
@@ -49,11 +49,11 @@ namespace Xbc.DbAccess.Npgsql
 
             var npgsqlConnection = connection as NpgsqlConnection;
             if (npgsqlConnection == null)
-                throw new ArgumentException($"bulk 插入需要 PostgreSQL 连接，实际类型为 '{connection.GetType()}'。", nameof(connection));
+                throw new ArgumentException($"批量插入需要 PostgreSQL 连接，实际类型为 '{connection.GetType()}'。", nameof(connection));
 
             var npgsqlTransaction = transaction as NpgsqlTransaction;
             if (transaction != null && npgsqlTransaction == null)
-                throw new ArgumentException($"bulk 插入需要 PostgreSQL 事务，实际类型为 '{transaction.GetType()}'。", nameof(transaction));
+                throw new ArgumentException($"批量插入需要 PostgreSQL 事务，实际类型为 '{transaction.GetType()}'。", nameof(transaction));
 
             var copySql = BuildCopySql(context.Schema, context.TableName, context.Columns);
 
@@ -71,7 +71,7 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         /// <param name="npgsqlConnection">PostgreSQL 连接。</param>
         /// <param name="copySql">COPY 语句。</param>
-        /// <param name="context">bulk 插入上下文。</param>
+        /// <param name="context">批量插入上下文。</param>
         /// <param name="cancellationToken">取消令牌，在行间检查。</param>
         /// <returns>已写入的行数。</returns>
         private static long WriteRows(NpgsqlConnection npgsqlConnection, string copySql, BulkInsertContext context, CancellationToken cancellationToken)
@@ -106,7 +106,7 @@ namespace Xbc.DbAccess.Npgsql
         /// </summary>
         /// <param name="npgsqlConnection">PostgreSQL 连接。</param>
         /// <param name="copySql">COPY 语句。</param>
-        /// <param name="context">bulk 插入上下文。</param>
+        /// <param name="context">批量插入上下文。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         /// <returns>已写入的行数。</returns>
         private static async Task<long> InsertRowsAsync(NpgsqlConnection npgsqlConnection, string copySql, BulkInsertContext context, CancellationToken cancellationToken)
@@ -168,7 +168,7 @@ namespace Xbc.DbAccess.Npgsql
         {
             var npgsqlDbType = clrTypeMapCache.GetOrAdd(clrType, MapClrType);
             if (npgsqlDbType == null)
-                throw new NotSupportedException($"PostgreSQL 的 bulk 插入不支持 CLR 类型 '{clrType}'，请转换为受支持的数据库值类型。");
+                throw new NotSupportedException($"PostgreSQL 的批量插入不支持 CLR 类型 '{clrType}'，请转换为受支持的数据库值类型。");
 
             return npgsqlDbType.Value;
         }

@@ -11,9 +11,12 @@ namespace Xbc.DbAccess.Benchmarks
 {
     /// <summary>
     /// 流行 ORM 端到端对比基准：内存 SQLite 查 100 行，四方对照 Xbc / Dapper / EF Core / SqlSugar，覆盖窄表（5 列）/ 宽表（14 列）/ 超宽表（32 列）三种形态。
-    /// <para>Xbc（框架连接池）与 Dapper（常开连接）走 System.Data.SQLite 栈；
-    /// EF Core（DbContext 池 + AsNoTracking）与 SqlSugar（常开连接 + Ado.SqlQuery）走 Microsoft.Data.Sqlite 栈，均为各自官方推荐用法。</para>
-    /// <para>两个 SQLite 引擎实例各维护一个共享内存库（根连接常开保活），表结构与 100 行种子数据一致，衡量各 ORM 的查询管道与实体映射开销。</para>
+    /// <para>Xbc（框架连接池）、EF Core（DbContext 池 + AsNoTracking）与 SqlSugar（常开连接 + Ado.SqlQuery）走 Microsoft.Data.Sqlite 栈（各自官方推荐用法），
+    /// 共用同一 MDS 内存库；Dapper 主组走 System.Data.SQLite 栈（独立 SD 内存库）。</para>
+    /// <para>Dapper 另设 Microsoft.Data.Sqlite 对照组（Dapper(MDS)*）：同一 ORM 跑两个驱动栈可拆分"驱动差"与"ORM 差"，
+    /// 与 EF Core/SqlSugar 同栈对照才是公平的 ORM 管道比较（两个 SQLite 驱动的执行速度差异远大于 ORM 间差异）。</para>
+    /// <para>两个 SQLite 引擎实例（System.Data.SQLite 与 Microsoft.Data.Sqlite 各自独立 native 实例）各维护一个共享内存库（根连接常开保活），
+    /// 表结构与 100 行种子数据一致，衡量各 ORM 的查询管道与实体映射开销。</para>
     /// </summary>
     [MemoryDiagnoser]
     public class OrmComparisonBenchmarks
@@ -35,13 +38,14 @@ namespace Xbc.DbAccess.Benchmarks
         private System.Data.SQLite.SQLiteConnection sdDapperConnection;
         private SqliteConnection mdsRootConnection;
         private SqliteConnection mdsBackupConnection;
+        private SqliteConnection mdsDapperConnection;
         private IDbAccessFactory dbAccessFactory;
         private IDbAccess dbAccess;
         private ServiceProvider efProvider;
         private SqlSugarClient sugarClient;
 
         /// <summary>
-        /// 建库建表并准备种子数据：System.Data.SQLite 库供 Xbc/Dapper，Microsoft.Data.Sqlite 库供 EF Core/SqlSugar。
+        /// 建库建表并准备种子数据：System.Data.SQLite 库供 Dapper 主组，Microsoft.Data.Sqlite 库供 Xbc/EF Core/SqlSugar。
         /// <para>四方均按各自推荐用法使用常开/池化连接，避免连接建立成本掩盖查询管道差异。</para>
         /// </summary>
         [GlobalSetup]
@@ -57,10 +61,11 @@ namespace Xbc.DbAccess.Benchmarks
             sdDapperConnection = new System.Data.SQLite.SQLiteConnection(SdConnectionString);
             sdDapperConnection.Open();
 
-            // Xbc：启用连接池（框架推荐形态，连接复用方式与 EF/SqlSugar 常开连接一致）
+            // Xbc：启用连接池（框架推荐形态，连接复用方式与 EF/SqlSugar 常开连接一致）；
+            // 连接串指向 MDS 内存库——两个驱动是独立 native 引擎实例，同名内存库互不相通，SD 库对 MDS 连接是空库
             dbAccessFactory = new SqliteAccessFactory(new Xbc.DbAccess.DbConnectionOptions
             {
-                ConnectionString = SdConnectionString,
+                ConnectionString = MdsConnectionString,
                 PoolOptions = new Xbc.DbAccess.DbConnectionPoolOptions { Enabled = true }
             });
             dbAccess = dbAccessFactory.Create();
@@ -71,6 +76,10 @@ namespace Xbc.DbAccess.Benchmarks
             SeedMdsDatabase();
             mdsBackupConnection = new SqliteConnection(MdsConnectionString);
             mdsBackupConnection.Open();
+
+            // Dapper（MDS 对照组）：与 EF Core/SqlSugar 同走 Microsoft.Data.Sqlite 栈
+            mdsDapperConnection = new SqliteConnection(MdsConnectionString);
+            mdsDapperConnection.Open();
 
             // EF Core：DbContext 池 + 常开连接（官方推荐性能姿势）
             var services = new ServiceCollection();
@@ -97,6 +106,7 @@ namespace Xbc.DbAccess.Benchmarks
             dbAccess.Dispose();
             dbAccessFactory.Dispose();
             sdDapperConnection.Dispose();
+            mdsDapperConnection.Dispose();
             mdsBackupConnection.Dispose();
             mdsRootConnection.Dispose();
             sdRootConnection.Dispose();
@@ -130,6 +140,12 @@ namespace Xbc.DbAccess.Benchmarks
         {
             return sugarClient.Ado.SqlQuery<BenchmarkEntities.NarrowEntity>(NarrowSql);
         }
+
+        [Benchmark(Description = "Dapper(MDS) 窄表100行")]
+        public List<BenchmarkEntities.NarrowEntity> DapperMds_Narrow_100()
+        {
+            return mdsDapperConnection.Query<BenchmarkEntities.NarrowEntity>(NarrowSql).ToList();
+        }
         #endregion
 
         #region 宽表查询
@@ -160,6 +176,12 @@ namespace Xbc.DbAccess.Benchmarks
         {
             return sugarClient.Ado.SqlQuery<BenchmarkEntities.WideEntity>(WideSql);
         }
+
+        [Benchmark(Description = "Dapper(MDS) 宽表100行")]
+        public List<BenchmarkEntities.WideEntity> DapperMds_Wide_100()
+        {
+            return mdsDapperConnection.Query<BenchmarkEntities.WideEntity>(WideSql).ToList();
+        }
         #endregion
 
         #region 超宽表查询
@@ -189,6 +211,12 @@ namespace Xbc.DbAccess.Benchmarks
         public List<BenchmarkEntities.UltraWideEntity> SqlSugar_UltraWide_100()
         {
             return sugarClient.Ado.SqlQuery<BenchmarkEntities.UltraWideEntity>(UltraWideSql);
+        }
+
+        [Benchmark(Description = "Dapper(MDS) 超宽表100行")]
+        public List<BenchmarkEntities.UltraWideEntity> DapperMds_UltraWide_100()
+        {
+            return mdsDapperConnection.Query<BenchmarkEntities.UltraWideEntity>(UltraWideSql).ToList();
         }
         #endregion
 

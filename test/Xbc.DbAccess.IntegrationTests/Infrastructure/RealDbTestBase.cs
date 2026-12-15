@@ -1,4 +1,4 @@
-using Xbc.DbAccess.MySql;
+﻿using Xbc.DbAccess.MySql;
 using Xbc.DbAccess.Npgsql;
 using Xbc.DbAccess.Oracle;
 using Xbc.DbAccess.Sqlite;
@@ -47,7 +47,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             return Dialect switch
             {
                 RealDbDialect.PgSql => new NpgsqlAccessFactory(options),
-                RealDbDialect.SqlServer => new SqlAccessFactory(options),
+                RealDbDialect.SqlServer => new SqlServerAccessFactory(options),
                 RealDbDialect.MySql => new MySqlAccessFactory(options),
                 RealDbDialect.Oracle => new OracleAccessFactory(options),
                 RealDbDialect.Sqlite => new SqliteAccessFactory(options),
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             Factory = dialect switch
             {
                 RealDbDialect.PgSql => new NpgsqlAccessFactory(connectionOptions),
-                RealDbDialect.SqlServer => new SqlAccessFactory(connectionOptions),
+                RealDbDialect.SqlServer => new SqlServerAccessFactory(connectionOptions),
                 RealDbDialect.MySql => new MySqlAccessFactory(connectionOptions),
                 RealDbDialect.Oracle => new OracleAccessFactory(connectionOptions),
                 RealDbDialect.Sqlite => new SqliteAccessFactory(connectionOptions),

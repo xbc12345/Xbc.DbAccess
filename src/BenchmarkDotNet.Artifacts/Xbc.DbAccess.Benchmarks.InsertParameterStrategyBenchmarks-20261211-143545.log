@@ -1,0 +1,534 @@
+// Validating benchmarks:
+// ***** BenchmarkRunner: Start   *****
+// ***** Found 4 benchmark(s) in total *****
+// ***** Building 1 exe(s) in Parallel: Start   *****
+// start dotnet  restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\obj\Release\net8.0/" /p:OutDir="D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0/" /p:OutputPath="D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0/" in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804
+// command took 5.9 sec and exited with 0
+// start dotnet  build -c Release --no-restore /p:UseSharedCompilation=false /p:BuildInParallel=false /m:1 /p:Deterministic=true /p:Optimize=true /p:IntermediateOutputPath="D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\obj\Release\net8.0/" /p:OutDir="D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0/" /p:OutputPath="D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0/" --output "D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0/" in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804
+// command took 10.13 sec and exited with 0
+// ***** Done, took 00:00:16 (16.82 sec)   *****
+// Found 4 benchmarks:
+//   InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+//   InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+//   InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+//   InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet ce1dbb22-a49e-4bad-845b-a5e0b9d91804.dll --anonymousPipes 2436 1260 --benchmarkName "Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks.EveryRowNewParameters(Rows: 10000)" --job "InvocationCount=1, UnrollFactor=1" --benchmarkId 0 in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-QNNWWZ(InvocationCount=1, UnrollFactor=1)
+
+OverheadJitting  1: 1 op, 113400.00 ns, 113.4000 us/op
+WorkloadJitting  1: 1 op, 42016200.00 ns, 42.0162 ms/op
+
+OverheadWarmup   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   2: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadWarmup   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   4: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   5: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   6: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual   2: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual   3: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual   4: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   7: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   8: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   9: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  10: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  11: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  12: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  13: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  14: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  15: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  16: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  17: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual  18: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadActual  19: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  20: 1 op, 300.00 ns, 300.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 39963600.00 ns, 39.9636 ms/op
+WorkloadWarmup   2: 1 op, 46594700.00 ns, 46.5947 ms/op
+WorkloadWarmup   3: 1 op, 37201400.00 ns, 37.2014 ms/op
+WorkloadWarmup   4: 1 op, 40213600.00 ns, 40.2136 ms/op
+WorkloadWarmup   5: 1 op, 39996200.00 ns, 39.9962 ms/op
+WorkloadWarmup   6: 1 op, 36545800.00 ns, 36.5458 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 49013300.00 ns, 49.0133 ms/op
+WorkloadActual   2: 1 op, 47934100.00 ns, 47.9341 ms/op
+WorkloadActual   3: 1 op, 45155600.00 ns, 45.1556 ms/op
+WorkloadActual   4: 1 op, 46382900.00 ns, 46.3829 ms/op
+WorkloadActual   5: 1 op, 65803600.00 ns, 65.8036 ms/op
+WorkloadActual   6: 1 op, 63341800.00 ns, 63.3418 ms/op
+WorkloadActual   7: 1 op, 61261300.00 ns, 61.2613 ms/op
+WorkloadActual   8: 1 op, 55113500.00 ns, 55.1135 ms/op
+WorkloadActual   9: 1 op, 27501700.00 ns, 27.5017 ms/op
+WorkloadActual  10: 1 op, 21304400.00 ns, 21.3044 ms/op
+WorkloadActual  11: 1 op, 19855300.00 ns, 19.8553 ms/op
+WorkloadActual  12: 1 op, 21485700.00 ns, 21.4857 ms/op
+WorkloadActual  13: 1 op, 20818900.00 ns, 20.8189 ms/op
+WorkloadActual  14: 1 op, 20391900.00 ns, 20.3919 ms/op
+WorkloadActual  15: 1 op, 20072500.00 ns, 20.0725 ms/op
+WorkloadActual  16: 1 op, 19408800.00 ns, 19.4088 ms/op
+WorkloadActual  17: 1 op, 19582100.00 ns, 19.5821 ms/op
+WorkloadActual  18: 1 op, 19760000.00 ns, 19.7600 ms/op
+WorkloadActual  19: 1 op, 19700500.00 ns, 19.7005 ms/op
+WorkloadActual  20: 1 op, 21252000.00 ns, 21.2520 ms/op
+WorkloadActual  21: 1 op, 20756800.00 ns, 20.7568 ms/op
+WorkloadActual  22: 1 op, 20772300.00 ns, 20.7723 ms/op
+WorkloadActual  23: 1 op, 20014800.00 ns, 20.0148 ms/op
+WorkloadActual  24: 1 op, 21350100.00 ns, 21.3501 ms/op
+WorkloadActual  25: 1 op, 20534800.00 ns, 20.5348 ms/op
+WorkloadActual  26: 1 op, 20713800.00 ns, 20.7138 ms/op
+WorkloadActual  27: 1 op, 21190200.00 ns, 21.1902 ms/op
+WorkloadActual  28: 1 op, 21304100.00 ns, 21.3041 ms/op
+WorkloadActual  29: 1 op, 21110900.00 ns, 21.1109 ms/op
+WorkloadActual  30: 1 op, 20161900.00 ns, 20.1619 ms/op
+WorkloadActual  31: 1 op, 20234400.00 ns, 20.2344 ms/op
+WorkloadActual  32: 1 op, 20079000.00 ns, 20.0790 ms/op
+WorkloadActual  33: 1 op, 20213700.00 ns, 20.2137 ms/op
+WorkloadActual  34: 1 op, 20182400.00 ns, 20.1824 ms/op
+WorkloadActual  35: 1 op, 19796600.00 ns, 19.7966 ms/op
+WorkloadActual  36: 1 op, 23100200.00 ns, 23.1002 ms/op
+WorkloadActual  37: 1 op, 20296500.00 ns, 20.2965 ms/op
+WorkloadActual  38: 1 op, 20193100.00 ns, 20.1931 ms/op
+WorkloadActual  39: 1 op, 20424600.00 ns, 20.4246 ms/op
+WorkloadActual  40: 1 op, 20244600.00 ns, 20.2446 ms/op
+WorkloadActual  41: 1 op, 20054400.00 ns, 20.0544 ms/op
+WorkloadActual  42: 1 op, 20216600.00 ns, 20.2166 ms/op
+WorkloadActual  43: 1 op, 20421900.00 ns, 20.4219 ms/op
+WorkloadActual  44: 1 op, 20369000.00 ns, 20.3690 ms/op
+WorkloadActual  45: 1 op, 19687200.00 ns, 19.6872 ms/op
+WorkloadActual  46: 1 op, 20081200.00 ns, 20.0812 ms/op
+WorkloadActual  47: 1 op, 19773200.00 ns, 19.7732 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 21304000.00 ns, 21.3040 ms/op
+WorkloadResult   2: 1 op, 19854900.00 ns, 19.8549 ms/op
+WorkloadResult   3: 1 op, 21485300.00 ns, 21.4853 ms/op
+WorkloadResult   4: 1 op, 20818500.00 ns, 20.8185 ms/op
+WorkloadResult   5: 1 op, 20391500.00 ns, 20.3915 ms/op
+WorkloadResult   6: 1 op, 20072100.00 ns, 20.0721 ms/op
+WorkloadResult   7: 1 op, 19408400.00 ns, 19.4084 ms/op
+WorkloadResult   8: 1 op, 19581700.00 ns, 19.5817 ms/op
+WorkloadResult   9: 1 op, 19759600.00 ns, 19.7596 ms/op
+WorkloadResult  10: 1 op, 19700100.00 ns, 19.7001 ms/op
+WorkloadResult  11: 1 op, 21251600.00 ns, 21.2516 ms/op
+WorkloadResult  12: 1 op, 20756400.00 ns, 20.7564 ms/op
+WorkloadResult  13: 1 op, 20771900.00 ns, 20.7719 ms/op
+WorkloadResult  14: 1 op, 20014400.00 ns, 20.0144 ms/op
+WorkloadResult  15: 1 op, 21349700.00 ns, 21.3497 ms/op
+WorkloadResult  16: 1 op, 20534400.00 ns, 20.5344 ms/op
+WorkloadResult  17: 1 op, 20713400.00 ns, 20.7134 ms/op
+WorkloadResult  18: 1 op, 21189800.00 ns, 21.1898 ms/op
+WorkloadResult  19: 1 op, 21303700.00 ns, 21.3037 ms/op
+WorkloadResult  20: 1 op, 21110500.00 ns, 21.1105 ms/op
+WorkloadResult  21: 1 op, 20161500.00 ns, 20.1615 ms/op
+WorkloadResult  22: 1 op, 20234000.00 ns, 20.2340 ms/op
+WorkloadResult  23: 1 op, 20078600.00 ns, 20.0786 ms/op
+WorkloadResult  24: 1 op, 20213300.00 ns, 20.2133 ms/op
+WorkloadResult  25: 1 op, 20182000.00 ns, 20.1820 ms/op
+WorkloadResult  26: 1 op, 19796200.00 ns, 19.7962 ms/op
+WorkloadResult  27: 1 op, 23099800.00 ns, 23.0998 ms/op
+WorkloadResult  28: 1 op, 20296100.00 ns, 20.2961 ms/op
+WorkloadResult  29: 1 op, 20192700.00 ns, 20.1927 ms/op
+WorkloadResult  30: 1 op, 20424200.00 ns, 20.4242 ms/op
+WorkloadResult  31: 1 op, 20244200.00 ns, 20.2442 ms/op
+WorkloadResult  32: 1 op, 20054000.00 ns, 20.0540 ms/op
+WorkloadResult  33: 1 op, 20216200.00 ns, 20.2162 ms/op
+WorkloadResult  34: 1 op, 20421500.00 ns, 20.4215 ms/op
+WorkloadResult  35: 1 op, 20368600.00 ns, 20.3686 ms/op
+WorkloadResult  36: 1 op, 19686800.00 ns, 19.6868 ms/op
+WorkloadResult  37: 1 op, 20080800.00 ns, 20.0808 ms/op
+WorkloadResult  38: 1 op, 19772800.00 ns, 19.7728 ms/op
+// GC:  1 0 0 26240976 1
+// Threading:  0 0 1
+
+// AfterAll
+// Benchmark Process 46564 has exited with code 0.
+
+Mean = 20.445 ms, StdErr = 0.114 ms (0.56%), N = 38, StdDev = 0.704 ms
+Min = 19.408 ms, Q1 = 20.059 ms, Median = 20.239 ms, Q3 = 20.768 ms, Max = 23.100 ms
+IQR = 0.710 ms, LowerFence = 18.994 ms, UpperFence = 21.832 ms
+ConfidenceInterval = [20.037 ms; 20.852 ms] (CI 99.9%), Margin = 0.408 ms (2.00% of Mean)
+Skewness = 1.45, Kurtosis = 6.1, MValue = 2.24
+
+// ** Remained 3 (75.0%) benchmark(s) to run. Estimated finish 2026-12-11 14:36 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet ce1dbb22-a49e-4bad-845b-a5e0b9d91804.dll --anonymousPipes 1296 2436 --benchmarkName "Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks.ReuseParameters(Rows: 10000)" --job "InvocationCount=1, UnrollFactor=1" --benchmarkId 1 in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-UBGAZB(InvocationCount=1, UnrollFactor=1)
+
+OverheadJitting  1: 1 op, 112800.00 ns, 112.8000 us/op
+WorkloadJitting  1: 1 op, 34301600.00 ns, 34.3016 ms/op
+
+OverheadWarmup   1: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadWarmup   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   3: 1 op, 200.00 ns, 200.0000 ns/op
+OverheadWarmup   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadWarmup   7: 1 op, 300.00 ns, 300.0000 ns/op
+
+OverheadActual   1: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   2: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   3: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   4: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   5: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   6: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   7: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   8: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual   9: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  10: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual  11: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  12: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual  13: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  14: 1 op, 400.00 ns, 400.0000 ns/op
+OverheadActual  15: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual  16: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual  17: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  18: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  19: 1 op, 300.00 ns, 300.0000 ns/op
+OverheadActual  20: 1 op, 300.00 ns, 300.0000 ns/op
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: Must add values for the following parameters: 
+   at Microsoft.Data.Sqlite.SqliteCommand.GetStatements()+MoveNext()
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteNonQuery()
+   at Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks.ReuseParameters() in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\InsertParameterStrategyBenchmarks.cs:line 152
+   at BenchmarkDotNet.Autogenerated.Runnable_1.WorkloadActionUnroll(Int64 invokeCount) in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\ce1dbb22-a49e-4bad-845b-a5e0b9d91804.notcs:line 435
+   at BenchmarkDotNet.Engines.Engine.Measure(Action`1 action, Int64 invokeCount)
+   at BenchmarkDotNet.Engines.Engine.RunIteration(IterationData data)
+   at BenchmarkDotNet.Engines.EngineStage.RunIteration(IterationMode mode, IterationStage stage, Int32 index, Int64 invokeCount, Int32 unrollFactor)
+   at BenchmarkDotNet.Engines.EngineStage.Run(IStoppingCriteria criteria, Int64 invokeCount, IterationMode mode, IterationStage stage, Int32 unrollFactor)
+   at BenchmarkDotNet.Engines.EngineWarmupStage.Run(Int64 invokeCount, IterationMode iterationMode, Int32 unrollFactor, RunStrategy runStrategy)
+   at BenchmarkDotNet.Engines.EngineWarmupStage.RunWorkload(Int64 invokeCount, Int32 unrollFactor, RunStrategy runStrategy)
+   at BenchmarkDotNet.Engines.Engine.Run()
+   at BenchmarkDotNet.Autogenerated.Runnable_1.Run(IHost host, String benchmarkName) in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\ce1dbb22-a49e-4bad-845b-a5e0b9d91804.notcs:line 342
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.MethodBase.Invoke(Object obj, Object[] parameters)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\ce1dbb22-a49e-4bad-845b-a5e0b9d91804.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 20840 has exited with code -1.
+
+// ** Remained 2 (50.0%) benchmark(s) to run. Estimated finish 2026-12-11 14:36 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet ce1dbb22-a49e-4bad-845b-a5e0b9d91804.dll --anonymousPipes 2228 1560 --benchmarkName "Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks.EveryRowNewParameters(Rows: 50000)" --job "InvocationCount=1, UnrollFactor=1" --benchmarkId 2 in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-IXDCIL(InvocationCount=1, UnrollFactor=1)
+
+OverheadJitting  1: 1 op, 120200.00 ns, 120.2000 us/op
+WorkloadJitting  1: 1 op, 188948100.00 ns, 188.9481 ms/op
+
+OverheadWarmup   1: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadWarmup   2: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadWarmup   3: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadWarmup   4: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadWarmup   5: 1 op, 600.00 ns, 600.0000 ns/op
+
+OverheadActual   1: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   2: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual   3: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   4: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual   5: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   6: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual   7: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual   8: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual   9: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual  10: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  11: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual  12: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual  13: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadActual  14: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  15: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadActual  16: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  17: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  18: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual  19: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual  20: 1 op, 800.00 ns, 800.0000 ns/op
+
+WorkloadWarmup   1: 1 op, 238863800.00 ns, 238.8638 ms/op
+WorkloadWarmup   2: 1 op, 288583600.00 ns, 288.5836 ms/op
+WorkloadWarmup   3: 1 op, 97644000.00 ns, 97.6440 ms/op
+WorkloadWarmup   4: 1 op, 106259700.00 ns, 106.2597 ms/op
+WorkloadWarmup   5: 1 op, 102104100.00 ns, 102.1041 ms/op
+WorkloadWarmup   6: 1 op, 98553900.00 ns, 98.5539 ms/op
+
+// BeforeActualRun
+WorkloadActual   1: 1 op, 97720400.00 ns, 97.7204 ms/op
+WorkloadActual   2: 1 op, 98753100.00 ns, 98.7531 ms/op
+WorkloadActual   3: 1 op, 98662900.00 ns, 98.6629 ms/op
+WorkloadActual   4: 1 op, 98884300.00 ns, 98.8843 ms/op
+WorkloadActual   5: 1 op, 100900700.00 ns, 100.9007 ms/op
+WorkloadActual   6: 1 op, 96711700.00 ns, 96.7117 ms/op
+WorkloadActual   7: 1 op, 96263600.00 ns, 96.2636 ms/op
+WorkloadActual   8: 1 op, 99829000.00 ns, 99.8290 ms/op
+WorkloadActual   9: 1 op, 99847800.00 ns, 99.8478 ms/op
+WorkloadActual  10: 1 op, 98234600.00 ns, 98.2346 ms/op
+WorkloadActual  11: 1 op, 101404800.00 ns, 101.4048 ms/op
+WorkloadActual  12: 1 op, 99206400.00 ns, 99.2064 ms/op
+WorkloadActual  13: 1 op, 105613500.00 ns, 105.6135 ms/op
+WorkloadActual  14: 1 op, 102847700.00 ns, 102.8477 ms/op
+WorkloadActual  15: 1 op, 99529900.00 ns, 99.5299 ms/op
+WorkloadActual  16: 1 op, 104501600.00 ns, 104.5016 ms/op
+WorkloadActual  17: 1 op, 101435000.00 ns, 101.4350 ms/op
+WorkloadActual  18: 1 op, 99626900.00 ns, 99.6269 ms/op
+WorkloadActual  19: 1 op, 99898200.00 ns, 99.8982 ms/op
+
+// AfterActualRun
+WorkloadResult   1: 1 op, 97719700.00 ns, 97.7197 ms/op
+WorkloadResult   2: 1 op, 98752400.00 ns, 98.7524 ms/op
+WorkloadResult   3: 1 op, 98662200.00 ns, 98.6622 ms/op
+WorkloadResult   4: 1 op, 98883600.00 ns, 98.8836 ms/op
+WorkloadResult   5: 1 op, 100900000.00 ns, 100.9000 ms/op
+WorkloadResult   6: 1 op, 96711000.00 ns, 96.7110 ms/op
+WorkloadResult   7: 1 op, 96262900.00 ns, 96.2629 ms/op
+WorkloadResult   8: 1 op, 99828300.00 ns, 99.8283 ms/op
+WorkloadResult   9: 1 op, 99847100.00 ns, 99.8471 ms/op
+WorkloadResult  10: 1 op, 98233900.00 ns, 98.2339 ms/op
+WorkloadResult  11: 1 op, 101404100.00 ns, 101.4041 ms/op
+WorkloadResult  12: 1 op, 99205700.00 ns, 99.2057 ms/op
+WorkloadResult  13: 1 op, 102847000.00 ns, 102.8470 ms/op
+WorkloadResult  14: 1 op, 99529200.00 ns, 99.5292 ms/op
+WorkloadResult  15: 1 op, 104500900.00 ns, 104.5009 ms/op
+WorkloadResult  16: 1 op, 101434300.00 ns, 101.4343 ms/op
+WorkloadResult  17: 1 op, 99626200.00 ns, 99.6262 ms/op
+WorkloadResult  18: 1 op, 99897500.00 ns, 99.8975 ms/op
+// GC:  6 0 0 131200976 1
+// Threading:  0 0 1
+
+// AfterAll
+// Benchmark Process 33564 has exited with code 0.
+
+Mean = 99.680 ms, StdErr = 0.479 ms (0.48%), N = 18, StdDev = 2.031 ms
+Min = 96.263 ms, Q1 = 98.685 ms, Median = 99.578 ms, Q3 = 100.649 ms, Max = 104.501 ms
+IQR = 1.965 ms, LowerFence = 95.738 ms, UpperFence = 103.596 ms
+ConfidenceInterval = [97.782 ms; 101.578 ms] (CI 99.9%), Margin = 1.898 ms (1.90% of Mean)
+Skewness = 0.51, Kurtosis = 2.93, MValue = 2
+
+// ** Remained 1 (25.0%) benchmark(s) to run. Estimated finish 2026-12-11 14:36 (0h 0m from now) **
+Setup power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// **************************
+// Benchmark: InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+// *** Execute ***
+// Launch: 1 / 1
+// Execute: dotnet ce1dbb22-a49e-4bad-845b-a5e0b9d91804.dll --anonymousPipes 1184 2132 --benchmarkName "Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks.ReuseParameters(Rows: 50000)" --job "InvocationCount=1, UnrollFactor=1" --benchmarkId 3 in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\bin\Release\net8.0
+// BeforeAnythingElse
+
+// Benchmark Process Environment Information:
+// BenchmarkDotNet v0.14.0
+// Runtime=.NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2
+// GC=Concurrent Workstation
+// HardwareIntrinsics=AVX2,AES,BMI1,BMI2,FMA,LZCNT,PCLMUL,POPCNT,AvxVnni,SERIALIZE VectorSize=256
+// Job: Job-LDZWFB(InvocationCount=1, UnrollFactor=1)
+
+OverheadJitting  1: 1 op, 122600.00 ns, 122.6000 us/op
+WorkloadJitting  1: 1 op, 149298600.00 ns, 149.2986 ms/op
+
+OverheadWarmup   1: 1 op, 500.00 ns, 500.0000 ns/op
+OverheadWarmup   2: 1 op, 1300.00 ns, 1.3000 us/op
+OverheadWarmup   3: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadWarmup   4: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadWarmup   5: 1 op, 700.00 ns, 700.0000 ns/op
+
+OverheadActual   1: 1 op, 1200.00 ns, 1.2000 us/op
+OverheadActual   2: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadActual   3: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   4: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual   5: 1 op, 1300.00 ns, 1.3000 us/op
+OverheadActual   6: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual   7: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadActual   8: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual   9: 1 op, 1200.00 ns, 1.2000 us/op
+OverheadActual  10: 1 op, 700.00 ns, 700.0000 ns/op
+OverheadActual  11: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual  12: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual  13: 1 op, 900.00 ns, 900.0000 ns/op
+OverheadActual  14: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadActual  15: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual  16: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual  17: 1 op, 600.00 ns, 600.0000 ns/op
+OverheadActual  18: 1 op, 1000.00 ns, 1.0000 us/op
+OverheadActual  19: 1 op, 800.00 ns, 800.0000 ns/op
+OverheadActual  20: 1 op, 700.00 ns, 700.0000 ns/op
+
+
+System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation.
+ ---> System.InvalidOperationException: Must add values for the following parameters: 
+   at Microsoft.Data.Sqlite.SqliteCommand.GetStatements()+MoveNext()
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteNonQuery()
+   at Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks.ReuseParameters() in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\InsertParameterStrategyBenchmarks.cs:line 152
+   at BenchmarkDotNet.Autogenerated.Runnable_3.WorkloadActionUnroll(Int64 invokeCount) in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\ce1dbb22-a49e-4bad-845b-a5e0b9d91804.notcs:line 761
+   at BenchmarkDotNet.Engines.Engine.Measure(Action`1 action, Int64 invokeCount)
+   at BenchmarkDotNet.Engines.Engine.RunIteration(IterationData data)
+   at BenchmarkDotNet.Engines.EngineStage.RunIteration(IterationMode mode, IterationStage stage, Int32 index, Int64 invokeCount, Int32 unrollFactor)
+   at BenchmarkDotNet.Engines.EngineStage.Run(IStoppingCriteria criteria, Int64 invokeCount, IterationMode mode, IterationStage stage, Int32 unrollFactor)
+   at BenchmarkDotNet.Engines.EngineWarmupStage.Run(Int64 invokeCount, IterationMode iterationMode, Int32 unrollFactor, RunStrategy runStrategy)
+   at BenchmarkDotNet.Engines.EngineWarmupStage.RunWorkload(Int64 invokeCount, Int32 unrollFactor, RunStrategy runStrategy)
+   at BenchmarkDotNet.Engines.Engine.Run()
+   at BenchmarkDotNet.Autogenerated.Runnable_3.Run(IHost host, String benchmarkName) in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\ce1dbb22-a49e-4bad-845b-a5e0b9d91804.notcs:line 668
+   at System.RuntimeMethodHandle.InvokeMethod(Object target, Void** arguments, Signature sig, Boolean isConstructor)
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   --- End of inner exception stack trace ---
+   at System.Reflection.MethodBaseInvoker.InvokeDirectByRefWithFewArgs(Object obj, Span`1 copyOfArgs, BindingFlags invokeAttr)
+   at System.Reflection.MethodBaseInvoker.InvokeWithFewArgs(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.MethodBase.Invoke(Object obj, Object[] parameters)
+   at BenchmarkDotNet.Autogenerated.UniqueProgramName.AfterAssemblyLoadingAttached(String[] args) in D:\Workspace\Xbc\Xbc.DbAccess\test\Xbc.DbAccess.Benchmarks\bin\Release\net8.0\ce1dbb22-a49e-4bad-845b-a5e0b9d91804\ce1dbb22-a49e-4bad-845b-a5e0b9d91804.notcs:line 57
+// AfterAll
+No Workload Results were obtained from the run.
+// Benchmark Process 14180 has exited with code -1.
+
+// ** Remained 0 (0.0%) benchmark(s) to run. Estimated finish 2026-12-11 14:36 (0h 0m from now) **
+Successfully reverted power plan (GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c FriendlyName: 高性能)
+// ***** BenchmarkRunner: Finish  *****
+
+// * Export *
+  BenchmarkDotNet.Artifacts\results\Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks-report.csv
+  BenchmarkDotNet.Artifacts\results\Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks-report-github.md
+  BenchmarkDotNet.Artifacts\results\Xbc.DbAccess.Benchmarks.InsertParameterStrategyBenchmarks-report.html
+
+// * Detailed results *
+InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+Runtime = .NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2; GC = Concurrent Workstation
+Mean = 20.445 ms, StdErr = 0.114 ms (0.56%), N = 38, StdDev = 0.704 ms
+Min = 19.408 ms, Q1 = 20.059 ms, Median = 20.239 ms, Q3 = 20.768 ms, Max = 23.100 ms
+IQR = 0.710 ms, LowerFence = 18.994 ms, UpperFence = 21.832 ms
+ConfidenceInterval = [20.037 ms; 20.852 ms] (CI 99.9%), Margin = 0.408 ms (2.00% of Mean)
+Skewness = 1.45, Kurtosis = 6.1, MValue = 2.24
+-------------------- Histogram --------------------
+[19.357 ms ; 20.000 ms) | @@@@@@@@
+[20.000 ms ; 20.549 ms) | @@@@@@@@@@@@@@@@@@
+[20.549 ms ; 21.305 ms) | @@@@@@@@@
+[21.305 ms ; 22.242 ms) | @@
+[22.242 ms ; 22.825 ms) | 
+[22.825 ms ; 23.374 ms) | @
+---------------------------------------------------
+
+InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+Runtime = .NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2; GC = Concurrent Workstation
+There are not any results runs
+
+InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+Runtime = .NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2; GC = Concurrent Workstation
+Mean = 99.680 ms, StdErr = 0.479 ms (0.48%), N = 18, StdDev = 2.031 ms
+Min = 96.263 ms, Q1 = 98.685 ms, Median = 99.578 ms, Q3 = 100.649 ms, Max = 104.501 ms
+IQR = 1.965 ms, LowerFence = 95.738 ms, UpperFence = 103.596 ms
+ConfidenceInterval = [97.782 ms; 101.578 ms] (CI 99.9%), Margin = 1.898 ms (1.90% of Mean)
+Skewness = 0.51, Kurtosis = 2.93, MValue = 2
+-------------------- Histogram --------------------
+[ 95.974 ms ;  98.049 ms) | @@@
+[ 98.049 ms ; 100.855 ms) | @@@@@@@@@@
+[100.855 ms ; 105.518 ms) | @@@@@
+---------------------------------------------------
+
+InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+Runtime = .NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2; GC = Concurrent Workstation
+There are not any results runs
+
+// * Summary *
+
+BenchmarkDotNet v0.14.0, Windows 11 (10.0.26300.10248)
+Unknown processor
+.NET SDK 8.0.300
+  [Host]     : .NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2
+  Job-PIMLHX : .NET 8.0.5 (8.0.524.21615), X64 RyuJIT AVX2
+
+InvocationCount=1  UnrollFactor=1  
+
+| Method                 | Rows  | Mean     | Error    | StdDev   | Ratio | RatioSD | Gen0      | Allocated | Alloc Ratio |
+|----------------------- |------ |---------:|---------:|---------:|------:|--------:|----------:|----------:|------------:|
+| 每行新建参数（Clear+AddRange） | 10000 | 20.44 ms | 0.408 ms | 0.704 ms |  1.00 |    0.05 | 1000.0000 |  25.03 MB |        1.00 |
+| 复用参数（行间仅改Value）        | 10000 |       NA |       NA |       NA |     ? |       ? |        NA |        NA |           ? |
+|                        |       |          |          |          |       |         |           |           |             |
+| 每行新建参数（Clear+AddRange） | 50000 | 99.68 ms | 1.898 ms | 2.031 ms |  1.00 |    0.03 | 6000.0000 | 125.12 MB |        1.00 |
+| 复用参数（行间仅改Value）        | 50000 |       NA |       NA |       NA |     ? |       ? |        NA |        NA |           ? |
+
+Benchmarks with issues:
+  InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=10000]
+  InsertParameterStrategyBenchmarks.复用参数（行间仅改Value）: Job-PIMLHX(InvocationCount=1, UnrollFactor=1) [Rows=50000]
+
+// * Warnings *
+Environment
+  Summary -> Detected error exit code from one of the benchmarks. It might be caused by following antivirus software:
+        - 腾讯电脑管家系统防护 (d:\Program Files (x86)\Tencent\QQPCMgr\17.8.27854.209\QQPCMgr.exe)
+        - Lenovo Anti-Virus powered by Huorong Security (C:\Program Files (x86)\Lenovo\PCManager\5.1.210.10222\Security\x64\wsctrl11.exe)
+        - Windows Defender (windowsdefender://)
+Use InProcessEmitToolchain or InProcessNoEmitToolchain to avoid new process creation.
+
+MinIterationTime
+  InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: InvocationCount=1, UnrollFactor=1 -> The minimum observed iteration time is 19.409ms which is very small. It's recommended to increase it to at least 100ms using more operations.
+  InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: InvocationCount=1, UnrollFactor=1 -> The minimum observed iteration time is 96.264ms which is very small. It's recommended to increase it to at least 100ms using more operations.
+BaselineCustomAnalyzer
+  Summary -> A question mark '?' symbol indicates that it was not possible to compute the (Ratio, RatioSD, Alloc Ratio) column(s) because the baseline value is too close to zero.
+
+// * Hints *
+Outliers
+  InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: InvocationCount=1, UnrollFactor=1 -> 9 outliers were removed (27.50 ms..65.80 ms)
+  InsertParameterStrategyBenchmarks.每行新建参数（Clear+AddRange）: InvocationCount=1, UnrollFactor=1 -> 1 outlier  was  removed (105.61 ms)
+
+// * Legends *
+  Rows        : Value of the 'Rows' parameter
+  Mean        : Arithmetic mean of all measurements
+  Error       : Half of 99.9% confidence interval
+  StdDev      : Standard deviation of all measurements
+  Ratio       : Mean of the ratio distribution ([Current]/[Baseline])
+  RatioSD     : Standard deviation of the ratio distribution ([Current]/[Baseline])
+  Gen0        : GC Generation 0 collects per 1000 operations
+  Allocated   : Allocated memory per single operation (managed only, inclusive, 1KB = 1024B)
+  Alloc Ratio : Allocated memory ratio distribution ([Current]/[Baseline])
+  1 ms        : 1 Millisecond (0.001 sec)
+
+// * Diagnostic Output - MemoryDiagnoser *
+
+
+// ***** BenchmarkRunner: End *****
+Run time: 00:00:09 (9.32 sec), executed benchmarks: 4
+
+Global total time: 00:00:26 (26.31 sec), executed benchmarks: 4
+// * Artifacts cleanup *
+Artifacts cleanup is finished

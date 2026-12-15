@@ -6,7 +6,8 @@ namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
     /// 可复用命令租约的参数重绑测试（SQLite 真库）：SQL 不变时值重绑热路径不得把值错绑进旧参数名，
-    /// 参数名与既有命令不一致须触发全量重建，缺失变量的绑定结果交由驱动判定（SQLite 抛参数不足异常）。
+    /// 参数名与既有命令不一致须触发全量重建，缺失变量的绑定结果交由驱动判定
+    /// （System.Data.SQLite 对缺失变量绑 NULL 不抛异常；Microsoft.Data.Sqlite 执行期抛参数不足，与 SqlClient 同类）。
     /// </summary>
     [Collection("DbValueConvertStaticState")]
     public class ReusableCommandParameterRebindTests : IDisposable
@@ -45,12 +46,19 @@ namespace Xbc.DbAccess.UnitTests
 
                     // 同 SQL、同数量、不同参数名（模拟异构列集恰好同列数），值重绑若按下标拷贝会把 9/8 写进 @a/@b
                     var second = CreateParameters("x", 9, "y", 8);
-                    await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, second);
+                    try
+                    {
+                        await ((DbAccess)dbAccess).ExecuteNonQueryAsync(lease, InsertSql, second);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Microsoft.Data.Sqlite 对缺失变量执行期抛参数不足（SqlClient 同类行为）：插入未发生，
+                        // 不变量平凡成立；System.Data.SQLite 则静默绑 NULL 走下方行数断言，两种驱动判定均可
+                    }
                 }
 
                 // 参数名不一致触发全量重建后，SQL 变量 @a/@b 在集合中缺失，绑定结果由驱动判定
-                // （SQLite 复用命令上对缺失变量绑 NULL 不抛异常，部分驱动如 SqlClient 执行期抛参数不足），两者均可，
-                // 核心不变量是错绑的 9/8 不得写入旧参数名对应的列
+                // （绑定 NULL 不命中或执行期抛参数不足），核心不变量是错绑的 9/8 不得写入旧参数名对应的列
                 var countMisbound = await dbAccess.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM RebindProbe WHERE a = 9");
                 Assert.Equal(0L, countMisbound);
             }

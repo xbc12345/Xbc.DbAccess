@@ -34,7 +34,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Constructor_NullTarget_Throws()
         {
-            // null 通配（匹配任意参数）会误伤嵌套 lambda 参数，构造期显式拒绝
+            // null 通配（匹配任意参数）会误伤嵌套 lambda 参数，构建期显式拒绝
             Assert.Throws<ArgumentNullException>(() => new ParameterReferenceDetector(null));
         }
     }

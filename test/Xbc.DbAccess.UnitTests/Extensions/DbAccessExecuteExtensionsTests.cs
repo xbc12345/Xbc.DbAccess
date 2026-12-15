@@ -75,25 +75,20 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public async Task ExecuteDataSetAsync_WithObjectParam_ReturnsTable()
+        public async Task ExecuteDataSetAsync_WithObjectParam_无DbDataAdapter_抛出NotSupportedException()
         {
-            var dataSet = await DbAccess.ExecuteDataSetAsync(
+            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.ExecuteDataSetAsync(
                 "SELECT Id, Name FROM TestUsers WHERE Age >= @Age",
-                new { Age = 25 });
-
-            Assert.Single(dataSet.Tables);
-            Assert.Equal(3, dataSet.Tables[0].Rows.Count);
+                new { Age = 25 }));
         }
 
         [Fact]
-        public async Task ExecuteDataSetAsync_WithCommandType_ReturnsTable()
+        public async Task ExecuteDataSetAsync_WithCommandType_无DbDataAdapter_抛出NotSupportedException()
         {
-            var dataSet = await DbAccess.ExecuteDataSetAsync(
+            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.ExecuteDataSetAsync(
                 "SELECT Id, Name FROM TestUsers WHERE Age >= @Age",
                 CommandType.Text,
-                new { Age = 30 });
-
-            Assert.Equal(2, dataSet.Tables[0].Rows.Count);
+                new { Age = 30 }));
         }
 
         [Fact]

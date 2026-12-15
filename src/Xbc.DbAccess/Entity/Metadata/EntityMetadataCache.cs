@@ -82,7 +82,7 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException($"执行实体类型 '{entityType}' 的无参构造函数时发生异常，请检查构造函数实现。", ex.InnerException ?? ex);
             }
 
-            // 构建列元数据并收集特殊列（主键/标识列/并发令牌列，含列名唯一性校验）
+            // 构建列元数据并收集特殊列（主键/自增列/并发令牌列，含列名唯一性校验）
             var (columns, primaryKey, identityColumn, concurrencyTokenColumn) = BuildColumns(entityType, entityInstance, properties);
 
             // 全部属性 [NotMapped] 或只读时无映射列，SELECT/INSERT 生成空列清单，留到首次执行才报 SQL 畸形，构建期即拦
@@ -189,7 +189,7 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 构建列元数据列表，同时完成列名唯一性校验（不区分大小写，冲突时点名双方），
-        /// 并返回主键/标识列/并发令牌列（各自至多一个，重复定义即抛出）。
+        /// 并返回主键/自增列/并发令牌列（各自至多一个，重复定义即抛出）。
         /// </summary>
         /// <param name="entityType">实体类型，用于异常消息。</param>
         /// <param name="entityInstance">实体实例，用于读取属性初始值。</param>
@@ -228,7 +228,7 @@ namespace Xbc.DbAccess.Entity
                 if (column.IsIdentity)
                 {
                     if (identityColumn != null)
-                        throw new InvalidOperationException($"实体类型 '{entityType}' 定义了多个标识列，每个实体类型至多一个。");
+                        throw new InvalidOperationException($"实体类型 '{entityType}' 定义了多个自增列，每个实体类型至多一个。");
 
                     identityColumn = column;
                 }

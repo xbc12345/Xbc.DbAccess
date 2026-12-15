@@ -10,7 +10,7 @@ namespace Xbc.DbAccess.Entity
     {
         /// <summary>
         /// 校验声明配置并装配不可变的列元数据实例（全部依赖在装配前备齐，出生即完整）。
-        /// <para>主键/标识列/存储开关/转换器的约束统一在此快速失败；来源为可选配置且属性无映射手段时返回 null 不装配。</para>
+        /// <para>主键/自增列/存储开关/转换器的约束统一在此快速失败；来源为可选配置且属性无映射手段时返回 null 不装配。</para>
         /// </summary>
         /// <param name="entityType">实体类型，用于异常消息。</param>
         /// <param name="config">列的声明配置。</param>
@@ -46,9 +46,9 @@ namespace Xbc.DbAccess.Entity
                 throw new InvalidOperationException($"属性 '{propertyNameDisplay}' 的类型不是基础类型，必须通过 [Column(ConverterType = ...)] 指定列级转换器、[Column(IsJson = true)] 启用 JSON 存储，或注册全局类型转换器。");
             }
 
-            // 标识列类型：数据库自增仅支持 32/64 位整数，其他整数类型范围太小不适合做标识列
+            // 自增列类型：数据库自增仅支持 32/64 位整数，其他整数类型范围太小不适合做自增列
             if (config.IsIdentity && !IsValidIdentityColumnType(propertyType))
-                throw new InvalidOperationException($"属性 '{propertyNameDisplay}' 是标识列，其类型 '{propertyTypeDisplay}' 不是有效的类型（仅支持 int/long/uint/ulong）。");
+                throw new InvalidOperationException($"属性 '{propertyNameDisplay}' 是自增列，其类型 '{propertyTypeDisplay}' 不是有效的类型（仅支持 int/long/uint/ulong）。");
 
             // 列级开关的组合校验（互斥 + 单开关适用性：并发令牌/枚举字符串/JSON）
             ValidateColumnStorageFlags(config, effectiveType, propertyNameDisplay, propertyTypeDisplay);
@@ -134,7 +134,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 检查类型是否为有效的标识列类型（数据库自增仅支持 32/64 位整数）。
+        /// 检查类型是否为有效的自增列类型（数据库自增仅支持 32/64 位整数）。
         /// </summary>
         private static bool IsValidIdentityColumnType(Type type)
         {

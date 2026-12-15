@@ -74,23 +74,23 @@ namespace Xbc.DbAccess.Entity
         /// 原样绑定（不经转换链，DbType 按值与列声明类型判定），无源列（COUNT 类聚合）时值原样交提供程序推断、参数名取随片段携带的基名。
         /// </summary>
         /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="parameterNameAllocator">参数名分配器。</param>
+        /// <param name="allocator">参数名分配器。</param>
         /// <param name="value">属性域值（计数域形态为计数值）。</param>
         /// <returns>构建完成的参数（调用方负责加入参数清单并引用其 ParameterName）。</returns>
         public DbParameter CreateParameter(
             IDbParameterBuilder parameterBuilder,
-            ParameterNameAllocator parameterNameAllocator,
+            ParameterNameAllocator allocator,
             object value)
         {
             if (Column != null)
             {
                 if (bindRaw)
-                    return Column.CreateParameterForDbValue(parameterBuilder, parameterNameAllocator, value);
+                    return Column.CreateParameterForDbValue(parameterBuilder, allocator, value);
 
-                return Column.CreateParameterForProperty(parameterBuilder, parameterNameAllocator, value);
+                return Column.CreateParameterForProperty(parameterBuilder, allocator, value);
             }
 
-            return parameterBuilder.CreateParameter(parameterNameAllocator.Allocate(aggregateBaseName), value);
+            return parameterBuilder.CreateParameter(allocator.Allocate(aggregateBaseName), value);
         }
     }
 }

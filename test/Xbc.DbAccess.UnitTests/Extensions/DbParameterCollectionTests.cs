@@ -39,6 +39,8 @@ namespace Xbc.DbAccess.UnitTests.Extensions
                 return name.StartsWith("@", StringComparison.Ordinal) ? name : "@" + name;
             }
 
+            public object NormalizeDbValue(object value) => value;
+
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
             {
                 return CreateParameter(name, value, dbType, ParameterDirection.Input);

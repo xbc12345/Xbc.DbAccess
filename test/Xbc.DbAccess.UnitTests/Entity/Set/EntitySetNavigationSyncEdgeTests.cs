@@ -8,7 +8,7 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
     /// <summary>
     /// 导航外键同步边缘分支（EntitySet.cs 的 SyncOneToOneForeignKeys / SyncOneToManyForeignKeys）的 SQLite 真库补测：
     /// 混合 1:1 与 1:N 导航的类型分流、1:1 引用对方键值为默认值时跳过同步、1:N 本方 ThisKey 列为默认值时跳过同步，
-    /// 以及非框架 DbAccess 实现的构造期拦截。
+    /// 以及非框架 DbAccess 实现的构建期拦截。
     /// </summary>
     public class EntitySetNavigationSyncEdgeTests : EntityTestBase
     {
@@ -126,10 +126,10 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
         }
 
         [Fact]
-        public void Constructor_NonFrameworkDbAccess_Throws()
+        public void Set_NonFrameworkDbAccess_Throws()
         {
-            // 构造期即拦截非框架实现，避免推迟到首次写入才失败
-            Assert.Throws<NotSupportedException>(() => new EntitySet<NavTarget>(new Mock<IDbAccess>().Object));
+            // 入口即拦截非框架实现，避免推迟到首次写入才失败
+            Assert.Throws<NotSupportedException>(() => new Mock<IDbAccess>().Object.Set<NavTarget>());
         }
 
         [Fact]

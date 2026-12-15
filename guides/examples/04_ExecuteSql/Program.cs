@@ -21,6 +21,10 @@ namespace Examples
                 var factory = SqliteAccessFactory.CreateSqliteFactory($"Data Source={dbFileName}");
                 using var db = factory.Create();
 
+                // DataSet 系能力探测：提供 DbDataAdapter 的方言（SQL Server 等）支持 ExecuteDataSet，
+                // Microsoft.Data.Sqlite 不提供，直接调用会抛 NotSupportedException
+                var supportsDataSet = db.ProviderFactory.DbProviderFactory.CreateDataAdapter() != null;
+
                 // 创建测试表
                 await CreateTestTable(db);
 
@@ -31,7 +35,7 @@ namespace Examples
                 await DemoExecuteReader(db);
 
                 // 3. 获取 DataSet
-                await DemoExecuteDataSet(db);
+                await DemoExecuteDataSet(db, supportsDataSet);
 
                 // 4. 执行非查询 SQL
                 await DemoExecuteNonQuery(db);
@@ -40,10 +44,10 @@ namespace Examples
                 await DemoExecuteScalar(db);
 
                 // 6. 执行分页查询
-                await DemoExecutePagination(db);
+                await DemoExecutePagination(db, supportsDataSet);
 
                 // 7. 异步操作示例
-                await DemoExecuteAsync(db);
+                await DemoExecuteAsync(db, supportsDataSet);
 
                 Console.WriteLine("示例运行完成！");
             }
@@ -174,11 +178,18 @@ namespace Examples
         }
 
         /// <summary>
-        /// 3. 获取 DataSet
+        /// 3. 获取 DataSet（方言不提供 DbDataAdapter 时跳过并提示）
         /// </summary>
-        private static async Task DemoExecuteDataSet(IDbAccess db)
+        private static async Task DemoExecuteDataSet(IDbAccess db, bool supportsDataSet)
         {
             Console.WriteLine("【3. 获取 DataSet】\n");
+
+            // Microsoft.Data.Sqlite 不提供 DbDataAdapter，ExecuteDataSet 系入口显式不支持
+            if (!supportsDataSet)
+            {
+                Console.WriteLine("   当前方言不提供 DbDataAdapter，跳过 DataSet 演示（请使用 ExecuteReaderAsync）\n");
+                return;
+            }
 
             // 3.1 单表查询 - 使用匿名对象
             Console.WriteLine("3.1 单表查询（使用匿名对象）");
@@ -292,7 +303,7 @@ namespace Examples
         /// <summary>
         /// 6. 执行分页查询
         /// </summary>
-        private static async Task DemoExecutePagination(IDbAccess db)
+        private static async Task DemoExecutePagination(IDbAccess db, bool supportsDataSet)
         {
             Console.WriteLine("【6. 执行分页查询】\n");
 
@@ -321,25 +332,28 @@ namespace Examples
                 Console.WriteLine();
             }
 
-            // 6.2 使用 ExecuteDataSetWithPaginationAsync
-            Console.WriteLine("6.2 使用 ExecuteDataSetWithPaginationAsync");
-            var pageDataSet = await db.ExecuteDataSetWithPaginationAsync(
-                "SELECT * FROM Users",
-                pageIndex: 2,
-                pageSize: pageSize,
-                orderBy: "Id ASC");
-            Console.WriteLine("   第 2 页数据 (DataSet):");
-            foreach (DataRow row in pageDataSet.Tables[0].Rows)
+            // 6.2 使用 ExecuteDataSetWithPaginationAsync（方言不提供 DbDataAdapter 时跳过）
+            if (supportsDataSet)
             {
-                Console.WriteLine($"     ID: {row["Id"]}, Name: {row["Name"]}, Age: {row["Age"]}");
+                Console.WriteLine("6.2 使用 ExecuteDataSetWithPaginationAsync");
+                var pageDataSet = await db.ExecuteDataSetWithPaginationAsync(
+                    "SELECT * FROM Users",
+                    pageIndex: 2,
+                    pageSize: pageSize,
+                    orderBy: "Id ASC");
+                Console.WriteLine("   第 2 页数据 (DataSet):");
+                foreach (DataRow row in pageDataSet.Tables[0].Rows)
+                {
+                    Console.WriteLine($"     ID: {row["Id"]}, Name: {row["Name"]}, Age: {row["Age"]}");
+                }
+                Console.WriteLine();
             }
-            Console.WriteLine();
         }
 
         /// <summary>
         /// 7. 异步操作示例
         /// </summary>
-        private static async Task DemoExecuteAsync(IDbAccess db)
+        private static async Task DemoExecuteAsync(IDbAccess db, bool supportsDataSet)
         {
             Console.WriteLine("【7. 异步操作示例】\n");
 
@@ -363,10 +377,13 @@ namespace Examples
                 }
             }
 
-            // 异步获取 DataSet - 使用匿名对象
-            var dataSet = await db.ExecuteDataSetAsync("SELECT * FROM Users WHERE Id = @Id",
-                new { Id = 100 });
-            Console.WriteLine($"   异步 DataSet 行数: {dataSet.Tables[0].Rows.Count}");
+            // 异步获取 DataSet - 使用匿名对象（方言不提供 DbDataAdapter 时跳过）
+            if (supportsDataSet)
+            {
+                var dataSet = await db.ExecuteDataSetAsync("SELECT * FROM Users WHERE Id = @Id",
+                    new { Id = 100 });
+                Console.WriteLine($"   异步 DataSet 行数: {dataSet.Tables[0].Rows.Count}");
+            }
 
             // 异步分页查询
             await using (var reader = await db.ExecuteReaderWithPaginationAsync(

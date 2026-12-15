@@ -13,7 +13,7 @@
     <ItemGroup>
         <PackageReference Include="BenchmarkDotNet" Version="0.14.0" />
         <PackageReference Include="Dapper" Version="2.1.66" />
-        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.5" />
         <PackageReference Include="SqlSugarCore" Version="5.1.4.221" />
         <!-- 与 Xbc.DbAccess.Sqlite 传递依赖保持一致的 SQLite 运行时包 -->

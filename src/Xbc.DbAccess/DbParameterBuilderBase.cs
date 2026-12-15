@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Data;
 using System.Data.Common;
 
@@ -68,7 +69,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建指定方向的参数。
+        /// 创建指定方向的参数，参数值经 <see cref="NormalizeDbValue"/> 归一化后绑定。
         /// </summary>
         /// <param name="name">参数名。</param>
         /// <param name="value">参数值。</param>
@@ -79,9 +80,11 @@ namespace Xbc.DbAccess
         {
             var parameterName = GetParameterName(name);
             var parameter = ProviderFactory.CreateParameter();
-            parameter.ParameterName = parameterName;
-            parameter.Value = value ?? DBNull.Value;
             parameter.Direction = direction;
+            parameter.ParameterName = parameterName;
+            parameter.Value = value == null || value == DBNull.Value
+                ? DBNull.Value
+                : NormalizeDbValue(value);
 
             if (dbType.HasValue)
                 parameter.DbType = dbType.Value;
@@ -107,5 +110,11 @@ namespace Xbc.DbAccess
 
             return parameter;
         }
+
+        /// <summary>
+        /// 参数值归一化，方言对特定值类型做存储形态转换，参数创建与重绑路径均须执行。
+        /// </summary>
+        /// <param name="value">绑定值（列转换链产物或框架托管值）。</param>
+        public virtual object NormalizeDbValue(object value) => value;
     }
 }

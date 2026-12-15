@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
@@ -293,7 +293,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建可复用命令租约（内部 API，供实体层批量写入使用）。
+        /// 创建可复用命令租约。
         /// </summary>
         internal ReusableCommand CreateReusableCommand()
         {
@@ -645,6 +645,10 @@ namespace Xbc.DbAccess
         /// </summary>
         private async Task<DataSet> ExecuteDataSetCoreAsync(string sql, CommandType commandType, DbParameter[] parameters, CancellationToken cancellationToken)
         {
+            var adapter = ProviderFactory.DbProviderFactory.CreateDataAdapter();
+            if (adapter == null)
+                throw new NotSupportedException($"当前的提供程序不支持 DbDataAdapter，DataSet 系列方法不可用。");
+
             // 同步快照上下文（须在任何 await 之前读取），分叉的兄弟异步流可能在此期间改变共享的 AsyncLocal
             // 上下文，await 之后二次读取会绑定到不一致的事务或误判连接释放职责（独立连接泄漏）
             var context = dbAccessContexts.Value;
@@ -667,11 +671,11 @@ namespace Xbc.DbAccess
                     var command = CreateConfiguredCommand(connection, sql, commandType, transaction, parameters);
                     try
                     {
-                        using (var adapter = ProviderFactory.CreateDataAdapter())
+                        var dataSet = new DataSet();
+                        using (adapter)
                         {
                             // 执行 SQL 语句；如果连接未打开，Fill 方法会隐式打开并关闭连接，
                             // 连接在调用 Fill 前已打开时 Fill 方法不会关闭连接
-                            var dataSet = new DataSet();
                             adapter.SelectCommand = command;
                             adapter.Fill(dataSet);
 
@@ -679,10 +683,10 @@ namespace Xbc.DbAccess
                             // 适配器 Dispose 会连带释放 SelectCommand，SQLite 等驱动进入 finally 后已禁止访问
                             // 参数集合，其容错 Clear 失效，此处是成功路径唯一有效的归属解除点
                             command.Parameters.Clear();
-
-                            RecordExecutionSuccess(operation, sql, startTimestamp);
-                            return dataSet;
                         }
+
+                        RecordExecutionSuccess(operation, sql, startTimestamp);
+                        return dataSet;
                     }
                     finally
                     {

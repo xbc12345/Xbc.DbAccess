@@ -5,35 +5,26 @@ using System.Text;
 namespace Xbc.DbAccess.Entity
 {
     /// <content>
-    /// 插入操作、自增 ID 处理及插入相关 SQL 构建（仅处理主表行，不级联写入导航属性）。
-    /// <para>事务由各方法按需开启：SELECT IDENTITY 取回路径需两条语句同连接执行，批量插入以外层事务保证原子性。</para>
+    /// 实体插入操作（单条/批量）、自增 ID 取回与 INSERT 语句构建。
     /// </content>
     internal sealed partial class EntitySet<T>
     {
         #region 单条插入
-        /// <summary>
-        /// 异步插入实体，只插入主表行。自增列为默认值时由数据库生成并在插入后取回回填；带显式值时按该值写入，不回填。
-        /// <para>1:1 引用外键同步在写入前执行，1:N 集合外键同步在写入后执行，不级联写入导航实体。</para>
-        /// <para>有自增列且方言不支持 OUTPUT/RETURNING 时开启事务保证 INSERT 与 SELECT IDENTITY 同连接执行。</para>
-        /// <para>事务回滚后已回填的自增 ID 失效，应丢弃或重新加载实体。</para>
-        /// </summary>
-        /// <param name="entity">要插入的实体。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>当前实体受影响的行数。</returns>
+        /// <inheritdoc/>
         public async Task<int> InsertAsync(T entity, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(entity, nameof(entity));
 
+            // 1:1 引用键列同步
+            SyncOneToOneForeignKeys(entity);
+
             // 令牌列为默认值时生成初始令牌（幂等）
             EnsureConcurrencyToken(entity);
-
-            // 1:1 引用外键同步
-            SyncOneToOneForeignKeys(entity);
 
             int affectedRows;
             var identityColumn = entityMetadata.IdentityColumn;
 
-            // 没有自增列，或自增列带显式值：无需回填，单语句直接执行
+            // 无自增列或自增列带显式值：全部映射列按值写入，单语句直接执行（SQL Server 上显式值需调用方自行开启 IDENTITY_INSERT）
             if (identityColumn == null || !identityColumn.IsDefaultValue(entity))
             {
                 var sql = BuildInsertSql(entity, out var parameters);
@@ -41,243 +32,151 @@ namespace Xbc.DbAccess.Entity
             }
             else
             {
-                // 自增列为默认值：由数据库生成并回填，探测取回方式并按需开事务
-                affectedRows = await InsertSingleWithIdentityAsync(entity, identityColumn, cancellationToken).ConfigureAwait(false);
+                // 自增列为默认值：由数据库生成并回填，探测取回方式并按需开连接作用域
+                affectedRows = await InsertWithIdentityAsync(entity, cancellationToken).ConfigureAwait(false);
             }
 
-            // 插入完成后本方主键值已有效，同步 1:N 集合导航外键
+            // 插入完成后同步 1:N 集合导航键列
             SyncOneToManyForeignKeys(entity);
             return affectedRows;
         }
 
         /// <summary>
-        /// 插入自增列为默认值的实体并回填自增 ID：探测方言取回方式后分发到对应路径。
-        /// <para>SELECT IDENTITY 方言的两条语句由本方法开事务保证同连接执行，其余取回方式为单语句、无需事务。</para>
-        /// <para><see cref="InsertAsync"/> 的默认值分支与 <see cref="EntitySet{T}.UpsertAsync"/> 的自增主键短路分支共用本方法。</para>
+        /// 插入自增列为默认值的实体并回填自增 ID，探测方言取回方式后构建语句模板（占位参数骨架）并重绑执行。
+        /// <para>SELECT IDENTITY 方言的两条语句由本方法开连接作用域保证同连接执行，其余取回方式为单语句、无需作用域。</para>
         /// </summary>
-        /// <param name="entity">要插入的实体。</param>
-        /// <param name="identityColumn">自增列元数据。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertSingleWithIdentityAsync(T entity, ColumnMetadata identityColumn, CancellationToken cancellationToken)
+        private async Task<int> InsertWithIdentityAsync(T entity, CancellationToken cancellationToken)
         {
             var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
             var mode = sqlDialect.InsertIdentity.GetInsertIdentityMode(serverInfo);
 
-            if (mode != InsertIdentityMode.SelectLastInsertId)
+            // SELECT IDENTITY 取回方式需先 INSERT 再执行取回语句，两条语句同连接执行，由本方法开连接作用域保证；
+            // OUTPUT/RETURNING 结果集或 RETURNING INTO 输出参数均为单语句取回，无需作用域
+            using (var scope = mode == InsertIdentityMode.SelectLastInsertId
+                ? await dbAccess.BeginConnectionScopeAsync(cancellationToken).ConfigureAwait(false)
+                : null)
             {
-                // OUTPUT/RETURNING 结果集或 RETURNING INTO 输出参数均为单语句取回，无需事务
-                return await InsertWithIdentityAsync(entity, identityColumn, mode, null, cancellationToken).ConfigureAwait(false);
-            }
-
-            // 不支持 OUTPUT/RETURNING：两条语句需同连接执行，由本方法开事务保证
-            using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
-            {
-                // 失败路径由事务 Dispose 自动回滚，避免 Rollback 失败掩盖原始异常
-                var affectedRows = await InsertWithIdentityAsync(entity, identityColumn, mode, null, cancellationToken).ConfigureAwait(false);
-                transaction.Commit();
-                return affectedRows;
+                // 单条路径模板仅本次执行使用，无复用意义
+                var template = BuildIdentityInsertTemplate(mode);
+                return await ExecuteIdentityInsertAsync(entity, template, insertCommand: null, cancellationToken).ConfigureAwait(false);
             }
         }
         #endregion
 
         #region 自增列处理
         /// <summary>
-        /// 插入自增列为默认值的实体并按取回方式取回自增 ID 回填。无事务职责：SELECT IDENTITY 路径的同连接要求由调用方事务保证。
+        /// 按模板执行 INSERT 并回填自增 ID，取回方式由模板编码（输出子句读结果集、RETURNING INTO 读输出参数、SELECT IDENTITY 执行第二条取回语句）。
+        /// <para>批量路径传入可复用命令租约以复用 DbCommand，单条路径传 null 直接执行。</para>
         /// </summary>
-        /// <param name="entity">要插入的实体。</param>
-        /// <param name="identityColumn">自增列元数据。</param>
-        /// <param name="mode">自增 ID 取回方式。</param>
-        /// <param name="insertCommand">可复用命令租约（批量逐条路径传入以复用命令；单条路径传 null 直接执行）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private Task<int> InsertWithIdentityAsync(object entity, ColumnMetadata identityColumn, InsertIdentityMode mode, ReusableCommand insertCommand, CancellationToken cancellationToken)
+        private async Task<int> ExecuteIdentityInsertAsync(T entity, IdentityInsertTemplate template, ReusableCommand insertCommand, CancellationToken cancellationToken)
         {
-            switch (mode)
+            // 重绑输入参数值（参数数组末尾的输出参数由驱动写回，不在重绑范围）
+            for (int i = 0; i < template.InsertColumns.Count; i++)
+            {
+                RebindValue(template.Parameters[i], template.InsertColumns[i], entity);
+            }
+
+            switch (template.Mode)
             {
                 case InsertIdentityMode.OutputClause:
-                    return InsertWithOutputAsync(entity, identityColumn, insertCommand, cancellationToken);
-
+                    {
+                        // 输出子句：从结果集第一行第一列取回 ID
+                        object id = await ExecuteScalarAsync(template.Sql, template.Parameters, insertCommand, cancellationToken).ConfigureAwait(false);
+                        entityMetadata.IdentityColumn.BackfillIdentity(entity, id);
+                        return 1;
+                    }
                 case InsertIdentityMode.ReturningInto:
-                    return InsertWithReturningIntoAsync(entity, identityColumn, insertCommand, cancellationToken);
+                    {
+                        // RETURNING INTO：输出参数值随语句执行写回模板参数对象，执行后读取
+                        var affectedRows = await ExecuteNonQueryAsync(template.Sql, template.Parameters, insertCommand, cancellationToken).ConfigureAwait(false);
+                        if (affectedRows <= 0)
+                            return affectedRows;
 
+                        entityMetadata.IdentityColumn.BackfillIdentity(entity, template.IdentityOutputParameter.Value);
+                        return affectedRows;
+                    }
+                case InsertIdentityMode.SelectLastInsertId:
+                    {
+                        // SELECT IDENTITY：先 INSERT，随后执行取回语句，两条语句同一连接由调用方保证（单条路径开连接作用域，批量路径经命令租约复用连接）
+                        var affectedRows = await ExecuteNonQueryAsync(template.Sql, template.Parameters, insertCommand, cancellationToken).ConfigureAwait(false);
+                        if (affectedRows <= 0)
+                            return affectedRows;
+
+                        var id = await ExecuteScalarAsync(template.GetIdSql, null, insertCommand, cancellationToken).ConfigureAwait(false);
+                        entityMetadata.IdentityColumn.BackfillIdentity(entity, id);
+                        return affectedRows;
+                    }
                 default:
-                    return InsertWithSelectIdentityAsync(entity, identityColumn, insertCommand, cancellationToken);
+                    throw new NotSupportedException($"不支持的自增 ID 取回方式 '{template.Mode}'。");
             }
-        }
-
-        /// <summary>
-        /// 经 OUTPUT/RETURNING 结果集取回自增 ID：INSERT 语句带输出子句，执行后从结果集第一行第一列取回 ID 并回填。
-        /// </summary>
-        /// <param name="entity">要插入的实体。</param>
-        /// <param name="identityColumn">自增列元数据。</param>
-        /// <param name="insertCommand">可复用命令租约（null 时直接执行）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertWithOutputAsync(object entity, ColumnMetadata identityColumn, ReusableCommand insertCommand, CancellationToken cancellationToken)
-        {
-            var sql = BuildInsertSql(entity, out var parameters, retrieveIdentity: true);
-            object id = await ExecuteScalarAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
-
-            // 这里的判断作为防御性编程，通常情况下如果插入失败是会立即抛出异常的
-            if (id == null || id == DBNull.Value)
-                throw new InvalidOperationException($"插入实体到表 '{entityMetadata.TableName}' 后未能获取自增 ID。");
-
-            identityColumn.BackfillIdentity(entity, id);
-            return 1;
-        }
-
-        /// <summary>
-        /// 经 RETURNING INTO 输出参数取回自增 ID：输出参数随 INSERT 参数一并注册，执行后从输出参数读取回填值。
-        /// </summary>
-        /// <param name="entity">要插入的实体。</param>
-        /// <param name="identityColumn">自增列元数据。</param>
-        /// <param name="insertCommand">可复用命令租约（null 时直接执行）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertWithReturningIntoAsync(object entity, ColumnMetadata identityColumn, ReusableCommand insertCommand, CancellationToken cancellationToken)
-        {
-            // RETURNING INTO：自增 ID 输出参数，每次执行由提供程序写回值；
-            // 名称加 out_ 前缀与输入列参数区分，经共享分配器防撞名
-            var allocator = new ParameterNameAllocator();
-            var identityOutputParameter = parameterBuilder.CreateParameter(
-                allocator.Allocate("out_" + identityColumn.ColumnName),
-                DBNull.Value,
-                identityColumn.DbType,
-                ParameterDirection.Output);
-
-            var sql = BuildInsertSql(entity, out var parameters, retrieveIdentity: true, identityOutputParameter, allocator);
-            var affectedRows = await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
-
-            if (affectedRows <= 0)
-                return affectedRows;
-
-            // RETURNING INTO 无结果集，由提供程序执行后写回输出参数；未回填值时显式失败
-            var id = identityOutputParameter.Value;
-            if (id == null || id == DBNull.Value)
-                throw new InvalidOperationException($"插入实体到表 '{entityMetadata.TableName}' 成功，但未能从 RETURNING INTO 输出参数获取到自增 ID。");
-
-            identityColumn.BackfillIdentity(entity, id);
-            return affectedRows;
-        }
-
-        /// <summary>
-        /// 经 SELECT IDENTITY 取回自增 ID：先执行 INSERT，随后执行取回语句（两条语句同一连接由调用方事务保证）。
-        /// </summary>
-        /// <param name="entity">要插入的实体。</param>
-        /// <param name="identityColumn">自增列元数据。</param>
-        /// <param name="insertCommand">可复用命令租约（null 时直接执行）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertWithSelectIdentityAsync(object entity, ColumnMetadata identityColumn, ReusableCommand insertCommand, CancellationToken cancellationToken)
-        {
-            // 先生成取回语句：不支持的方言在此即抛异常，避免 INSERT 已成功、取 ID 失败的挫败路径
-            var getIdSql = sqlDialect.InsertIdentity.SelectLastInsertId(sqlDialect.QuoteIdentifier(identityColumn.ColumnName));
-            var sql = BuildInsertSql(entity, out var parameters);
-            var affectedRows = await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
-
-            if (affectedRows <= 0)
-                return affectedRows;
-
-            var id = await ExecuteScalarAsync(getIdSql, null, insertCommand, cancellationToken).ConfigureAwait(false);
-            if (id == null || id == DBNull.Value)
-                throw new InvalidOperationException($"插入实体到表 '{entityMetadata.TableName}' 成功，但未能获取到自增 ID。");
-
-            identityColumn.BackfillIdentity(entity, id);
-            return affectedRows;
         }
         #endregion
 
         #region 批量插入
-        /// <summary>
-        /// 异步批量插入实体，只插入主表行。
-        /// <para>无自增列且方言未启用逐条策略时用多值插入；有自增列或方言启用逐条策略
-        /// （<see cref="ISqlDialect.PreferRowByRowBatchInsert"/>）时逐条插入并经可复用命令租约复用命令与参数对象。</para>
-        /// <para>1:1 引用外键同步在写入前执行，1:N 集合外键同步在写入后执行，不自动插入对方实体。</para>
-        /// <para>事务回滚后已回填的自增 ID 失效，应丢弃或重新加载实体。</para>
-        /// </summary>
-        /// <param name="entities">实体集合。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
+        /// <inheritdoc/>
         public async Task<int> InsertRangeAsync(IEnumerable<T> entities, CancellationToken cancellationToken = default)
         {
             var entityList = Guard.ToValidatedList(entities, nameof(entities));
             if (entityList.Count == 1)
-                return await InsertAsync(entityList[0], cancellationToken).ConfigureAwait(false);// 单条记录走 InsertAsync，由其决定是否开启事务
+                return await InsertAsync(entityList[0], cancellationToken).ConfigureAwait(false);
 
-            // 令牌列为默认值时生成初始令牌（幂等），两条路径均在构建 SQL 前完成
-            foreach (var entity in entityList)
-            {
-                EnsureConcurrencyToken(entity);
-            }
+            // 有自增列：逐条插入，默认值由数据库生成并回填
+            if (entityMetadata.IdentityColumn != null)
+                return await InsertRangeWithIdentityAsync(entityList, cancellationToken).ConfigureAwait(false);
 
-            var identityColumn = entityMetadata.IdentityColumn;
+            // 无自增列且方言启用逐条策略（如 SQLite）：逐条插入并复用参数
+            if (sqlDialect.PreferRowByRowBatchInsert)
+                return await InsertRangeRowByRowAsync(entityList, cancellationToken).ConfigureAwait(false);
 
-            // 有自增列：逐条插入；取回方式探测在事务外执行（结果有缓存），
-            // 外层事务保证原子性并满足 SELECT IDENTITY 路径同连接要求
-            if (identityColumn != null)
-            {
-                var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
-                var mode = sqlDialect.InsertIdentity.GetInsertIdentityMode(serverInfo);
-                return await InsertRangeWithIdentityAsync(entityList, identityColumn, mode, cancellationToken).ConfigureAwait(false);
-            }
-
-            // 无自增列且方言未启用逐条策略：多值插入，单批可容纳时无需事务
-            if (!sqlDialect.PreferRowByRowBatchInsert)
-            {
-                if (entityList.Count <= maxRowsPerInsertBatch)
-                    return await InsertRangeMultiValueAsync(entityList, cancellationToken).ConfigureAwait(false);
-
-                // 需要分批，使用事务保证原子性
-                using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
-                {
-                    var affectedRows = await InsertRangeMultiValueAsync(entityList, cancellationToken).ConfigureAwait(false);
-                    transaction.Commit();
-                    return affectedRows;
-                }
-            }
-
-            // 无自增列但方言启用逐条策略（如 SQLite）：逐条插入并复用参数，外层事务保证原子性
-            return await InsertRangeRowByRowAsync(entityList, cancellationToken).ConfigureAwait(false);
+            // 无自增列：多值批量插入，事务决策内聚在路径内
+            return await InsertRangeMultiValueAsync(entityList, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
-        /// 逐条插入带自增列的实体列表：默认值由数据库生成并回填（经 <see cref="InsertWithIdentityAsync"/> 分发），显式值按值写入。
-        /// <para>外层事务保证原子性与 SELECT IDENTITY 路径同连接要求。</para>
+        /// 逐条插入带自增列的实体列表，自增列为默认值时由数据库生成并回填，带显式值时按值写入，外层事务保证原子性。
+        /// <para>取回方式在方法开头探测（结果有缓存）；取回路径语句模板与显式值路径语句骨架均惰性构建一次、行间重绑参数值，经命令租约复用 DbCommand，SELECT IDENTITY 方言的同连接要求由外层事务覆盖。</para>
         /// </summary>
-        /// <param name="entities">实体列表。</param>
-        /// <param name="identityColumn">自增列元数据。</param>
-        /// <param name="mode">自增 ID 取回方式（调用方在事务外探测）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertRangeWithIdentityAsync(IReadOnlyList<object> entities, ColumnMetadata identityColumn, InsertIdentityMode mode, CancellationToken cancellationToken)
+        private async Task<int> InsertRangeWithIdentityAsync(IReadOnlyList<T> entities, CancellationToken cancellationToken)
         {
-            using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+            var serverInfo = await dbAccess.Factory.GetServerInfoAsync().ConfigureAwait(false);
+            var mode = sqlDialect.InsertIdentity.GetInsertIdentityMode(serverInfo);
 
-            // 每行独立构建 SQL 与参数（列集随行变化），经可复用命令租约复用命令与参数对象
-            using (var insertCommand = ((DbAccess)dbAccess).CreateReusableCommand())// 租约首次执行时才解析连接
+            // 取回路径的语句模板与显式值路径的语句骨架均惰性构建一次、行间重绑参数值（两类行混合时各自复用）
+            IdentityInsertTemplate template = null;
+            string explicitSql = null;
+            DbParameter[] explicitParameters = null;
+
+            using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+            using (var insertCommand = dbAccess.CreateReusableCommand())
             {
                 int totalAffectedRows = 0;
                 foreach (var entity in entities)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-
-                    // 1:1 引用外键同步
                     SyncOneToOneForeignKeys(entity);
+                    EnsureConcurrencyToken(entity);
 
-                    if (identityColumn.IsDefaultValue(entity))
+                    if (entityMetadata.IdentityColumn.IsDefaultValue(entity))
                     {
-                        // 默认值：由数据库生成并回填，外层事务已覆盖，避免逐条嵌套子事务
-                        totalAffectedRows += await InsertWithIdentityAsync(entity, identityColumn, mode, insertCommand, cancellationToken).ConfigureAwait(false);
+                        // 默认值：由数据库生成并回填，模板首遇构建一次
+                        template ??= BuildIdentityInsertTemplate(mode);
+                        totalAffectedRows += await ExecuteIdentityInsertAsync(entity, template, insertCommand, cancellationToken).ConfigureAwait(false);
                     }
                     else
                     {
-                        // 显式值：按值写入，无需回填
-                        var sql = BuildInsertSql(entity, out var parameters);
-                        totalAffectedRows += await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
+                        // 显式值：按值写入，无需回填，语句与参数骨架首遇构建一次，行间重绑参数值
+                        if (explicitSql == null)
+                            explicitSql = BuildInsertSql(entity, out explicitParameters);
+
+                        // 列序与参数序一一对应，方言归一化随重绑执行
+                        for (int i = 0; i < entityMetadata.Columns.Count; i++)
+                        {
+                            RebindValue(explicitParameters[i], entityMetadata.Columns[i], entity);
+                        }
+
+                        totalAffectedRows += await ExecuteNonQueryAsync(explicitSql, explicitParameters, insertCommand, cancellationToken).ConfigureAwait(false);
                     }
 
-                    // 插入完成后同步 1:N 集合导航外键
                     SyncOneToManyForeignKeys(entity);
                 }
 
@@ -287,21 +186,61 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 异步执行多值批量插入，按方言单语句 VALUES 行数上限自动分批。只插入主表行，不级联写入导航属性。
-        /// <para>1:1 引用外键同步在写入前执行，1:N 集合外键同步在写入后执行（均纯内存同步，不自动插入对方实体）。</para>
+        /// 逐条插入无自增列的实体列表（方言启用逐条策略），外层事务保证原子性。
+        /// <para>INSERT 语句与参数骨架首行构建一次（列集恒定），行间仅重绑参数值，经命令租约复用 DbCommand。</para>
         /// </summary>
-        /// <param name="entities">实体列表。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertRangeMultiValueAsync(IReadOnlyList<object> entities, CancellationToken cancellationToken)
+        private async Task<int> InsertRangeRowByRowAsync(IReadOnlyList<T> entities, CancellationToken cancellationToken)
         {
-            foreach (var entity in entities)
+            using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+            using (var insertCommand = dbAccess.CreateReusableCommand())
             {
-                SyncOneToOneForeignKeys(entity);
-            }
+                // 无自增列：列集恒定，SQL 与参数骨架首行构建一次，行间仅重绑参数值
+                var sql = BuildInsertSql(entities[0], out var parameters);
+                int totalAffectedRows = 0;
 
-            // 列集对整个批量固定，构建一次供所有批次复用
-            var quotedColumns = BuildInsertQuotedColumns();
+                foreach (var entity in entities)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    SyncOneToOneForeignKeys(entity);
+                    EnsureConcurrencyToken(entity);
+
+                    // 列序与参数序一一对应，方言归一化随重绑执行
+                    for (int i = 0; i < entityMetadata.Columns.Count; i++)
+                    {
+                        RebindValue(parameters[i], entityMetadata.Columns[i], entity);
+                    }
+
+                    totalAffectedRows += await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
+                    SyncOneToManyForeignKeys(entity);
+                }
+
+                transaction.Commit();
+                return totalAffectedRows;
+            }
+        }
+
+        /// <summary>
+        /// 多值批量插入，按方言单语句 VALUES 行数上限自动分批；单批为一条 INSERT 语句天然原子，多批包事务保证整体回滚。
+        /// </summary>
+        private async Task<int> InsertRangeMultiValueAsync(IReadOnlyList<T> entities, CancellationToken cancellationToken)
+        {
+            // 单批可容纳时一条 INSERT 语句天然原子，无需事务；多批包事务保证原子性
+            if (entities.Count <= maxRowsPerInsertBatch)
+                return await InsertMultiValueBatchesAsync(entities, cancellationToken).ConfigureAwait(false);
+
+            using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
+            {
+                var affectedRows = await InsertMultiValueBatchesAsync(entities, cancellationToken).ConfigureAwait(false);
+                transaction.Commit();
+                return affectedRows;
+            }
+        }
+
+        /// <summary>
+        /// 执行多值分批插入，每批写入前生成初始令牌并同步 1:1 引用键列，写入后同步 1:N 集合导航键列（均纯内存同步，不自动写入对方实体）。
+        /// </summary>
+        private async Task<int> InsertMultiValueBatchesAsync(IReadOnlyList<T> entities, CancellationToken cancellationToken)
+        {
             int maxRowsPerBatch = maxRowsPerInsertBatch;
             int totalAffectedRows = 0;
 
@@ -309,245 +248,194 @@ namespace Xbc.DbAccess.Entity
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                int count = Math.Min(maxRowsPerBatch, entities.Count - i);
-                var sql = BuildBatchInsertSql(entities, quotedColumns, out var parameters, i, count);
-                totalAffectedRows += await dbAccess.ExecuteNonQueryAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
-            }
+                var batchEntities = entities.Skip(i).Take(maxRowsPerBatch).ToList();
 
-            // 插入完成后同步 1:N 集合导航（无自增列，本方主键值插入前即已有效）
-            foreach (var entity in entities)
-            {
-                SyncOneToManyForeignKeys(entity);
+                // 每批写入前同步 1:1 引用键列并生成初始令牌（幂等）
+                foreach (var entity in batchEntities)
+                {
+                    SyncOneToOneForeignKeys(entity);
+                    EnsureConcurrencyToken(entity);
+                }
+
+                var sql = BuildBatchInsertSql(batchEntities, out var parameters);
+                totalAffectedRows += await dbAccess.ExecuteNonQueryAsync(sql, parameters, cancellationToken).ConfigureAwait(false);
+
+                // 写入后同步当批 1:N 集合导航键列
+                foreach (var entity in batchEntities)
+                {
+                    SyncOneToManyForeignKeys(entity);
+                }
             }
 
             return totalAffectedRows;
         }
-
-        /// <summary>
-        /// 逐条插入无自增列的实体列表（方言启用逐条策略），经可复用命令租约复用同一命令。
-        /// <para>外层事务保证原子性。</para>
-        /// </summary>
-        /// <param name="entities">实体列表。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private async Task<int> InsertRangeRowByRowAsync(IReadOnlyList<object> entities, CancellationToken cancellationToken)
-        {
-            // 无自增列：SQL 恒定、参数数量固定，首行构建一次，行间仅重绑参数值
-            var columns = entityMetadata.Columns;
-            var sql = BuildInsertSql(entities[0], out var parameters);
-
-            using (var transaction = await dbAccess.BeginTransactionAsync(cancellationToken: cancellationToken).ConfigureAwait(false))
-            using (var insertCommand = ((DbAccess)dbAccess).CreateReusableCommand())// 租约首次执行时才解析连接
-            {
-                int totalAffectedRows = 0;
-                foreach (var entity in entities)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    // 1:1 引用外键同步
-                    SyncOneToOneForeignKeys(entity);
-
-                    // 列序与参数序一一对应，null 统一为 DBNull
-                    for (int i = 0; i < columns.Count; i++)
-                    {
-                        parameters[i].Value = columns[i].GetValueForDb(entity);
-                    }
-
-                    totalAffectedRows += await ExecuteNonQueryAsync(sql, parameters, insertCommand, cancellationToken).ConfigureAwait(false);
-
-                    // 插入完成后同步 1:N 集合导航（无自增列，主键值插入前即已有效）
-                    SyncOneToManyForeignKeys(entity);
-                }
-
-                transaction.Commit();
-                return totalAffectedRows;
-            }
-        }
-        #endregion
-
-        #region 辅助方法
-        /// <summary>
-        /// 执行非查询 SQL 语句：有可复用命令租约时经所属数据库访问实例的内部重载复用命令执行，否则直接经数据库访问接口执行。
-        /// </summary>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="parameters">参数数组。</param>
-        /// <param name="insertCommand">可复用命令租约（null 时直接执行）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>受影响的行数。</returns>
-        private Task<int> ExecuteNonQueryAsync(string sql, DbParameter[] parameters, ReusableCommand insertCommand, CancellationToken cancellationToken)
-        {
-            return insertCommand != null
-                ? insertCommand.Owner.ExecuteNonQueryAsync(insertCommand, sql, parameters, cancellationToken)
-                : dbAccess.ExecuteNonQueryAsync(sql, parameters, cancellationToken);
-        }
-
-        /// <summary>
-        /// 执行标量查询 SQL 语句：有可复用命令租约时经所属数据库访问实例的内部重载复用命令执行，否则直接经数据库访问接口执行。
-        /// </summary>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="parameters">参数数组。</param>
-        /// <param name="insertCommand">可复用命令租约（null 时直接执行）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>结果集中第一行第一列的值。</returns>
-        private Task<object> ExecuteScalarAsync(string sql, DbParameter[] parameters, ReusableCommand insertCommand, CancellationToken cancellationToken)
-        {
-            return insertCommand != null
-                ? insertCommand.Owner.ExecuteScalarAsync(insertCommand, sql, parameters, cancellationToken)
-                : dbAccess.ExecuteScalarAsync(sql, parameters, cancellationToken);
-        }
         #endregion
 
         #region INSERT 语句
-        /// <summary>
-        /// 构建插入实体的 SQL 语句。自增列为默认值时排除（由数据库生成），带显式值时照常进列清单。
-        /// </summary>
-        /// <param name="entity">实体。</param>
-        /// <param name="parameters">参数数组。</param>
-        /// <param name="retrieveIdentity">是否构建自增 ID 取回上下文（生成 OUTPUT/RETURNING/RETURNING INTO 子句），仅取回路径传 true。</param>
-        /// <param name="identityOutputParameter">自增 ID 输出参数（RETURNING INTO 路径），非 null 时随 INSERT 参数一并注册。</param>
-        /// <param name="allocator">参数名分配器（与输出参数共享同一实例防撞名），未提供时内部创建。</param>
-        /// <returns></returns>
-        private string BuildInsertSql(
-            object entity,
-            out DbParameter[] parameters,
-            bool retrieveIdentity = false,
-            DbParameter identityOutputParameter = null,
-            ParameterNameAllocator allocator = null)
+        /// <summary>构建全部映射列按值写入的 INSERT 语句，列清单复用构造固化的全部映射列名清单。</summary>
+        private string BuildInsertSql(T entity, out DbParameter[] parameters)
         {
-            // 可选参数无法直接 new，未提供时内部创建
-            allocator = allocator ?? new ParameterNameAllocator();
-
-            var columns = new List<string>();
-            var values = new List<string>();
-            var parametersList = new List<DbParameter>();
-
-            // 自增列带显式值时进入列清单（按值写入），进入显式写入上下文
-            bool identityExplicit = false;
+            var allocator = new ParameterNameAllocator();
+            var valueSlots = new List<string>(entityMetadata.Columns.Count);
+            var parameterList = new List<DbParameter>(entityMetadata.Columns.Count);
 
             foreach (var column in entityMetadata.Columns)
             {
-                // 跳过值为默认值的自增列：由数据库生成
-                if (column.IsIdentity)
-                {
-                    if (column.IsDefaultValue(entity))
-                        continue;
-
-                    identityExplicit = true;
-                }
-
-                var dbParameter = column.CreateParameterForEntity(parameterBuilder, allocator, entity);
-                columns.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
-                values.Add(dbParameter.ParameterName);
-                parametersList.Add(dbParameter);
+                var p = column.CreateParameterForEntity(parameterBuilder, allocator, entity);
+                valueSlots.Add(p.ParameterName);
+                parameterList.Add(p);
             }
 
-            // 全部为自增列的退化场景无法生成合法的 INSERT 语句，显式失败
-            if (columns.Count == 0)
-                throw new NotSupportedException($"实体表 '{entityMetadata.TableName}' 没有可插入的列（全部为自增列），无法构建 INSERT 语句。");
-
-            // RETURNING INTO 路径：输出参数随输入参数一并注册
-            if (identityOutputParameter != null)
-                parametersList.Add(identityOutputParameter);
-
-            parameters = parametersList.ToArray();
-
-            // 自增列参与方式上下文非 null 时由 SQL 构建器按方言语法处理：取回形态生成输出子句，
-            // 显式写入形态供需要显式插入标识列的方言（如 SQL Server 的 IDENTITY_INSERT）生成包裹语句
-            InsertIdentityContext identityContext = null;
-            if (identityExplicit)
-                identityContext = InsertIdentityContext.ForExplicit(sqlDialect.QuoteIdentifier(entityMetadata.IdentityColumn.ColumnName));
-            else if (retrieveIdentity)
-                identityContext = InsertIdentityContext.ForRetrieval(sqlDialect.QuoteIdentifier(entityMetadata.IdentityColumn.ColumnName), identityOutputParameter?.ParameterName);
-
-            return sqlBuilder.InsertUpsert.BuildInsertSql(
-                quotedTableName,
-                columns,
-                values,
-                identityContext);
+            parameters = parameterList.ToArray();
+            return sqlBuilder.InsertUpsert.BuildInsertSql(quotedTableName, quotedColumnNames, valueSlots);
         }
 
         /// <summary>
-        /// 构建插入列的引用列名列表（排除自增列），由 <see cref="InsertRangeMultiValueAsync"/> 构建一次供所有批次复用。
+        /// 构建无自增列实体的批量 INSERT 语句（多值插入），列清单复用构造固化的全部映射列名清单（各批与多次调用复用）。
         /// </summary>
-        /// <returns>引用列名列表。</returns>
-        private List<string> BuildInsertQuotedColumns()
+        private string BuildBatchInsertSql(IEnumerable<T> entities, out DbParameter[] parameters)
         {
+            var allocator = new ParameterNameAllocator();
+            var parameterList = new List<DbParameter>();
+            var rowGroups = new List<string>();
+            int i = 0;
+
+            foreach (var entity in entities)
+            {
+                var valueSlots = new List<string>(quotedColumnNames.Count);
+                foreach (var column in entityMetadata.Columns)
+                {
+                    // 带批内行索引的参数名（如 @Name_0）避免多行冲突，经分配器防重名；
+                    // 满批次间 SQL 文本完全相同，利于提供程序侧的计划缓存
+                    var p = column.CreateParameterForEntity(parameterBuilder, allocator.Allocate(column.ColumnName, i), entity);
+                    valueSlots.Add(p.ParameterName);
+                    parameterList.Add(p);
+                }
+
+                rowGroups.Add($"({string.Join(", ", valueSlots)})");
+                i++;
+            }
+
+            parameters = parameterList.ToArray();
+
+            // INSERT INTO 表名 (列名1, 列名2, ...)
+            // VALUES
+            //     (值1, 值2),
+            //     (值1, 值2)
+            // ...
+            var sb = new StringBuilder();
+            sb.AppendLine($"INSERT INTO {quotedTableName}");
+            sb.AppendLine($"    ({string.Join(", ", quotedColumnNames)})");
+            sb.AppendLine("VALUES");
+            sb.AppendLine($"    {string.Join($",{Environment.NewLine}    ", rowGroups)}");
+            return sb.ToString();
+        }
+        #endregion
+
+        #region 自增取回模板
+        /// <summary>
+        /// 构建自增列取回路径的 INSERT 语句模板，按方言取回方式编码输出子句、输出参数与取回语句；参数为占位骨架，值由行间重绑写入。
+        /// </summary>
+        private IdentityInsertTemplate BuildIdentityInsertTemplate(InsertIdentityMode mode)
+        {
+            // 语句内参数名统一经分配器分配（清理与防重名）
+            var allocator = new ParameterNameAllocator();
             var quotedColumns = new List<string>(entityMetadata.Columns.Count);
+            var valueSlots = new List<string>(entityMetadata.Columns.Count);
+            var parameterList = new List<DbParameter>(entityMetadata.Columns.Count);
+            var insertColumns = new List<ColumnMetadata>(entityMetadata.Columns.Count);
+            var quotedIdentityColumn = sqlDialect.QuoteIdentifier(entityMetadata.IdentityColumn.ColumnName);
+
             foreach (var column in entityMetadata.Columns)
             {
-                // 跳过标识列
+                // 自增列由数据库生成，不进列清单
                 if (column.IsIdentity)
                     continue;
 
+                // 占位参数，值由行间重绑写入
+                var p = column.CreateParameterForDbValue(parameterBuilder, allocator, DBNull.Value);
                 quotedColumns.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
+                valueSlots.Add(p.ParameterName);
+                parameterList.Add(p);
+                insertColumns.Add(column);
             }
 
             // 全部为自增列的退化场景无法生成合法的 INSERT 语句，显式失败
             if (quotedColumns.Count == 0)
-                throw new NotSupportedException($"实体表 '{entityMetadata.TableName}' 没有可插入的列（全部为自增列），无法构建批量 INSERT 语句。");
+                throw new NotSupportedException($"实体表 '{entityMetadata.TableName}' 没有可插入的列（全部为自增列），无法构建 INSERT 语句。");
 
-            return quotedColumns;
+            string sql;
+            string getIdSql = null;
+            DbParameter identityOutputParameter = null;
+
+            switch (mode)
+            {
+                case InsertIdentityMode.OutputClause:
+                    // 输出子句形态（无输出参数）：输出子句由构建器按取回列名生成，从结果集第一行第一列取回 ID
+                    sql = sqlBuilder.InsertUpsert.BuildInsertSql(quotedTableName, quotedColumns, valueSlots, quotedIdentityColumn);
+                    break;
+
+                case InsertIdentityMode.ReturningInto:
+                    // 自增 ID 输出参数随 INSERT 参数一并注册（末尾），参数名经分配器分配（out_ 前缀与输入列参数区分，冲突时自动让位）；
+                    // RETURNING INTO 子句由参数名生成
+                    identityOutputParameter = parameterBuilder.CreateParameter(
+                        allocator.Allocate("out_" + entityMetadata.IdentityColumn.ColumnName),
+                        DBNull.Value,
+                        entityMetadata.IdentityColumn.DbType,
+                        ParameterDirection.Output);
+                    parameterList.Add(identityOutputParameter);
+                    sql = sqlBuilder.InsertUpsert.BuildInsertSql(quotedTableName, quotedColumns, valueSlots, quotedIdentityColumn, identityOutputParameter.ParameterName);
+                    break;
+
+                default:
+                    // 取回语句先生成，不支持的方言在此即抛异常，避免 INSERT 已成功、取 ID 失败的挫败路径
+                    sql = sqlBuilder.InsertUpsert.BuildInsertSql(quotedTableName, quotedColumns, valueSlots);
+                    getIdSql = sqlDialect.InsertIdentity.SelectLastInsertId(quotedIdentityColumn);
+                    break;
+            }
+
+            return new IdentityInsertTemplate(mode, sql, getIdSql, insertColumns, parameterList.ToArray(), identityOutputParameter);
         }
 
         /// <summary>
-        /// 构建批量插入实体的 SQL 语句（多值插入）。列集由 <paramref name="quotedColumns"/> 提供（调用方构建一次复用）。
+        /// 自增列取回路径的 INSERT 语句模板：取回方式、SQL 文本与参数骨架（占位参数）在构建时编码，SQL 文本与参数骨架跨行恒定，
+        /// 行间仅重绑输入参数值（方言值归一化随重绑执行）。
         /// </summary>
-        /// <param name="entities">实体列表。</param>
-        /// <param name="quotedColumns">引用列名列表（排除自增列）。</param>
-        /// <param name="parameters">参数数组。</param>
-        /// <param name="startIndex">起始索引。</param>
-        /// <param name="count">要处理的实体数量。</param>
-        /// <returns></returns>
-        private string BuildBatchInsertSql(
-            IReadOnlyList<object> entities,
-            List<string> quotedColumns,
-            out DbParameter[] parameters,
-            int startIndex,
-            int count)
+        private sealed class IdentityInsertTemplate
         {
-            var allocator = new ParameterNameAllocator();
-            var parametersList = new List<DbParameter>(count * quotedColumns.Count);
+            /// <summary>取回方式（构建时由方言探测结果编码），执行时按此分支。</summary>
+            public InsertIdentityMode Mode { get; }
 
-            // 多值批次的 SQL 构建与 bulk 插入扩展层的 ExecuteMultiValueBatchAsync 平行，两处语句格式须保持一致
-            var valueGroups = new List<string>(count);
-            for (int i = 0; i < count; i++)
+            /// <summary>INSERT 语句（输出子句/RETURNING INTO 形态），SelectLastInsertId 形态为纯 INSERT。</summary>
+            public string Sql { get; }
+
+            /// <summary>SELECT IDENTITY 取回语句（该形态才有），其余形态为 null。</summary>
+            public string GetIdSql { get; }
+
+            /// <summary>进入 INSERT 列清单的列（全部映射列减自增列），与参数数组一一对应，供行间重绑列值。</summary>
+            public IReadOnlyList<ColumnMetadata> InsertColumns { get; }
+
+            /// <summary>占位参数数组（输入参数，RETURNING INTO 形态时末尾附输出参数），行间重绑输入参数值。</summary>
+            public DbParameter[] Parameters { get; }
+
+            /// <summary>自增 ID 输出参数（RETURNING INTO 形态才有），执行后读回；其余形态为 null。</summary>
+            public DbParameter IdentityOutputParameter { get; }
+
+            public IdentityInsertTemplate(
+                InsertIdentityMode mode,
+                string sql,
+                string getIdSql,
+                IReadOnlyList<ColumnMetadata> insertColumns,
+                DbParameter[] parameters,
+                DbParameter identityOutputParameter)
             {
-                var entity = entities[startIndex + i];
-                var values = new List<string>(quotedColumns.Count);
-
-                foreach (var column in entityMetadata.Columns)
-                {
-                    // 跳过标识列
-                    if (column.IsIdentity)
-                        continue;
-
-                    // 带批内行索引的参数名（如 @Name_0）避免多行冲突，经分配器防撞名；
-                    // 满批次间 SQL 文本完全相同，利于提供程序侧的计划缓存
-                    var dbParameter = column.CreateParameterForEntity(
-                        parameterBuilder,
-                        allocator.Allocate(column.ColumnName, i),
-                        entity);
-                    values.Add(dbParameter.ParameterName);
-                    parametersList.Add(dbParameter);
-                }
-
-                valueGroups.Add($"({string.Join(", ", values)})");
+                Mode = mode;
+                Sql = sql;
+                GetIdSql = getIdSql;
+                InsertColumns = insertColumns;
+                Parameters = parameters;
+                IdentityOutputParameter = identityOutputParameter;
             }
-
-            parameters = parametersList.ToArray();
-
-            // INSERT INTO 表名 (列名, 列名, ...)
-            // VALUES
-            //     (值, 值),
-            //     (值, 值)
-            // ...
-            var sb = new StringBuilder();
-            sb.AppendLine($"INSERT INTO {quotedTableName}");
-            sb.AppendLine($"    ({string.Join(", ", quotedColumns)})");
-            sb.AppendLine("VALUES");
-            // 每行数据独占一行，大批次时 SQL 更易读
-            sb.AppendLine($"    {string.Join($",{Environment.NewLine}    ", valueGroups)}");
-            return sb.ToString();
         }
         #endregion
     }

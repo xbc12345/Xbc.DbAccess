@@ -4,13 +4,13 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.BulkInsert
 {
     /// <summary>
-    /// bulk 插入扩展的多值 INSERT 回退路径（DbAccessBulkInsertExtensions 的 InsertWithMultiValueAsync /
+    /// 批量插入扩展的多值 INSERT 回退路径（DbAccessBulkInsertExtensions 的 InsertWithMultiValueAsync /
     /// ExecuteMultiValueBatchAsync）的 SQLite 真库测试：标准 SQLite 方言恒为逐条策略，经方言变体
     /// （每批 2 行）在真实引擎上覆盖满批/尾批划分、空行集与枚举中途取消。
     /// </summary>
     public class BulkInsertMultiValueTests
     {
-        /// <summary>构建 L3MvUsers 表的 bulk 插入上下文（Id/Name/Age 三列）。</summary>
+        /// <summary>构建 L3MvUsers 表的批量插入上下文（Id/Name/Age 三列）。</summary>
         private static BulkInsertContext CreateContext(IEnumerable<object[]> rows)
         {
             var columns = new List<BulkInsertColumn>

@@ -1,4 +1,4 @@
-using Xbc.DbAccess.IntegrationTests.Infrastructure;
+﻿using Xbc.DbAccess.IntegrationTests.Infrastructure;
 using Xbc.DbAccess.MySql;
 using Xbc.DbAccess.Npgsql;
 using Xbc.DbAccess.SqlServer;
@@ -28,7 +28,7 @@ namespace Xbc.DbAccess.IntegrationTests
             factory = Dialect switch
             {
                 RealDbDialect.PgSql => new NpgsqlAccessFactory(CreateOptions(RealDbProbe.PgConnectionString)),
-                RealDbDialect.SqlServer => new SqlAccessFactory(CreateOptions(RealDbProbe.MsSqlConnectionString)),
+                RealDbDialect.SqlServer => new SqlServerAccessFactory(CreateOptions(RealDbProbe.MsSqlConnectionString)),
                 RealDbDialect.MySql => new MySqlAccessFactory(CreateOptions(RealDbProbe.MySqlConnectionString)),
                 _ => throw new ArgumentOutOfRangeException(nameof(Dialect), $"未知的真库方言 '{Dialect}'。")
             };

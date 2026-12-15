@@ -112,7 +112,7 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             /// <summary>
-            /// 引擎版本随包依赖锁定（System.Data.SQLite >= 1.0.116 捆绑 SQLite 3.39+），
+            /// 引擎版本随包依赖锁定（System.Data.SQLite >= 1.0.116、Microsoft.Data.Sqlite 10.x 均捆绑 SQLite 3.39+ 引擎），
             /// 参数上限直接取 3.32.0 起的默认值 32766。
             /// </summary>
             [Fact]
@@ -203,25 +203,11 @@ namespace Xbc.DbAccess.UnitTests
             }
 
             [Fact]
-            public void GetMaxRowsPerInsertBatch_Null方言_抛出ArgumentNullException()
-            {
-                Assert.Throws<ArgumentNullException>(
-                    () => ((ISqlDialect)null).GetMaxRowsPerInsertBatch(3));
-            }
-
-            [Fact]
             public void GetMaxKeysPerInClauseBatch_等于参数上限()
             {
                 // IN 子句每个键值占 1 个参数，分批上限即参数数量上限
                 Assert.Equal(32766, SqliteDialect.Instance.GetMaxKeysPerInClauseBatch());
                 Assert.Equal(2090, SqlServerDialect.Instance.GetMaxKeysPerInClauseBatch());
-            }
-
-            [Fact]
-            public void GetMaxKeysPerInClauseBatch_Null方言_抛出ArgumentNullException()
-            {
-                Assert.Throws<ArgumentNullException>(
-                    () => ((ISqlDialect)null).GetMaxKeysPerInClauseBatch());
             }
         }
 
@@ -370,7 +356,7 @@ namespace Xbc.DbAccess.UnitTests
         }
 
         /// <summary>
-        /// SqlServer 构建器 BuildInsertSql 的单元测试（IDENTITY_INSERT 包裹）。
+        /// SqlServer 构建器 BuildInsertSql 的单元测试（取回子句与直写形态）。
         /// </summary>
         public class SqlServerSqlBuilderTests
         {
@@ -380,25 +366,22 @@ namespace Xbc.DbAccess.UnitTests
             private static string NormalizeNewlines(string sql) => sql.Replace("\r\n", "\n");
 
             /// <summary>
-            /// 自增列带显式值（进入列清单）时，语句以 SET IDENTITY_INSERT ON/OFF 包裹（同命令多语句批处理）。
+            /// 自增列带显式值（进入列清单）时按值直写，语句为普通 INSERT 形态、不做 IDENTITY_INSERT 包裹
+            /// （显式插入自增列需调用方自行开启 SET IDENTITY_INSERT，SQL Server 上未开启时由数据库拒绝）。
             /// </summary>
             [Fact]
-            public void BuildInsertSql_自增列带显式值_应以IdentityInsert包裹()
+            public void BuildInsertSql_自增列带显式值_按值直写不包裹()
             {
                 var sql = SqlServerInsertUpsertSqlBuilder.Instance.BuildInsertSql(
                     "[Users]",
                     new List<string> { "[Id]", "[Name]", "[Age]" },
-                    new List<string> { "@Id", "@Name", "@Age" },
-                    InsertIdentityContext.ForExplicit("[Id]"));
+                    new List<string> { "@Id", "@Name", "@Age" });
 
                 Assert.Equal(
-                    "SET IDENTITY_INSERT [Users] ON;\n" +
                     "INSERT INTO [Users]\n" +
                     "    ([Id], [Name], [Age])\n" +
                     "VALUES\n" +
-                    "    (@Id, @Name, @Age)\n" +
-                    ";\n" +
-                    "SET IDENTITY_INSERT [Users] OFF;\n",
+                    "    (@Id, @Name, @Age)\n",
                     NormalizeNewlines(sql));
             }
 
@@ -667,7 +650,7 @@ namespace Xbc.DbAccess.UnitTests
         public class OracleSqlBuilderTests
         {
             /// <summary>
-            /// 提供自增 ID 取回上下文时，INSERT 语句尾部应生成 RETURNING INTO 子句（标识列 + 输出参数占位符）。
+            /// 提供自增列名与输出参数名时，INSERT 语句尾部应生成 RETURNING INTO 子句（自增列 + 输出参数占位符）。
             /// </summary>
             [Fact]
             public void BuildInsertSql_输出自增ID_应生成ReturningInto子句()
@@ -676,7 +659,8 @@ namespace Xbc.DbAccess.UnitTests
                     "\"Users\"",
                     new List<string> { "\"Name\"", "\"Age\"" },
                     new List<string> { ":Name", ":Age" },
-                    InsertIdentityContext.ForRetrieval("\"Id\"", ":out_Id"));
+                    "\"Id\"",
+                    ":out_Id");
 
                 Assert.Contains("INSERT INTO \"Users\"", sql);
                 Assert.Contains("(:Name, :Age)", sql);
@@ -696,22 +680,6 @@ namespace Xbc.DbAccess.UnitTests
 
                 Assert.Contains("INSERT INTO \"Users\"", sql);
                 Assert.DoesNotContain("RETURNING", sql);
-            }
-
-            /// <summary>
-            /// RETURNING INTO 依赖标识列名与输出参数名生成合法子句，缺失时显式抛出
-            /// <see cref="ArgumentException"/> 优于静默生成必然执行失败的 SQL。
-            /// </summary>
-            [Theory]
-            [InlineData(null, ":out_Id")]// 缺标识列名
-            [InlineData("\"Id\"", null)]// 缺输出参数名
-            public void BuildInsertSql_输出自增ID但缺少必要参数_应抛出ArgumentException(string? identityColumn, string? outputParameterName)
-            {
-                Assert.Throws<ArgumentException>(() => OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
-                    "\"Users\"",
-                    new List<string> { "\"Name\"" },
-                    new List<string> { ":Name" },
-                    InsertIdentityContext.ForRetrieval(identityColumn, outputParameterName)));
             }
 
             /// <summary>

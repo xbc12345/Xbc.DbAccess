@@ -1,6 +1,5 @@
 using System.Data.Common;
 using System.Linq.Expressions;
-using Xbc.DbAccess.Common;
 
 namespace Xbc.DbAccess.Entity
 {
@@ -9,78 +8,56 @@ namespace Xbc.DbAccess.Entity
     /// </content>
     internal sealed partial class EntitySet<T>
     {
-        #region 按主键查找
-        /// <summary>
-        /// 异步根据主键查找实体（不加载导航属性）。
-        /// <para>需要加载导航属性时使用 <see cref="Where"/> 组合：
-        /// <c>set.Where(u => u.Id == key).Include(u => u.Orders).SingleOrDefaultAsync()</c>，
-        /// 能力与 FindAsync 一致且支持多级导航（ThenInclude）与更多取数形态。</para>
-        /// </summary>
-        /// <param name="key">主键值。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>找到的实体；不存在时返回 null。</returns>
+        /// <inheritdoc/>
         public Task<T> FindAsync(object key, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(key, nameof(key));
             ThrowIfNoPrimaryKey();
 
-            var sql = BuildFindByPrimaryKeySql(key, out var parameters);
-            return new EntityQuery<T>(dbAccess, sql, parameters).SingleOrDefaultAsync(cancellationToken);
+            // 结构化单表起源：主键等值片段存入 TableRef，终结组装时按终结形态物化为 SELECT
+            var tableRef = BuildFindByPrimaryKeyTableRef(key);
+            return new EntityQuery<T>(dbAccess, null, null, tableRef: tableRef).SingleOrDefaultAsync(cancellationToken);
         }
-        #endregion
 
-        #region 转 IEntityQuery<T>
-        /// <summary>
-        /// 按谓词构建实体查询：谓词经 <see cref="WhereClauseTranslator"/> 翻译为 WHERE 片段，生成显式映射列 SELECT，
-        /// 返回可继续组合的查询对象（Include 加载导航属性、First/ToList 取数、分页等）。
-        /// <para>谓词能力与条件 UPDATE/DELETE 一致，闭包变量一律参数化。</para>
-        /// </summary>
-        /// <param name="predicate">过滤条件表达式。</param>
-        /// <returns>带 WHERE 条件的实体查询对象。</returns>
+        /// <inheritdoc/>
         public IEntityQuery<T> Where(Expression<Func<T, bool>> predicate)
         {
             Guard.ThrowIfNull(predicate, nameof(predicate));
 
+            // 结构化单表起源：谓词片段与参数存入 TableRef；显式映射列清单（未映射列如审计列不进入框架 SQL）；
+            // 谓词能力与条件 UPDATE/DELETE 一致，闭包变量一律参数化
             var translation = TranslatePredicate(predicate, new ParameterNameAllocator());
-            // 显式映射列清单：未映射列（如审计列）不进入框架 SQL
-            var sql = sqlBuilder.BuildSelectSql(quotedTableName, entityMetadata.GetQuotedColumnNames(sqlDialect), translation.WhereClause);
-            return new EntityQuery<T>(dbAccess, sql, translation.Parameters.ToArray());
+            var tableRef = new TableRef(quotedTableName, quotedColumnNames,
+                new List<(string Fragment, DbParameter[] Parameters)> { (translation.WhereClause, translation.Parameters.ToArray()) });
+            return new EntityQuery<T>(dbAccess, null, null, tableRef: tableRef);
         }
 
-        /// <summary>
-        /// 将实体集合投影为无条件的全表查询链（视角转换，不产生查询）：返回可继续组合的查询对象。
-        /// </summary>
-        /// <returns>全表实体查询对象。</returns>
+        /// <inheritdoc/>
         public IEntityQuery<T> AsQuery()
         {
-            // whereClause 为 null：无过滤；列清单为显式映射列（替代 SELECT *，未映射列不进入框架 SQL）
-            var sql = sqlBuilder.BuildSelectSql(quotedTableName, entityMetadata.GetQuotedColumnNames(sqlDialect), null);
-            return new EntityQuery<T>(dbAccess, sql, Array.Empty<DbParameter>());
+            // 结构化单表起源：无过滤片段；列清单为显式映射列（替代 SELECT *，未映射列不进入框架 SQL）
+            return new EntityQuery<T>(dbAccess, null, null,
+                tableRef: new TableRef(quotedTableName, quotedColumnNames));
         }
-        #endregion
 
-        #region SELECT 语句
         /// <summary>
-        /// 构建根据主键查询实体的 SQL 语句。
+        /// 构建根据主键查询实体的结构化单表起源：主键等值片段与参数存入 TableRef（显式映射列清单，未映射列不进入框架 SQL），
+        /// 终结组装时物化为 SELECT。
         /// </summary>
         /// <param name="pkValue">主键值。</param>
-        /// <param name="parameters">参数数组。</param>
-        /// <returns></returns>
-        private string BuildFindByPrimaryKeySql(object pkValue, out DbParameter[] parameters)
+        private TableRef BuildFindByPrimaryKeyTableRef(object pkValue)
         {
             var pk = entityMetadata.PrimaryKey;
             pkValue = ValidatePrimaryKeyValue(pkValue, pk);
 
-            // 主键参数与其他语句构建统一走分配器分配（内部收口清理与防撞）：
-            // 单参数当前无撞名面，但统一调用形式后语句参数演化时防撞契约天然成立，不依赖「单参数」注释约定
+            // 主键参数与其他语句构建统一走分配器分配（分配器内部统一清理与防重名）：
+            // 单参数当前无重名冲突，但统一调用形式后语句参数演化时防重名契约天然成立，不依赖单参数注释约定
             var allocator = new ParameterNameAllocator();
             var pkParameter = pk.CreateParameterForProperty(parameterBuilder, allocator, pkValue);
             var pkEqualsClause = $"{sqlDialect.QuoteIdentifier(pk.ColumnName)} = {pkParameter.ParameterName}";
-            parameters = new[] { pkParameter };
 
-            // 显式映射列清单（替代 SELECT *，未映射列不进入框架 SQL）
-            var sql = sqlBuilder.BuildSelectSql(quotedTableName, entityMetadata.GetQuotedColumnNames(sqlDialect), pkEqualsClause);
-            return sql;
+            return new TableRef(quotedTableName, quotedColumnNames,
+                new List<(string Fragment, DbParameter[] Parameters)> { (pkEqualsClause, new[] { pkParameter }) });
         }
 
         /// <summary>
@@ -95,9 +72,9 @@ namespace Xbc.DbAccess.Entity
             if (pkType.IsInstanceOfType(pkValue))
                 return pkValue;
 
-            // 主键类型限定见 EntityMetadataCache（int/uint/long/ulong/string/Guid），仅数值主键接受可转换值
+            // 主键类型全集限定见 ColumnMetadataBuilder.IsValidPrimaryKeyType（int/uint/long/ulong/string/Guid），仅数值主键接受可转换值
             Exception convertError = null;
-            if (EntityMetadataCache.IsNumericPrimaryKeyType(pkType) && pkValue is IConvertible)
+            if (IsNumericPrimaryKeyType(pkType) && pkValue is IConvertible)
             {
                 try
                 {
@@ -112,6 +89,14 @@ namespace Xbc.DbAccess.Entity
 
             throw new ArgumentException($"主键值类型 '{pkValue.GetType()}' 与实体 '{typeof(T)}' 的主键类型 '{pkType}' 不兼容。", "key", convertError);
         }
-        #endregion
+
+        /// <summary>
+        /// 检查类型是否为数值主键类型（32/64 位整数）。
+        /// <para>数值主键在按主键查找时接受可转换的值（传入类型可与主键类型不同），string/Guid 主键要求严格类型匹配。</para>
+        /// </summary>
+        private static bool IsNumericPrimaryKeyType(Type type)
+        {
+            return type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong);
+        }
     }
 }

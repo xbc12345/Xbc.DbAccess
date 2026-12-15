@@ -25,6 +25,13 @@
         <PackageReference Include="Microsoft.Data.SqlClient" />
     </ItemGroup>
 
+    <!-- 驱动按 TFM 划分经 global using 统一收口：源码统一引用 SqlClient* 类型，
+         net462 用框架内置 System.Data.SqlClient（System.Data.dll 自带，无需包引用），其余目标经 Microsoft.Data.SqlClient -->
+    <ItemGroup>
+        <Using Condition="'$(TargetFramework)' == 'net462'" Include="System.Data.SqlClient" />
+        <Using Condition="'$(TargetFramework)' != 'net462'" Include="Microsoft.Data.SqlClient" />
+    </ItemGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\Xbc.DbAccess\Xbc.DbAccess.csproj" />
     </ItemGroup>

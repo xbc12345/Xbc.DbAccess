@@ -5,7 +5,7 @@ namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
     /// Oracle 数据库方言组件集。
-    /// <para>集中提供 Oracle 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于数组绑定（ArrayBind）的 bulk 插入器组件单例，由数据库访问工厂组装调用。</para>
+    /// <para>集中提供 Oracle 的提供程序工厂、参数构建器、SQL 构建器、SQL 方言与基于数组绑定（ArrayBind）的批量插入器组件单例，由数据库访问工厂组装调用。</para>
     /// </summary>
     public sealed class OracleAccessProviderFactory : DbAccessProviderFactory
     {
@@ -47,7 +47,7 @@ namespace Xbc.DbAccess.Oracle
 
 
         /// <summary>
-        /// 原生 bulk 插入器（基于 ODP.NET 的数组绑定 ArrayBind）。
+        /// 原生批量插入器（基于 ODP.NET 的数组绑定 ArrayBind）。
         /// </summary>
         public override IDbBulkInserter BulkInserter => OracleBulkInserter.Instance;
 

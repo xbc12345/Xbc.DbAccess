@@ -66,13 +66,16 @@ namespace Xbc.DbAccess.IntegrationTests
             Assert.Equal("second", reader.GetString(0));
             Assert.False(await reader.ReadAsync());
 
-            // DataSet：插值占位符参数化离线结果集
-            var dataSetText = string.Format("SELECT {0}, {1} FROM {2} WHERE {0} = {{0}}",
-                Qi("Name"), Qi("Amount"), Qi("it_ext_probe"));
-            var dataSet = await DbAccess.ExecuteDataSetInterpolatedAsync(
-                FormattableStringFactory.Create(dataSetText, name));
-            Assert.Single(dataSet.Tables[0].Rows);
-            Assert.Equal(78, Convert.ToInt32(dataSet.Tables[0].Rows[0]["Amount"]));
+            // DataSet：插值占位符参数化离线结果集（SQLite/Microsoft.Data.Sqlite 无 DbDataAdapter 不支持，其余方言验证）
+            if (Dialect != RealDbDialect.Sqlite)
+            {
+                var dataSetText = string.Format("SELECT {0}, {1} FROM {2} WHERE {0} = {{0}}",
+                    Qi("Name"), Qi("Amount"), Qi("it_ext_probe"));
+                var dataSet = await DbAccess.ExecuteDataSetInterpolatedAsync(
+                    FormattableStringFactory.Create(dataSetText, name));
+                Assert.Single(dataSet.Tables[0].Rows);
+                Assert.Equal(78, Convert.ToInt32(dataSet.Tables[0].Rows[0]["Amount"]));
+            }
         }
 
         [SkippableFact]

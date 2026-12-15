@@ -4,7 +4,7 @@ namespace Xbc.DbAccess.Entity
 {
     /// <summary>
     /// 内部接口：导航链派生钩子，供 <see cref="IncludableEntityQueryExtensions"/> 的 ThenInclude 扩展方法调用。
-    /// <para>ThenInclude 依赖协变解包选择重载，只能以扩展方法存在，故以此接口把导航链操作收口在框架查询实现类内；
+    /// <para>ThenInclude 依赖协变解包选择重载，只能以扩展方法存在，故以此接口把导航链操作收敛在框架查询实现类内；
     /// 方法不得命名为 ThenInclude，否则实例方法在重载解析中优先于扩展方法，集合导航的协变解包路径被劫持。</para>
     /// </summary>
     internal interface IIncludableQueryDerivation

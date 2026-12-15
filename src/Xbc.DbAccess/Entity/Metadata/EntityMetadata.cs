@@ -3,7 +3,7 @@ using System.Linq.Expressions;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体的不可变映射元数据，承载表名、架构、列集合与主键/标识列/并发令牌列/导航属性。
+    /// 实体的不可变映射元数据，承载表名、架构、列集合与主键/自增列/并发令牌列/导航属性。
     /// <para>由 <see cref="EntityMetadataCache"/> 构造半成品实例，构建过程中分步注入列与导航，完成后对外只读。</para>
     /// </summary>
     internal sealed class EntityMetadata
@@ -37,7 +37,7 @@ namespace Xbc.DbAccess.Entity
         public ColumnMetadata PrimaryKey { get; }
 
         /// <summary>
-        /// 标识列。
+        /// 自增列。
         /// </summary>
         public ColumnMetadata IdentityColumn { get; }
 
@@ -159,13 +159,9 @@ namespace Xbc.DbAccess.Entity
         /// <param name="sqlDialect">SQL 方言（标识符引用）。</param>
         internal List<string> GetQuotedColumnNames(ISqlDialect sqlDialect)
         {
-            var quotedNames = new List<string>(Columns.Count);
-            foreach (var column in Columns)
-            {
-                quotedNames.Add(sqlDialect.QuoteIdentifier(column.ColumnName));
-            }
-
-            return quotedNames;
+            return Columns
+                .Select(c => sqlDialect.QuoteIdentifier(c.ColumnName))
+                .ToList();
         }
     }
 }

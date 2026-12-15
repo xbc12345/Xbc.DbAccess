@@ -140,6 +140,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             public string GetParameterName(string name) => "@" + name;
 
+            public object NormalizeDbValue(object value) => value;
+
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
                 => CreateParameter(name, value, dbType, ParameterDirection.Input);
 
@@ -484,7 +486,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_CollectionWithNullElement_GeneratesIsNullDisjunction()
         {
-            // null 元素不参与 IN 展开（IN 与 NULL 比较恒为 UNKNOWN），单独生成判空析取（EF Core 同款语义）
+            // null 元素不参与 IN 展开（IN 与 NULL 比较恒为 UNKNOWN），单独生成判空析取（与 EF Core 语义相同）
             var ids = new List<int?> { 1, null };
             var result = Translate(r => ids.Contains(r.Score));
 
@@ -575,7 +577,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_ContainsWithNullElement_GeneratesIsNullDisjunction()
         {
-            // null 元素不参与 IN 展开（IN 与 NULL 比较恒为 UNKNOWN），单独生成判空析取（EF Core 同款语义）
+            // null 元素不参与 IN 展开（IN 与 NULL 比较恒为 UNKNOWN），单独生成判空析取（与 EF Core 语义相同）
             var ids = new List<int?> { 42, null };
             var result = Translate(r => ids.Contains(r.Id));
 
@@ -598,7 +600,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_ValueTypeColumnEqualsNull_TranslatesToIsNull()
         {
-            // 非可空值类型列的 Equals(null)（装箱绑定 Equals(object)）：null 实参不插拆箱转换，与 == null 同款产出 IS NULL
+            // 非可空值类型列的 Equals(null)（装箱绑定 Equals(object)）：null 实参不插拆箱转换，与 == null 相同，产出 IS NULL
             //（数据库端非空约束下恒不命中，与 C# 恒 false 语义一致）
             var result = Translate(r => r.CreatedAt.Equals(null));
 
@@ -620,7 +622,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_LikeOnConverterColumn_ConvertsValueThenAppendsWildcard()
         {
-            // EF Core 同款：匹配值先经转换链到存储域（enc: 前缀），通配符在转换产物上追加
+            // 与 EF Core 一致：匹配值先经转换链到存储域（enc: 前缀），通配符在转换产物上追加
             var result = Translate(r => r.Token.StartsWith("abc"));
 
             Assert.Equal("Token LIKE @Token ESCAPE '!'", result.WhereClause);
@@ -642,7 +644,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_StringTransformOnConverterColumn_ConvertsComparisonValue()
         {
-            // EF Core 同款：LOWER(存储文本) 与转换后的比较值同域比较
+            // 与 EF Core 一致：LOWER(存储文本) 与转换后的比较值同域比较
             var result = Translate(r => r.Token.ToLower() == "abc");
 
             Assert.Equal("LOWER(Token) = @Token", result.WhereClause);
@@ -687,7 +689,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_IsNullOrWhiteSpaceOnConverterColumn_ParameterizesEmptyString()
         {
-            // EF Core 同款：判定 trim(存储值) = T("")，空串参数经转换器与存储值同域
+            // 与 EF Core 一致：判定 trim(存储值) = T("")，空串参数经转换器与存储值同域
             var result = Translate(r => string.IsNullOrWhiteSpace(r.Token));
 
             Assert.Equal("(Token IS NULL OR LTRIM(RTRIM(Token)) = @Token)", result.WhereClause);
@@ -838,7 +840,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_ToLowerWithNullValue_TranslatesToIsNull()
         {
-            // x.Name.ToLower() == null 是编译期合法写法，意图即列值为 NULL 的行（变换结果亦为 NULL），与共享流程同款收尾
+            // x.Name.ToLower() == null 是编译期合法写法，意图即列值为 NULL 的行（变换结果亦为 NULL），与共享流程相同的收尾
             string expected = null;
 
             var result = Translate(r => r.Name.ToLower() == expected);
@@ -1254,7 +1256,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_CoalesceWithValueFallback_TranslatesToCoalesce()
         {
-            // (x.Score ?? 0) > 5：COALESCE 包裹（SQL92，全方言同拼写），兜底值经转换链参数化，比较值参数名防撞
+            // (x.Score ?? 0) > 5：COALESCE 包裹（SQL92，全方言同拼写），兜底值经转换链参数化，比较值参数名防重名
             var result = Translate(r => (r.Score ?? 0) > 5);
 
             Assert.Equal("COALESCE(Score, @Score) > @Score_2", result.WhereClause);
@@ -1368,7 +1370,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_MathOnNonNumericColumn_Throws()
         {
-            // 手搭树（Math.Abs 的重载约束使编译可达代码恒为数值列，非数值列仅经装箱桥接构造可达）：
+            // 手工构建的表达式树（Math.Abs 的重载约束使编译可达代码恒为数值列，非数值列仅经装箱桥接构造可达）：
             // 转换节点剥离后列类型为 string，按类型显式拒绝
             var parameter = Expression.Parameter(typeof(TranslatorRow), "r");
             var member = Expression.MakeMemberAccess(parameter, typeof(TranslatorRow).GetProperty(nameof(TranslatorRow.Name)));
@@ -1623,7 +1625,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_HasValueEqualsCall_TranslatesToIsNotNull()
         {
-            // HasValue.Equals(true)：bool.Equals 在值比较白名单，改写 Equal 后经 HasValue 比较化简，与 == true 同款
+            // HasValue.Equals(true)：bool.Equals 在值比较白名单，改写 Equal 后经 HasValue 比较化简，与 == true 一致
             var result = Translate(r => r.Score.HasValue.Equals(true));
 
             Assert.Equal("Score IS NOT NULL", result.WhereClause);
@@ -1853,7 +1855,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_HasValueNotEqualToTrue_TranslatesToIsNull()
         {
-            // 比较位置的 HasValue 与 true 不等：NotEqual(true) 与 Equal(false) 同款化简为 IS NULL
+            // 比较位置的 HasValue 与 true 不等：NotEqual(true) 与 Equal(false) 一样化简为 IS NULL
             var result = Translate(r => r.Score.HasValue != true);
 
             Assert.Equal("Score IS NULL", result.WhereClause);
@@ -1873,7 +1875,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_NegatedContains_WrapsWithNot()
         {
-            // NOT 语境的 LIKE 三件套：LIKE 子句整体括号包裹于 NOT
+            // NOT 语境的 LIKE 匹配方法：LIKE 子句整体括号包裹于 NOT
             var result = Translate(r => !r.Name.Contains("a"));
 
             Assert.Equal("NOT (Name LIKE @Name ESCAPE '!')", result.WhereClause);
@@ -2023,7 +2025,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void Translate_BareParameterPredicate_Throws()
         {
-            // 手搭裸参数作谓词体（引用谓词参数本身，绕过恒定折叠）：节点白名单显式拒绝，不产出垃圾 SQL
+            // 手工构建参数原始表达式作谓词体（引用谓词参数本身，绕过恒定折叠）：节点白名单显式拒绝，不产出垃圾 SQL
             var parameter = Expression.Parameter(typeof(bool), "flag");
             var predicate = Expression.Lambda<Func<bool, bool>>(parameter, parameter);
 

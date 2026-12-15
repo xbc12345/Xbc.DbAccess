@@ -123,15 +123,6 @@ namespace Xbc.DbAccess.UnitTests
                 await DbAccess.ExecuteDataSetWithPaginationAsync("SELECT * FROM TestUsers", int.MaxValue, 2, "Id"));
         }
 
-        [Fact]
-        public async Task ExecuteReaderWithPagination_内层含顶层OrderBy_抛出InvalidOperationException()
-        {
-            // 包裹前提校验（SqlStatementHelper.ContainsOrderByClause，与实体查询同规则）：内层 SQL 将作为派生表包裹
-            // 且外层强制追加排序，内层顶层 ORDER BY 与之冲突（SQL Server 直接语法报错，其余方言排序失效）
-            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-                await DbAccess.ExecuteReaderWithPaginationAsync("SELECT * FROM TestUsers ORDER BY Id", 1, 10, "Id"));
-        }
-
         #endregion
 
         #region ExecuteReaderWithPaginationAsync 异步分页测试
@@ -167,67 +158,34 @@ namespace Xbc.DbAccess.UnitTests
 
         #region ExecuteDataSetWithPagination 分页测试
 
+        // DataSet 系分页依赖 ExecuteDataSet 的 adapter.Fill 语义，SQLite 单测栈（Microsoft.Data.Sqlite）
+        // 不提供 DbDataAdapter，统一抛 NotSupportedException；行为覆盖由 SqlServer 真库集成测试承担
+
         [Fact]
-        public async Task ExecuteDataSetWithPagination_分页查询_返回数据集()
+        public async Task ExecuteDataSetWithPagination_无DbDataAdapter_抛出NotSupportedException()
         {
-            // Arrange
-            const string querySql = "SELECT * FROM TestUsers";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetWithPaginationAsync(querySql, 1, 5, "Id");
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Single(result.Tables);
-            Assert.True(result.Tables[0].Rows.Count <= 5);
+            // Act & Assert
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetWithPaginationAsync("SELECT * FROM TestUsers", 1, 5, "Id"));
         }
 
         [Fact]
-        public async Task ExecuteDataSetWithPagination_分页空结果_返回空数据集()
+        public async Task ExecuteDataSetWithPaginationAsync_无DbDataAdapter_抛出NotSupportedException()
         {
-            // Arrange
-            const string querySql = "SELECT * FROM TestUsers WHERE Id = -1";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetWithPaginationAsync(querySql, 1, 10, "Id");
-
-            // Assert
-            Assert.NotNull(result);
-            // 即使查询没有结果，也会返回一个包含空表的 DataSet
-            Assert.Single(result.Tables);
-            Assert.Empty(result.Tables[0].Rows);
-        }
-
-        #endregion
-
-        #region ExecuteDataSetWithPaginationAsync 异步分页测试
-
-        [Fact]
-        public async Task ExecuteDataSetWithPaginationAsync_分页查询_返回数据集()
-        {
-            // Arrange
-            const string querySql = "SELECT * FROM TestUsers";
-
-            // Act
-            var result = await DbAccess.ExecuteDataSetWithPaginationAsync(querySql, 1, 5, "Id");
-
-            // Assert
-            Assert.NotNull(result);
-            Assert.Single(result.Tables);
+            // Act & Assert
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetWithPaginationAsync("SELECT * FROM TestUsers", 1, 5, "Id"));
         }
 
         [Fact]
-        public async Task ExecuteDataSetWithPaginationAsync_取消操作_抛出OperationCanceledException()
+        public async Task ExecuteDataSetWithPaginationAsync_取消令牌_能力检查先于执行_抛出NotSupportedException()
         {
-            // Arrange
-            const string querySql = "SELECT * FROM TestUsers";
             using var cts = new CancellationTokenSource();
             cts.Cancel();
 
             // Act & Assert
-            // TaskCanceledException 继承自 OperationCanceledException，所以使用 ThrowsAny
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
-                await DbAccess.ExecuteDataSetWithPaginationAsync(querySql, 1, 10, "Id", null, cts.Token));
+            await Assert.ThrowsAsync<NotSupportedException>(() =>
+                DbAccess.ExecuteDataSetWithPaginationAsync("SELECT * FROM TestUsers", 1, 10, "Id", null, cts.Token));
         }
 
         #endregion

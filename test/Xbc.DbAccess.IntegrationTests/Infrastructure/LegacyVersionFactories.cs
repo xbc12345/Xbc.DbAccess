@@ -1,4 +1,4 @@
-using Xbc.DbAccess.Oracle;
+﻿using Xbc.DbAccess.Oracle;
 using Xbc.DbAccess.SqlServer;
 
 namespace Xbc.DbAccess.IntegrationTests.Infrastructure
@@ -18,7 +18,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
         }
 
         /// <summary>SQL Server 提供程序工厂（与真实工厂一致）。</summary>
-        public override DbAccessProviderFactory ProviderFactory => SqlAccessProviderFactory.Instance;
+        public override DbAccessProviderFactory ProviderFactory => SqlServerAccessProviderFactory.Instance;
 
         /// <summary>固定返回 MajorVersion == 0（版本未知 → ROW_NUMBER 兼容路径）。</summary>
         protected override Task<DbServerInfo> GetDbServerInfoAsync(CancellationToken cancellationToken = default)

@@ -398,25 +398,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void OrderBy_WhenSqlAlreadyHasOrderBy_ThrowsImmediately()
-        {
-            // 构建期 fail fast：混用在 OrderBy 调用点立即抛出，无需等到终结执行
-            var ex = Assert.Throws<InvalidOperationException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers ORDER BY Name")
-                .OrderBy(u => u.Age));
-            Assert.Contains("已包含 ORDER BY 子句", ex.Message);
-        }
-
-        [Fact]
-        public void OrderByDescending_OnIncludable_WhenSqlAlreadyHasOrderBy_ThrowsImmediately()
-        {
-            // Includable 侧同款 fail fast；终结端 EnsureBaseSqlNoOrderBy 保留同款检测兜底（公共 API 已被构建期拦截）
-            var ex = Assert.Throws<InvalidOperationException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers ORDER BY Name")
-                .Include(u => u.Orders)
-                .OrderByDescending(u => u.Age));
-            Assert.Contains("已包含 ORDER BY 子句", ex.Message);
-        }
-
-        [Fact]
         public async Task Skip_WithoutTake_ThrowsOnTerminalMethod()
         {
             await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers")
@@ -426,9 +407,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public async Task OrderBy_NavigationProperty_ThrowsNotSupportedException()
+        public async Task OrderBy_NavigationProperty_ThrowsInvalidOperationException()
         {
-            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers")
+            await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers")
                 .OrderBy(u => u.Orders)
                 .ToListAsync());
         }
@@ -447,14 +428,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers")
                 .OrderBy(u => u.Tags)
-                .ToListAsync());
-        }
-
-        [Fact]
-        public async Task OrderBy_ManualSqlWithOrderBy_ThrowsInvalidOperationException()
-        {
-            await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.FromSql<UserEntity>("SELECT * FROM OrderByUsers ORDER BY Age")
-                .OrderBy(u => u.Name)
                 .ToListAsync());
         }
 
@@ -630,7 +603,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void BuildWindowSql_WithoutRowOrder_SqlServer2008_RowNumberWithoutTrailingOrder()
         {
             // serverInfo 未知（2008 及以下）走 ROW_NUMBER 兼容路径；包裹场景（appendRowOrder=false）回退嵌套形态
-            // （CTE 不能出现在派生表内），且无尾部裸 ORDER BY（派生表内为 Msg 1033 语法错误）
+            // （CTE 不能出现在派生表内），且无尾部顶层 ORDER BY（派生表内为 Msg 1033 语法错误）
             var sql = SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 10, "Id ASC", appendRowOrder: false);
 
             Assert.Contains("ROW_NUMBER() OVER (ORDER BY Id ASC)", sql);

@@ -1,4 +1,4 @@
-using System.Data.SQLite;
+﻿using System.Data.SQLite;
 using Xbc.DbAccess.MySql;
 using Xbc.DbAccess.Npgsql;
 using Xbc.DbAccess.Oracle;
@@ -9,7 +9,7 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests
 {
     /// <summary>
-    /// 原生 bulk 插入器的单元测试：各方言工厂接线（BulkInserter 返回各自原生实现，SQLite 返回 null）、
+    /// 原生批量插入器的单元测试：各方言工厂接线（BulkInserter 返回各自原生实现，SQLite 返回 null）、
     /// SQL 形状与数据表构建（Npgsql 的 COPY 语句、Oracle 的数组绑定 INSERT 语句、SqlServer 的 DataTable 列类型与行值）、连接类型校验。
     /// </summary>
     public class BulkInserterTests
@@ -19,7 +19,7 @@ namespace Xbc.DbAccess.UnitTests
         [Fact]
         public void ProviderFactories_ExposeNativeInserters()
         {
-            Assert.IsType<SqlServerBulkInserter>(SqlAccessProviderFactory.Instance.BulkInserter);
+            Assert.IsType<SqlServerBulkInserter>(SqlServerAccessProviderFactory.Instance.BulkInserter);
             Assert.IsType<MySqlBulkInserter>(MySqlAccessProviderFactory.Instance.BulkInserter);
             Assert.IsType<NpgsqlBulkInserter>(NpgsqlAccessProviderFactory.Instance.BulkInserter);
             Assert.IsType<OracleBulkInserter>(OracleAccessProviderFactory.Instance.BulkInserter);
@@ -245,7 +245,7 @@ namespace Xbc.DbAccess.UnitTests
         #endregion
 
         /// <summary>
-        /// 创建最小 bulk 插入上下文（单列单行）。
+        /// 创建最小批量插入上下文（单列单行）。
         /// </summary>
         private static BulkInsertContext CreateMinimalContext()
         {

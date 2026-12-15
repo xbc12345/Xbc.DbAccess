@@ -31,6 +31,15 @@
         </PackageReference>
     </ItemGroup>
 
+    <!-- EF Core 行为对照探测（EfIdentityBehaviorProbeTests）：EF 9 系 provider（与项目内 Npgsql 9 对齐） -->
+    <ItemGroup>
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="9.0.4" />
+        <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.4" />
+        <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.4" />
+        <PackageReference Include="Oracle.EntityFrameworkCore" Version="9.23.60" />
+    </ItemGroup>
+
     <!-- 覆盖率门禁（coverlet.msbuild）：仅 dotnet test -p:CollectCoverage=true 时采集并校验 -->
     <!-- 集成测试补单测覆盖不了的真实环境路径（连接池/bulk/存储过程等）；
          Total 阈值 52%：MySql/Oracle 方言包在本机不可用环境跳过（7%/5%）拉低总量，有环境的机器只会更高 -->

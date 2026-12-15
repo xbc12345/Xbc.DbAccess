@@ -37,6 +37,8 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             public string GetParameterName(string name) => ParameterPrefix + name;
 
+            public object NormalizeDbValue(object value) => value;
+
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
             {
                 return new StubParameter { ParameterName = GetParameterName(name), Value = value, DbType = dbType ?? 0 };

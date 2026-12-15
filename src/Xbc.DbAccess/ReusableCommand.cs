@@ -83,7 +83,7 @@ namespace Xbc.DbAccess
                 }
 
                 // 全量重建由 NeedsParameterRebuild 判定，否则按下标仅重绑参数值（列集一致时参数顺序不变），
-                // 避免参数集合重建与重新绑定的开销，是逐条批量插入的热路径
+                // 避免参数集合重建与重新绑定的开销，是逐条批量写入的热路径
                 if (NeedsParameterRebuild(command.Parameters, parameters))
                 {
                     command.Parameters.Clear();
@@ -126,17 +126,18 @@ namespace Xbc.DbAccess
         /// <param name="parameters">调用方提交的参数数组。</param>
         private static bool NeedsParameterRebuild(System.Data.Common.DbParameterCollection boundParameters, DbParameter[] parameters)
         {
-            // 含非输入方向参数（如 Oracle RETURNING INTO 输出参数）时值重绑的复制目标会成为陈旧引用，
-            // 全量重建保证输出值写回调用方持有的参数对象
-            if (parameters.Any(parameter => parameter.Direction != ParameterDirection.Input))
-                return true;
-
+            // 数量不同直接重建，同时保证下方按索引访问 boundParameters 不越界
             if (boundParameters.Count != parameters.Length)
                 return true;
 
-            // 同数量的异构列集，按下标重绑会把值错绑进旧参数名，全量重建交由驱动判定
             for (int i = 0; i < parameters.Length; i++)
             {
+                // 含非输入方向参数（如 Oracle RETURNING INTO 输出参数）时值重绑的复制目标会成为陈旧引用，
+                // 全量重建保证输出值写回调用方持有的参数对象
+                if (parameters[i].Direction != ParameterDirection.Input)
+                    return true;
+
+                // 名字不一致（异构列集）按下标重绑会把值错绑进旧参数名，全量重建交由驱动判定
                 if (!string.Equals(boundParameters[i].ParameterName, parameters[i].ParameterName, StringComparison.Ordinal))
                     return true;
             }
@@ -173,7 +174,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 清空租约状态，命令/连接/SQL/事务记录一并失效；命令本身的释放由调用方先行完成，本方法不负责释放
+        /// 清空租约状态，命令/连接/事务记录一并失效；命令本身的释放由调用方先行完成，本方法不负责释放
         /// （重建失败路径旧命令已释放，Dispose 路径释放后清空）。
         /// </summary>
         private void Reset()

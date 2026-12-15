@@ -67,7 +67,7 @@ namespace Xbc.DbAccess.Entity
         IIncludableEntityQuery<T, TPrevious> Take(int count);
 
         /// <summary>
-        /// 去重：对主查询结果整体做 DISTINCT（全部映射列组合去重）。无参算子，返回新查询实例，原实例不变。
+        /// 去重：对主查询结果整体做 DISTINCT（全部结果列组合去重）。无参方法，返回新查询实例，原实例不变。
         /// <para>先去重、后导航装配（拆查的 IN 键取自去重后的父行键，键值仍唯一，装配不受影响）。
         /// 已调用 Skip/Take 之后再调用会抛 <see cref="InvalidOperationException"/>，请改为先 Distinct 再 Skip/Take。</para>
         /// </summary>
@@ -80,7 +80,6 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         /// <typeparam name="TResult">导航属性类型。</typeparam>
         /// <param name="selector">导航属性选择器表达式。</param>
-        /// <returns>携带新根导航的查询实例；重复 Include 时链尾切至既有节点。</returns>
         IIncludableEntityQuery<T, TResult> Include<TResult>(Expression<Func<T, TResult>> selector);
     }
 }

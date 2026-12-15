@@ -9,7 +9,7 @@ using XbcDbEntity = Xbc.DbAccess.Entity;
 namespace Xbc.DbAccess.UnitTests.Entity
 {
     /// <summary>
-    /// AggregateSqlTranslator 的边界拒绝与手搭表达式树用例（变异测试 NoCoverage 补齐）：
+    /// AggregateSqlTranslator 的边界拒绝与手工构建表达式树用例（变异测试 NoCoverage 补齐）：
     /// 覆盖多参数 lambda、非法聚合调用形态、命名类型字段绑定、未知键成员、HAVING 路由拒绝、
     /// 操作数交换的各方向运算符翻转与闭包求值异常还原。
     /// <para>无法由编译器产生的形态（如 Enumerable 无
@@ -53,7 +53,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public int Total;
         }
 
-        /// <summary>只读字段 DTO：手搭 MemberInit 绑定只读字段触发拒绝。</summary>
+        /// <summary>只读字段 DTO：手工构建 MemberInit 绑定只读字段触发拒绝。</summary>
         public sealed class ReadOnlyFieldDto
         {
             public readonly long CustomerId;
@@ -89,6 +89,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             public string ParameterPrefix => "@";
 
             public string GetParameterName(string name) => "@" + name;
+
+            public object NormalizeDbValue(object value) => value;
 
             public DbParameter CreateParameter(string name, object value, DbType? dbType = null)
                 => CreateParameter(name, value, dbType, ParameterDirection.Input);
@@ -153,7 +155,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ParseKey_TwoParameters_Throws()
         {
-            // 手搭双参数 lambda（编译器无法直接写出）
+            // 手工构建双参数 lambda（编译器无法直接写出）
             var g = Expression.Parameter(typeof(IGrouping<long, Row>), "g");
             var row = Expression.Parameter(typeof(Row), "row");
             var lambda = Expression.Lambda(Expression.Constant(true), g, row);
@@ -184,7 +186,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void TranslateAgg_SelectorNotLambda_Throws()
         {
-            // 选择器位置传入非 lambda 表达式（手搭：g.Count(null 谓词)），条件计数形态显式拒绝
+            // 选择器位置传入非 lambda 表达式（手工构建：g.Count(null 谓词)），条件计数形态显式拒绝
             var g = Expression.Parameter(typeof(IGrouping<long, Row>), "g");
             var countOpen = typeof(Enumerable).GetMethods(BindingFlags.Static | BindingFlags.Public)
                 .Single(m => m.Name == "Count" && m.IsGenericMethodDefinition
@@ -250,7 +252,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ParseSelect_ReadOnlyFieldBinding_Throws()
         {
-            // 手搭 MemberInit 绑定只读字段（编译器初始化器不允许，运行时形态可达）
+            // 手工构建 MemberInit 绑定只读字段（编译器初始化器不允许，运行时形态可达）
             var keys = ParseKey(x => x.CustomerId);
             var field = typeof(ReadOnlyFieldDto).GetField(nameof(ReadOnlyFieldDto.CustomerId));
             var init = Expression.MemberInit(
@@ -267,7 +269,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void ParseSelect_DuplicateMemberBinding_Throws()
         {
-            // 手搭同一成员重复绑定（编译器初始化器拒绝，运行时形态可达）
+            // 手工构建同一成员重复绑定（编译器初始化器拒绝，运行时形态可达）
             var keys = ParseKey(x => x.CustomerId);
             var field = typeof(FieldDto).GetField(nameof(FieldDto.CustomerId));
             var init = Expression.MemberInit(
@@ -278,6 +280,25 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.Throws<NotSupportedException>(
                 () => AggregateSqlTranslator.ParseSelectSelector(lambda, keys, lambda.ReturnType, Metadata, Dialect));
+        }
+
+        [Fact]
+        public void ParseKey_DuplicateMemberAssignment_Throws()
+        {
+            // 手工构建键选择器同一成员重复赋值（编译器初始化器拒绝，运行时形态可达）：
+            // 重复名使 g.Key.X 寻址（首条）与 HAVING 键寻址（字典覆盖取末条）解析目标分裂，构建期显式拒绝
+            var x = Expression.Parameter(typeof(Row), "x");
+            var property = typeof(CompositeKeyExtra).GetProperty(nameof(CompositeKeyExtra.CustomerId));
+            var init = Expression.MemberInit(
+                Expression.New(typeof(CompositeKeyExtra)),
+                Expression.Bind(property, Expression.Property(x, nameof(Row.CustomerId))),
+                Expression.Bind(property, Expression.Convert(Expression.Property(x, nameof(Row.Id)), typeof(long))));
+            var lambda = Expression.Lambda<Func<Row, CompositeKeyExtra>>(init, x);
+
+            var ex = Assert.Throws<NotSupportedException>(
+                () => AggregateSqlTranslator.ParseKeySelector(lambda, Metadata));
+
+            Assert.Contains("重复赋值", ex.Message);
         }
 
         #endregion

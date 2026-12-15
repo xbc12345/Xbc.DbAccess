@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Data.Common;
 using System.Threading.Tasks;
@@ -67,7 +67,7 @@ namespace Examples
             Console.WriteLine("【1. 执行非查询存储过程】\n");
 
             // 创建 SQL Server 工厂
-            var factory = SqlAccessFactory.CreateSqlServerFactory(ConnectionString);
+            var factory = SqlServerAccessFactory.CreateSqlServerFactory(ConnectionString);
 
             using var db = factory.Create();
 
@@ -120,7 +120,7 @@ namespace Examples
         {
             Console.WriteLine("【2. 执行查询存储过程】\n");
 
-            var factory = SqlAccessFactory.CreateSqlServerFactory(ConnectionString);
+            var factory = SqlServerAccessFactory.CreateSqlServerFactory(ConnectionString);
 
             using var db = factory.Create();
 
@@ -163,7 +163,7 @@ namespace Examples
         {
             Console.WriteLine("【3. 使用输出参数】\n");
 
-            var factory = SqlAccessFactory.CreateSqlServerFactory(ConnectionString);
+            var factory = SqlServerAccessFactory.CreateSqlServerFactory(ConnectionString);
 
             using var db = factory.Create();
 
@@ -233,7 +233,7 @@ namespace Examples
         {
             Console.WriteLine("【4. 异步执行存储过程】\n");
 
-            var factory = SqlAccessFactory.CreateSqlServerFactory(ConnectionString);
+            var factory = SqlServerAccessFactory.CreateSqlServerFactory(ConnectionString);
 
             using var db = factory.Create();
 
@@ -284,7 +284,7 @@ namespace Examples
         {
             Console.WriteLine("【5. 使用 DataReader 执行存储过程】\n");
 
-            var factory = SqlAccessFactory.CreateSqlServerFactory(ConnectionString);
+            var factory = SqlServerAccessFactory.CreateSqlServerFactory(ConnectionString);
 
             using var db = factory.Create();
 

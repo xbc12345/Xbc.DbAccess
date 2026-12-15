@@ -29,11 +29,11 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
             => "SELECT 1";
 
         /// <inheritdoc />
-        public string BuildInsertSql(string tableName, List<string> columns, List<string> values, InsertIdentityContext identity = null)
+        public string BuildInsertSql(string tableName, List<string> columns, List<string> values, string identityColumn = null, string identityParameterName = null)
             => "INSERT";
 
         /// <inheritdoc />
-        public string BuildUpsertSql(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, InsertIdentityContext identity = null)
+        public string BuildUpsertSql(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, string identityColumn = null)
             => "UPSERT";
 
         /// <inheritdoc />

@@ -184,7 +184,7 @@ List<User> users = await db.Set<User>().AsQuery()
 
 - 多次调用 `OrderBy` / `OrderByDescending` 时，后者**替换整条排序链**（与 LINQ 语义一致）
 - 未先调用 `OrderBy` / `OrderByDescending` 就调用 `ThenBy` 时抛 `InvalidOperationException`
-- 查询 SQL 已含 `ORDER BY` 时再设置排序抛 `InvalidOperationException`
+- **`FromSql` 的 SQL 不得包含 `ORDER BY`**（排序由排序链指定，混用会产生非法或语义冲突的 SQL；框架不做检测由调用者保证——违约后果：SQL Server 报语法错误，MySQL/PostgreSQL/SQLite **静默错页**，内层排序被优化器忽略）
 - 排序键仅支持根实体的单级映射列；导航属性、嵌套路径、计算表达式与 JSON 列抛 `NotSupportedException`
 
 ## 6. keyset 分页
@@ -283,7 +283,7 @@ DateTime? earliest = await db.Set<User>().AsQuery().MinAsync(u => u.CreatedAt);
 **规则**：
 
 - 已设置的窗口（Skip/Take）生效（如统计窗口内行数）
-- 基础 SQL 不能包含 `ORDER BY`（派生表包裹限制，包含时抛 `InvalidOperationException`）
+- 基础 SQL 不得包含 `ORDER BY`（派生表包裹限制，由调用者保证——框架不做检测，违约后果见上文排序规则）
 - 全表聚合请使用 `.AsQuery().SumAsync(...)` 形态（无条件时不要用 `Where` 拼恒真条件）
 
 ## 9. 分组聚合（GroupBy / Having）

@@ -157,7 +157,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public async Task Update_UnmappedMemberAssignment_Throws()
         {
-            await Assert.ThrowsAsync<NotSupportedException>(() => DbAccess.Set<UserEntity>().UpdateAsync(
+            await Assert.ThrowsAsync<InvalidOperationException>(() => DbAccess.Set<UserEntity>().UpdateAsync(
                 u => new { Note = "x" },
                 u => u.Name == "Alice"));
         }
