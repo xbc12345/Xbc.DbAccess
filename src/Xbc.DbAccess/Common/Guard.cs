@@ -82,7 +82,7 @@ namespace Xbc.DbAccess
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value, paramName);
 #else
             if (value <= 0)
-                throw new ArgumentOutOfRangeException(paramName, $"参数 '{paramName}' 必须为正数（实际值：{value}）。");
+                throw new ArgumentOutOfRangeException(paramName, $"参数 '{paramName}' 必须为正数。");
 #endif
         }
 
@@ -90,7 +90,7 @@ namespace Xbc.DbAccess
         /// 物化集合并校验，要求非 null、非空且不含 null 元素，返回物化后的列表。
         /// <para>用于需要先物化延迟执行的 IEnumerable 再校验的调用方，避免多次枚举；传入的已是 List 时直接复用，不复制。</para>
         /// </summary>
-        /// <typeparam name="T">元素类型（引用类型）。</typeparam>
+        /// <typeparam name="T">元素类型。</typeparam>
         /// <param name="items">集合参数。</param>
         /// <param name="paramName">参数名（通常传 <c>nameof(...)</c>）。</param>
         internal static List<T> ToValidatedList<T>(IEnumerable<T> items, string paramName) where T : class

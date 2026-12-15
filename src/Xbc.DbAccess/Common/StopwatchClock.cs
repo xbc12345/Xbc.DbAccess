@@ -20,12 +20,13 @@ namespace Xbc.DbAccess
         public static long Frequency => Stopwatch.Frequency;
 
         /// <summary>
-        /// 根据起止刻度计算时长。Stopwatch 刻度频率不一定等于 <see cref="TimeSpan.TicksPerSecond"/>，需按比例换算。
+        /// 根据起止刻度计算时长。
         /// </summary>
         /// <param name="startTicks">起始刻度。</param>
         /// <param name="endTicks">结束刻度。</param>
         public static TimeSpan GetDuration(long startTicks, long endTicks)
         {
+            // Stopwatch 刻度频率不一定等于 TimeSpan.TicksPerSecond，需按比例换算
             var delta = endTicks - startTicks;
             var ticks = (long)(delta * (double)TimeSpan.TicksPerSecond / Frequency);
             return TimeSpan.FromTicks(ticks);

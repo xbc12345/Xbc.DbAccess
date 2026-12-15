@@ -8,15 +8,14 @@ namespace Xbc.DbAccess
     internal static class SqlFormatter
     {
         /// <summary>
-        /// 判定位置 <paramref name="i"/> 处的字符是否在引用内并更新引用状态，覆盖单引号、双引号、反引号及 ''/""/`` 双写转义，
-        /// 供整体缩进（<see cref="IndentLines"/>）、参数占位符替换、ORDER BY 检测等需要跳过引用内容的扫描共用。
-        /// <para>返回值大于 0 表示该字符属于引用内容，调用方按返回值推进扫描位置；返回 0 表示引用外普通字符，推进 1。</para>
-        /// <para>注意：MySQL 的 <c>\'</c> 转义与 SQL Server 方括号标识符未处理，可能误判引用边界；
-        /// 框架内 SQL 的值均参数化传递，此类场景罕见。</para>
+        /// 判定位置 <paramref name="i"/> 处的字符是否在引用内并更新引用状态，覆盖单引号、双引号、反引号及三种双写转义；
+        /// 供需要跳过引用内容的扫描共用（整体缩进、插值占位符替换、参数名集合展开）。
+        /// 返回值大于 0 表示该字符属于引用内容，调用方按返回值推进扫描位置；返回 0 表示引用外普通字符，推进 1。
+        /// <para>注意：MySQL 的 <c>\'</c> 转义与 SQL Server 方括号标识符未处理，可能误判引用边界，框架内 SQL 的值均参数化传递，此类场景罕见。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="i">当前扫描位置。</param>
-        /// <param name="c">当前字符（sql[i]）。</param>
+        /// <param name="c">当前字符。</param>
         /// <param name="quote">引用状态由调用方跨循环持有，'\0' 表示引用外，否则为当前所处的引号字符。</param>
         public static int ConsumeQuoteChar(string sql, int i, char c, ref char quote)
         {
@@ -46,9 +45,8 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 为多行 SQL 的每一行（含首行）前置缩进（每层 4 个空格），供派生表等嵌套场景对齐层级。
-        /// 引用内的换行不缩进（避免改变字面值），换行符原样保留（不转换 CRLF/LF）。
         /// </summary>
-        /// <param name="sql">SQL 语句，可多行。</param>
+        /// <param name="sql">SQL 语句。</param>
         /// <param name="levels">缩进层数，小于 1 时不缩进、原样返回。</param>
         public static string IndentLines(string sql, int levels = 1)
         {
@@ -66,8 +64,8 @@ namespace Xbc.DbAccess
                 return indent + sql;
 
             // 多行时引用感知扫描，仅给引用外的换行补缩进，换行符原样输出
-            var result = new StringBuilder(sql.Length + indent.Length * 4);
-            result.Append(indent);
+            var sb = new StringBuilder(sql.Length + indent.Length * 4);
+            sb.Append(indent);
 
             char quote = '\0';
             var i = 0;
@@ -77,27 +75,26 @@ namespace Xbc.DbAccess
                 var consumed = ConsumeQuoteChar(sql, i, c, ref quote);
                 if (consumed > 0)
                 {
-                    result.Append(sql, i, consumed);// 引用内容原样输出
+                    sb.Append(sql, i, consumed);// 引用内容原样输出
                     i += consumed;
                     continue;
                 }
 
-                result.Append(c);
-
+                sb.Append(c);
                 if (c == '\n')
-                    result.Append(indent);
+                    sb.Append(indent);
 
                 i++;
             }
 
-            return result.ToString();
+            return sb.ToString();
         }
 
         /// <summary>
         /// 移除 SQL 首部空白，<paramref name="removeSemicolon"/> 为 true 时同时移除尾部空白与分号（无论交错顺序），否则仅移除尾部空白。
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
-        /// <param name="removeSemicolon">是否连同尾部空白一并移除末尾分号。</param>
+        /// <param name="removeSemicolon">是否移除末尾分号。</param>
         public static string TrimSql(string sql, bool removeSemicolon = true)
         {
             // 尾部空白与分号可能交错出现（如 "; \t ; \r"），空白字符集合无法穷举传入 TrimEnd，用 char.IsWhiteSpace 从尾部回扫一次完成

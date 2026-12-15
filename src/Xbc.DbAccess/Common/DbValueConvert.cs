@@ -7,13 +7,12 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 数据库值转换工具，在 <see cref="Convert.ChangeType(object,Type)"/> 
-    /// 基础上内置常用类型解析器并支持注册自定义解析器，承接框架内标量取值的类型转换。
-    /// <para>注意：有损转换不拦截（如小数转整数会直接舍入，3.7 → 4），转换是否合理由调用方保证。</para>
+    /// 基础上内置常用类型解析器并支持注册自定义解析器，是框架内将数据库值转换为指定类型的统一入口。
     /// </summary>
     public static class DbValueConvert
     {
         /// <summary>
-        /// 内置的类型解析器，第二参数为调用方指定的解析格式，解析器不支持或该次转换未指定时为 null。
+        /// 内置的类型解析器。
         /// </summary>
         private static readonly ConcurrentDictionary<Type, Func<object, string, object>> parsers = new ConcurrentDictionary<Type, Func<object, string, object>>
         {
@@ -29,8 +28,7 @@ namespace Xbc.DbAccess
                 },
             [typeof(DateTimeOffset)] = (v, f) =>
                 {
-                    // 经构造函数转换可保留 DateTime 的 Kind，Utc 按偏移 0 处理，Local/Unspecified 按本机偏移；
-                    // 若先转字符串再解析会丢失 Kind，Utc 值在本机非 UTC 时区时会被平移
+                    // 经构造函数转换可保留 DateTime 的 Kind，Utc 按偏移 0 处理，Local/Unspecified 按本机偏移
                     if (v is DateTime dt)
                         return new DateTimeOffset(dt);
 
@@ -51,8 +49,6 @@ namespace Xbc.DbAccess
                         : Guid.Parse(v.ToString());
                 },
             [typeof(IPAddress)] = (v, _) => IPAddress.Parse(v.ToString()),
-            [typeof(Uri)] = (v, _) => new Uri(v.ToString(), UriKind.RelativeOrAbsolute),
-            [typeof(Version)] = (v, _) => Version.Parse(v.ToString()),
         };
 
         /// <summary>
@@ -61,25 +57,26 @@ namespace Xbc.DbAccess
         private static readonly HashSet<Type> builtInParserTypes = new HashSet<Type>(parsers.Keys);
 
         /// <summary>
-        /// 添加自定义类型解析器，有内置解析器的类型（如 <see cref="DateTime"/>）允许覆盖注册，其余已实现 <see cref="IConvertible"/> 的类型不允许。
-        /// <para>解析函数第二参数为调用方指定的解析格式，不支持或该次转换未指定时为 null，可自行忽略。</para>
+        /// 添加自定义类型解析器，有内置解析器的类型（如 <see cref="DateTime"/>、<see cref="DateTimeOffset"/>、
+        /// <see cref="TimeSpan"/>、<see cref="Guid"/>）允许覆盖注册，其余已实现 <see cref="IConvertible"/> 的类型不允许。
+        /// <para>解析器的第二个参数为调用方指定的解析格式，不支持或该次转换未指定格式时为 null，可自行忽略。</para>
         /// </summary>
         /// <param name="type">目标类型。</param>
-        /// <param name="parser">解析函数。</param>
+        /// <param name="parser">解析器。</param>
         public static void AddParser(Type type, Func<object, string, object> parser)
         {
             Guard.ThrowIfNull(type, nameof(type));
+            Guard.ThrowIfNull(parser, nameof(parser));
 
-            if (typeof(IConvertible).IsAssignableFrom(type) && !builtInParserTypes.Contains(type))
+            if (!builtInParserTypes.Contains(type) && typeof(IConvertible).IsAssignableFrom(type))
                 throw new ArgumentException($"不支持为实现了 'IConvertible' 接口且无内置解析器的类型 '{type}' 添加自定义解析器。", nameof(type));
 
-            parsers[type] = parser ?? throw new ArgumentNullException(nameof(parser));
+            parsers[type] = parser;
         }
 
         /// <summary>
         /// 移除指定类型的解析器。
         /// </summary>
-        /// <param name="type">要移除的类型。</param>
         public static void RemoveParser(Type type)
         {
             Guard.ThrowIfNull(type, nameof(type));
@@ -129,10 +126,10 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将数据库值按指定格式解析为 <see cref="DateTime"/>，格式解析以不变文化为默认格式提供程序。
+        /// 将数据库值按指定格式转换为 <see cref="DateTime"/>。
         /// </summary>
         /// <param name="value">要转换的值。</param>
-        /// <param name="format">解析格式字符串。</param>
+        /// <param name="format">格式字符串。</param>
         /// <param name="provider">格式提供程序。</param>
         public static DateTime? ToDateTime(object value, string format, IFormatProvider provider = null)
         {
@@ -141,10 +138,10 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将数据库值按指定格式解析为 <see cref="DateTimeOffset"/>，格式解析以不变文化为默认格式提供程序。
+        /// 将数据库值按指定格式转换为 <see cref="DateTimeOffset"/>。
         /// </summary>
         /// <param name="value">要转换的值。</param>
-        /// <param name="format">解析格式字符串。</param>
+        /// <param name="format">格式字符串。</param>
         /// <param name="provider">格式提供程序。</param>
         public static DateTimeOffset? ToDateTimeOffset(object value, string format, IFormatProvider provider = null)
         {
@@ -153,10 +150,10 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将数据库值按指定格式解析为 <see cref="TimeSpan"/>，格式解析以不变文化为默认格式提供程序。
+        /// 将数据库值按指定格式转换为 <see cref="TimeSpan"/>。
         /// </summary>
         /// <param name="value">要转换的值。</param>
-        /// <param name="format">解析格式字符串。</param>
+        /// <param name="format">格式字符串。</param>
         /// <param name="provider">格式提供程序。</param>
         public static TimeSpan? ToTimeSpan(object value, string format, IFormatProvider provider = null)
         {
@@ -165,15 +162,16 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将数据库值转换为目标类型的统一实现。
-        /// <para>值与目标类型一致时原样返回；null 与 DBNull 等同处理，引用类型与可空类型得到 null，非可空值类型抛 InvalidCastException，
-        /// 空字符串对可空类型视为 null；枚举按名称忽略大小写解析；有内置解析器的类型走解析器转换并以 format 为解析格式，
-        /// 其余类型经 TypeConverter 转换，不支持时由标准 Convert.ChangeType 处理。</para>
+        /// 将数据库值转换为指定的目标类型。
+        /// <para>值与目标类型一致时原样返回；null 与 DBNull 等同处理，引用类型与可空类型返回 null，
+        /// 非可空值类型抛 InvalidCastException，空字符串对可空类型视为 null；</para>
+        /// <para>枚举按名称忽略大小写解析；有内置解析器的类型走解析器转换并以 format 为解析格式，
+        /// 其余类型经 TypeConverter 转换，不支持时由标准 Convert.ChangeType 兜底处理。</para>
         /// </summary>
         /// <param name="value">要转换的值。</param>
         /// <param name="targetType">目标类型。</param>
         /// <param name="provider">格式提供程序。</param>
-        /// <param name="format">解析格式字符串，null 视同未指定。</param>
+        /// <param name="format">格式字符串。</param>
         private static object ChangeTypeCore(object value, Type targetType, IFormatProvider provider, string format)
         {
             Guard.ThrowIfNull(targetType, nameof(targetType));
@@ -187,8 +185,7 @@ namespace Xbc.DbAccess
             Type conversionType = underlyingType ?? targetType;
             bool isNullable = underlyingType != null;
 
-            // null 与 DBNull 同轨（SQL null 的两个载体），引用类型与可空类型返回 null，非可空值类型抛出；
-            // string 不再特判，与其他引用类型一致由本分支处理，format 不参与 null 判定
+            // null 与 DBNull 同等处理：引用类型与可空类型返回 null，非可空值类型抛出异常
             if (value == null || value is DBNull)
             {
                 if (conversionType == typeof(DBNull))
@@ -200,7 +197,7 @@ namespace Xbc.DbAccess
                 throw new InvalidCastException($"无法将 null 或 DBNull 转换为类型 '{targetType}'。");
             }
 
-            // 值已是目标类型时原样返回，format 不参与
+            // 值已是目标类型时原样返回
             if (value.GetType() == conversionType)
                 return value;
 

@@ -5,13 +5,11 @@ namespace Xbc.DbAccess
 {
     /// <summary>
     /// 参数名清理器，将列名、字典键等基名转换为各提供程序公认的合法参数名基名。
-    /// <para>注意：极端情况下不同基名清理后可能相同，一方的非法字符转义结果恰好与另一方的字面命名吻合
-    /// （如 "My Col" 转义出的 "Myu0020Col" 与字面命名的 "Myu0020Col"），此时构建命令会因参数重名而失败。</para>
     /// </summary>
     internal static class ParameterNameSanitizer
     {
         /// <summary>
-        /// 生成合法的参数名基名，非法字符替换为 Unicode 码点转义（如中文 U+540D → u540D），
+        /// 生成合法的参数名基名，非法字符替换为 Unicode 码点转义（如中文 U+540D 转为 u540D），
         /// 首字符不是 ASCII 字母时补 p_ 前缀（如 "1Price" → "p_1Price"），空基名返回 "p_"。
         /// </summary>
         /// <param name="baseName">参数名基名（通常是列名或字典键）。</param>
