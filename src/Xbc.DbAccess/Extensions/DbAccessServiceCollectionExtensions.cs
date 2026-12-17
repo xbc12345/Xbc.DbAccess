@@ -29,7 +29,6 @@ namespace Xbc.DbAccess
             services.TryAddSingleton(sp =>
             {
                 DbAccessDiagnosticLog.ApplyFromContainer(sp);
-                DbAccessMetrics.ApplyFromContainer(sp);
                 return factory;
             });
 
@@ -67,7 +66,6 @@ namespace Xbc.DbAccess
             Func<Action<DbConnectionOptions>, IDbAccessFactory> factoryCreator)
         {
             Guard.ThrowIfNull(services, nameof(services));
-            Guard.ThrowIfNullOrWhiteSpace(connectionString, nameof(connectionString));
             Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
 
             return services.AddDbAccess(options => options.ConnectionString = connectionString, factoryCreator);
@@ -92,7 +90,6 @@ namespace Xbc.DbAccess
             {
                 // 首次解析工厂提供程序时从容器自动应用诊断配置（日志接入与慢查询阈值，幂等，显式配置优先）
                 DbAccessDiagnosticLog.ApplyFromContainer(sp);
-                DbAccessMetrics.ApplyFromContainer(sp);
                 return new DbAccessFactoryRegistry(sp.GetServices<NamedDbAccessFactoryRegistration>());
             });
 
@@ -136,7 +133,6 @@ namespace Xbc.DbAccess
         {
             Guard.ThrowIfNull(services, nameof(services));
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
-            Guard.ThrowIfNullOrWhiteSpace(connectionString, nameof(connectionString));
             Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
 
             return services.AddDbAccess(name, options => options.ConnectionString = connectionString, factoryCreator);

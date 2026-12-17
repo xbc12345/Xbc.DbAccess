@@ -41,59 +41,29 @@ namespace Xbc.DbAccess
         protected DbAccessFactoryBase(DbConnectionOptions connectionOptions)
         {
             this.connectionOptions = connectionOptions ?? throw new ArgumentNullException(nameof(connectionOptions));
-            Guard.ThrowIfNullOrWhiteSpace(connectionOptions.ConnectionString, nameof(DbConnectionOptions.ConnectionString));
 
-            connectionTracker = CreateConnectionTracker(connectionOptions.ConnectionTrackingOptions);
-            connectionManager = CreateConnectionManager(connectionOptions);
+            // 选项约束在工厂创建时统一校验，非法配置尽早抛出
+            connectionOptions.Validate();
 
-            // 注册连接管理器到可观测注册表（池仪表与泄漏指标需要统计和连接追踪数据），
-            // 泄漏阈值在注册前校验，非法配置在工厂创建时抛出而非首次查询泄漏时才暴露
-            if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions?.Enabled == true)
+            // 追踪启用时记录状态转换，否则空实现
+            var trackingOptions = connectionOptions.ConnectionTrackingOptions ?? new DbConnectionTrackingOptions();
+            connectionTracker = trackingOptions.Enabled
+                ? new DefaultDbConnectionTracker(trackingOptions)
+                : new NullDbConnectionTracker();
+
+            // 池启用时入池复用，否则非池化管理器
+            connectionManager = connectionOptions.PoolOptions?.Enabled == true
+                ? new PoolingDbConnectionManager(connectionOptions, ProviderFactory.DbProviderFactory, connectionTracker, ProviderFactory.SqlDialect)
+                : new DefaultDbConnectionManager(connectionOptions, ProviderFactory.DbProviderFactory, connectionTracker);
+
+            // 任一可观测能力启用时注册到全局注册表：池仪表读活状态统计、泄漏仪表与泄漏快照读追踪数据，各自按启用能力产出
+            if (connectionOptions.EnableStatistics || trackingOptions.Enabled)
             {
-                ValidateLeakThresholds(connectionOptions);
                 DbAccessManagerRegistry.RegisterManager((IInternalDbConnectionManager)connectionManager,
                     DbAccessMetrics.GetProviderName(ProviderFactory.DbProviderFactory),
-                    connectionOptions.PossibleLeakHoldTimeThreshold,
-                    connectionOptions.CriticalLeakHoldTimeThreshold);
+                    trackingOptions.PossibleLeakHoldTimeThreshold,
+                    trackingOptions.CriticalLeakHoldTimeThreshold);
             }
-        }
-
-        // 泄漏指标启用时才校验阈值，未启用时非法阈值不阻断工厂创建，与池选项仅池启用时校验的做法一致
-        private static void ValidateLeakThresholds(DbConnectionOptions options)
-        {
-            if (options.PossibleLeakHoldTimeThreshold <= TimeSpan.Zero)
-                throw new ArgumentOutOfRangeException(nameof(DbConnectionOptions.PossibleLeakHoldTimeThreshold), options.PossibleLeakHoldTimeThreshold, "可能连接泄漏的持有时间阈值必须为正数。");
-
-            if (options.CriticalLeakHoldTimeThreshold <= TimeSpan.Zero)
-                throw new ArgumentOutOfRangeException(nameof(DbConnectionOptions.CriticalLeakHoldTimeThreshold), options.CriticalLeakHoldTimeThreshold, "严重连接泄漏的持有时间阈值必须为正数。");
-
-            if (options.CriticalLeakHoldTimeThreshold < options.PossibleLeakHoldTimeThreshold)
-                throw new ArgumentOutOfRangeException(nameof(DbConnectionOptions.CriticalLeakHoldTimeThreshold), options.CriticalLeakHoldTimeThreshold, $"严重泄漏阈值 {options.CriticalLeakHoldTimeThreshold} 不能小于可能泄漏阈值 {options.PossibleLeakHoldTimeThreshold}，否则泄漏分级失效。");
-        }
-
-        /// <summary>
-        /// 创建连接管理器，子类可重写以自定义实现。
-        /// </summary>
-        /// <param name="options">连接选项。</param>
-        protected virtual IDbConnectionManager CreateConnectionManager(DbConnectionOptions options)
-        {
-            // PoolOptions 为 null 时按未配置池处理，与池化管理器内的防御保持一致
-            if (options.PoolOptions?.Enabled == true)
-                return new PoolingDbConnectionManager(options, ProviderFactory.DbProviderFactory, connectionTracker, ProviderFactory.SqlDialect);
-            else
-                return new DefaultDbConnectionManager(options, ProviderFactory.DbProviderFactory, connectionTracker);
-        }
-
-        /// <summary>
-        /// 创建连接追踪器，子类可重写以自定义实现。
-        /// </summary>
-        /// <param name="trackingOptions">连接追踪选项。</param>
-        private IDbConnectionTracker CreateConnectionTracker(DbConnectionTrackingOptions trackingOptions)
-        {
-            if (trackingOptions != null && trackingOptions.Enabled)
-                return new DefaultDbConnectionTracker(trackingOptions);
-            else
-                return new NullDbConnectionTracker(trackingOptions);
         }
 
         /// <summary>
@@ -202,8 +172,8 @@ namespace Xbc.DbAccess
         {
             if (disposing)
             {
-                // 注销连接管理器的指标采集注册，注册与注销使用相同的启用条件
-                if (connectionOptions.EnableStatistics && connectionOptions.ConnectionTrackingOptions?.Enabled == true)
+                // 注销连接管理器的指标采集注册，与构造时的注册条件对称
+                if (connectionOptions.EnableStatistics || connectionOptions.ConnectionTrackingOptions?.Enabled == true)
                     DbAccessManagerRegistry.UnregisterManager(connectionManager.ManagerId);
 
                 (connectionManager as IDisposable)?.Dispose();

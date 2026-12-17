@@ -22,14 +22,27 @@ namespace Xbc.DbAccess.UnitTests
     /// 适配器 Fill 与命令 Dispose 四个注入点触发。</para>
     /// </summary>
     [Collection("OwnershipFakePipeline")]
-    public class DbAccessParameterOwnershipTests
+    public class DbAccessParameterOwnershipTests : IDisposable
     {
         private const string InsertSql = "INSERT INTO t (c0, c1) VALUES (@p_0, @p_1)";
 
-        private static IDbAccess CreateDbAccess()
+        // 工厂启用统计即注册进全局注册表，测试结束后须注销，避免污染仪表测试的串行阶段
+        private readonly List<OwnershipFakeDbAccessFactory> createdFactories = new List<OwnershipFakeDbAccessFactory>();
+
+        private IDbAccess CreateDbAccess()
         {
             var factory = new OwnershipFakeDbAccessFactory();
+            createdFactories.Add(factory);
             return factory.Create();
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            foreach (var factory in createdFactories)
+                (factory as IDisposable)?.Dispose();
+
+            createdFactories.Clear();
         }
 
         private static DbParameter[] CreateParameters(IDbAccess dbAccess)
@@ -179,6 +192,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ReusableCommand_重建失败_租约状态重置_可继续执行()
         {
             var factory = new OwnershipFakeDbAccessFactory();
+            createdFactories.Add(factory);
             using var dbAccess = (DbAccess)factory.Create();
             var parameters = CreateParameters(dbAccess);
             var lease = dbAccess.CreateReusableCommand();
@@ -221,6 +235,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task ExecuteReader_命令释放失败_连接仍归还()
         {
             var factory = new OwnershipFakeDbAccessFactory();
+            createdFactories.Add(factory);
             using var dbAccess = (DbAccess)factory.Create();
             var parameters = CreateParameters(dbAccess);
 

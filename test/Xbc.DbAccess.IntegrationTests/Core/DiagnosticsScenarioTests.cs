@@ -108,7 +108,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var idles = DbAccessMetrics.ObservePoolIdleConnections().ToList();
             Assert.Contains(idles, m => m.Value == stats.IdleConnections);
 
-            var actives = DbAccessMetrics.ObservePoolActiveConnections().ToList();
+            var actives = DbAccessMetrics.ObserveActiveConnections().ToList();
             Assert.Contains(actives, m => m.Value == stats.ActiveConnections);
         }
 
@@ -152,7 +152,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var loggerFactory = new CollectingLoggerFactory(warnings);
             DbAccessDiagnosticLog.Configure(loggerFactory);
             // 阈值取零（duration >= 0 恒真）：真库本地执行耗时不稳定（可能 <1ms），保证触发路径可验证
-            DbAccessMetrics.SlowQueryThreshold = TimeSpan.Zero;
+            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.Zero;
             try
             {
                 await DbAccess.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_diag_probe")}");
@@ -160,7 +160,7 @@ namespace Xbc.DbAccess.IntegrationTests
             finally
             {
                 // 还原全局静态配置，避免影响其他测试
-                DbAccessMetrics.SlowQueryThreshold = null;
+                DbAccessDiagnosticLog.SlowQueryThreshold = null;
                 DbAccessDiagnosticLog.Configure(null);
             }
 

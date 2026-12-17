@@ -78,7 +78,7 @@ namespace Xbc.DbAccess.Entity
         /// 命名类型（编译器实参绑定构造函数）/对象初始化器/元组（ValueTuple.Create 形态）组合。</para>
         /// <para>多列选择器内的复合 <c>g.Key</c> 抛 <see cref="NotSupportedException"/>（引导展开为 g.Key.X 逐成员）。</para>
         /// <para>各列值转换与实体赋值一致（转换器列、枚举名列按各自配置转换）。</para>
-        /// <para>SUM 建议用 long、AVG 建议用 decimal 承接（聚合列无别名读取按位置映射，返回类型以引擎实际产出为准）。</para>
+        /// <para>SUM 建议用 long、AVG 建议用 decimal 接收（聚合列无别名读取按位置映射，返回类型以引擎实际产出为准）。</para>
         /// </summary>
         /// <typeparam name="TResult">投影结果类型：单列为键/聚合值类型，多列为匿名类型、命名类型、对象初始化器或元组（ValueTuple）。</typeparam>
         /// <param name="selector">分组投影选择器表达式。</param>

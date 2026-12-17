@@ -68,7 +68,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 未注册管理器_采集返回空()
         {
-            Assert.Empty(DbAccessMetrics.ObservePoolActiveConnections());
+            Assert.Empty(DbAccessMetrics.ObserveActiveConnections());
             Assert.Empty(DbAccessMetrics.ObservePoolIdleConnections());
             Assert.Empty(DbAccessMetrics.ObservePoolMaxSize());
             Assert.Empty(DbAccessMetrics.ObservePossibleLeakConnections());
@@ -86,7 +86,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             });
             RegisterManager(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
 
-            var measurement = DbAccessMetrics.ObservePoolActiveConnections().Single();
+            var measurement = DbAccessMetrics.ObserveActiveConnections().Single();
             Assert.Equal(3, measurement.Value);
 
             object provider = null;
@@ -124,7 +124,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         [Fact]
-        public void 泄漏指标_按持有时间阈值分级计数()
+        public void 泄漏指标_按持有时长阈值分级计数()
         {
             var connections = new List<DbConnectionTrackingInfo>
             {
@@ -216,7 +216,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 .Throws(new ObjectDisposedException(nameof(PoolingDbConnectionManager)));
             RegisterManager(TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
 
-            Assert.Empty(DbAccessMetrics.ObservePoolActiveConnections());
+            Assert.Empty(DbAccessMetrics.ObserveActiveConnections());
             Assert.Empty(DbAccessMetrics.ObservePoolIdleConnections());
             Assert.Empty(DbAccessMetrics.ObservePoolMaxSize());
         }
@@ -232,7 +232,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
 
             DbAccessManagerRegistry.UnregisterManager(managerId);
 
-            Assert.Empty(DbAccessMetrics.ObservePoolActiveConnections());
+            Assert.Empty(DbAccessMetrics.ObserveActiveConnections());
             Assert.Empty(DbAccessMetrics.ObservePossibleLeakConnections());
         }
     }

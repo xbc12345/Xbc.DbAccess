@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.Entity
         public string Name { get; }
 
         /// <summary>
-        /// 架构名（例如 "dbo" 或 "public"），未指定时不带架构前缀，按数据库默认架构解析。
+        /// 架构名（如 "dbo" 或 "public"），未指定时不带架构前缀，按数据库默认架构解析。
         /// </summary>
         public string Schema { get; set; }
 

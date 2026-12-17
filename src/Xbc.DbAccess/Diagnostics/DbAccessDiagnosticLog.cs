@@ -1,24 +1,17 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// DbAccess 内部诊断日志，消息格式统一为 "[类名] 消息"。
-    /// 调用 <see cref="Configure"/> 接入 <see cref="ILoggerFactory"/> 后路由到结构化日志；未配置时不输出。
+    /// DbAccess 内部诊断日志，消息格式为 "[类名] 消息"，经 <see cref="Configure"/> 接入 <see cref="ILoggerFactory"/> 后路由到结构化日志，未配置时不输出。
     /// </summary>
     public static class DbAccessDiagnosticLog
     {
-        /// <summary>
-        /// ILogger 路由使用的日志类别。
-        /// </summary>
         private const string LoggerCategory = "Xbc.DbAccess";
-
-        // 已配置的日志器；null 表示未配置。
-        // volatile + 写序（先 logger 后 configured）：读到 configured == true 的线程必定能看到已赋值的 logger
         private static volatile ILogger logger;
 
-        // 是否已配置过（显式配置或容器自动接入均置位）；容器自动接入据此不覆盖显式配置
         private static volatile bool configured;
 
         /// <summary>
@@ -27,9 +20,13 @@ namespace Xbc.DbAccess.Diagnostics
         internal static bool IsConfigured => configured;
 
         /// <summary>
-        /// 配置日志工厂，内部日志路由到 ILogger。
+        /// 慢查询告警阈值，null 表示禁用。
         /// </summary>
-        /// <param name="loggerFactory">日志工厂。</param>
+        public static TimeSpan? SlowQueryThreshold { get; set; }
+
+        /// <summary>
+        /// 接入日志工厂，此后内部诊断日志路由到该工厂创建的 ILogger，日志类别为 "Xbc.DbAccess"。
+        /// </summary>
         public static void Configure(ILoggerFactory loggerFactory)
         {
             logger = loggerFactory?.CreateLogger(LoggerCategory);
@@ -37,12 +34,14 @@ namespace Xbc.DbAccess.Diagnostics
         }
 
         /// <summary>
-        /// 从 DI 容器接入日志工厂，仅在从未配置过时生效，显式配置优先。
+        /// 从 DI 容器应用慢查询阈值和日志工厂，日志工厂仅在未配置过时接入。
         /// </summary>
-        /// <param name="serviceProvider">服务提供器。</param>
         internal static void ApplyFromContainer(IServiceProvider serviceProvider)
         {
-            // 日志自动接入仅填补「从未配置」的空窗，不覆盖显式配置
+            var options = serviceProvider.GetService<IOptions<DbAccessMetricsOptions>>()?.Value;
+            if (options?.SlowQueryThreshold != null)
+                SlowQueryThreshold = options.SlowQueryThreshold;
+
             if (!IsConfigured)
             {
                 var loggerFactory = serviceProvider.GetService<ILoggerFactory>();
@@ -93,6 +92,23 @@ namespace Xbc.DbAccess.Diagnostics
             merged[0] = source;
             Array.Copy(args, 0, merged, 1, args.Length);
             return merged;
+        }
+
+        /// <summary>
+        /// 耗时达到阈值时输出 Warn 日志（操作名、SQL 文本与耗时）；阈值未设置时不操作。
+        /// </summary>
+        /// <param name="operation">操作名称。</param>
+        /// <param name="sql">SQL 命令文本。</param>
+        /// <param name="duration">执行耗时。</param>
+        internal static void WarnIfSlowQuery(string operation, string sql, TimeSpan duration)
+        {
+            var threshold = SlowQueryThreshold;
+            if (threshold.HasValue && duration >= threshold.Value)
+            {
+                Warn(nameof(DbAccessDiagnosticLog),
+                  "SQL 执行耗时 {Duration}ms，达到慢查询阈值 {Threshold}ms：{Operation} {Sql}",
+                  duration.TotalMilliseconds, threshold.Value.TotalMilliseconds, operation, sql);
+            }
         }
     }
 }

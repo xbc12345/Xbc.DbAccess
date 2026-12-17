@@ -41,7 +41,6 @@ namespace Xbc.DbAccess
             : base(connectionOptions, providerFactory, connectionTracker)
         {
             poolOptions = connectionOptions.PoolOptions ?? new DbConnectionPoolOptions();
-            poolOptions.Validate();
 
             // 初始化统计信息
             statistics = new Statistics(connectionOptions.EnableStatistics, poolOptions.MinPoolSize, poolOptions.MaxPoolSize);
@@ -76,7 +75,7 @@ namespace Xbc.DbAccess
             }
 
             // 先追踪再入队：并发借用者取走刚入队的连接时 MarkReacquired 才有追踪记录可更新
-            connectionTracker.StartTracking(connection.ConnectionId, ManagerId, 0);
+            connectionTracker.StartTracking(connection.ConnectionId, ManagerId);
             connectionTracker.MarkRecycled(connection.ConnectionId);
             connection.MarkRecycledState();
             idleConnections.Enqueue(connection);
@@ -136,11 +135,10 @@ namespace Xbc.DbAccess
             RefillPoolToMinPoolSize();// 库存不足时后台异步回补（兼首借预热），不阻塞借用
 
             statistics.RecordRequest();
-            var startTimestamp = StopwatchClock.ElapsedTicks;
 
             // 无竞争快速路径：Wait(0) 有名额立即取走，无名额立即失败不阻塞
             if (semaphore.Wait(0))
-                return await GetIdleOrCreateAsync(startTimestamp, cancellationToken).ConfigureAwait(false);
+                return await GetIdleOrCreateAsync(cancellationToken).ConfigureAwait(false);
 
             // 满载时阻塞等待名额，由连接回收或销毁唤醒
             statistics.RecordQueued();
@@ -171,13 +169,13 @@ namespace Xbc.DbAccess
             }
 
             // 取得名额后与快速路径相同
-            return await GetIdleOrCreateAsync(startTimestamp, cancellationToken).ConfigureAwait(false);
+            return await GetIdleOrCreateAsync(cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
         /// 已持有名额时获取连接，优先复用空闲连接，队列为空时创建新连接。
         /// </summary>
-        private async Task<DbConnection> GetIdleOrCreateAsync(long startTimestamp, CancellationToken cancellationToken)
+        private async Task<DbConnection> GetIdleOrCreateAsync(CancellationToken cancellationToken)
         {
             try
             {
@@ -186,7 +184,7 @@ namespace Xbc.DbAccess
                 {
                     // 登记与命中记账，与创建路径对称，请求结局记账统一由本方法完成
                     activeConnections.TryAdd(connection.ConnectionId, connection);
-                    connectionTracker.MarkReacquired(connection.ConnectionId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
+                    connectionTracker.MarkReacquired(connection.ConnectionId);
                     statistics.RecordHitIdle();
                     return connection;
                 }
@@ -217,7 +215,7 @@ namespace Xbc.DbAccess
             }
 
             activeConnections.TryAdd(newConnection.ConnectionId, newConnection);
-            connectionTracker.StartTracking(newConnection.ConnectionId, ManagerId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
+            connectionTracker.StartTracking(newConnection.ConnectionId, ManagerId);
             statistics.RecordCreated();
             return newConnection;
         }

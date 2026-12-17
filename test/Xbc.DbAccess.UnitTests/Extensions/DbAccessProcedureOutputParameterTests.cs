@@ -13,12 +13,25 @@ namespace Xbc.DbAccess.UnitTests
     /// 存储过程输出参数将静默失效，本测试作为回归拦截。</para>
     /// </summary>
     [Collection("OwnershipFakePipeline")]
-    public class DbAccessProcedureOutputParameterTests
+    public class DbAccessProcedureOutputParameterTests : IDisposable
     {
-        private static IDbAccess CreateDbAccess()
+        // 工厂启用统计即注册进全局注册表，测试结束后须注销，避免污染仪表测试的串行阶段
+        private readonly List<OwnershipFakeDbAccessFactory> createdFactories = new List<OwnershipFakeDbAccessFactory>();
+
+        private IDbAccess CreateDbAccess()
         {
             var factory = new OwnershipFakeDbAccessFactory();
+            createdFactories.Add(factory);
             return factory.Create();
+        }
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            foreach (var factory in createdFactories)
+                (factory as IDisposable)?.Dispose();
+
+            createdFactories.Clear();
         }
 
         [Fact]

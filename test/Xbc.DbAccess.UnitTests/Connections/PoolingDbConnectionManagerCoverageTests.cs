@@ -82,7 +82,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.IdleConnections);
             Assert.Equal(0, statistics.TotalCreated);
             tracker.Verify(
-                t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<double>()), Times.Never);
+                t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Never);
 
             // 触发预热：回补在后台执行，库存补齐后 MinPoolSize 个连接全部就位并开始追踪
             await InvokeWarmupAsync(manager);
@@ -95,7 +95,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(5, statistics.MaxPoolSize);
             Assert.Equal(3, statistics.AliveConnections);
             tracker.Verify(
-                t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), 0d), Times.Exactly(3));
+                t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Exactly(3));
         }
 
         [Fact]
@@ -148,7 +148,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
         {
             var factory = ConnectionTestHelper.CreateStubFactory();
             var tracker = new Mock<IDbConnectionTracker>();
-            tracker.Setup(static t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<double>()))
+            tracker.Setup(static t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>()))
                 .Throws(new InvalidOperationException("追踪失败"));
 
             using var manager = new PoolingDbConnectionManager(
@@ -164,7 +164,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.IdleConnections);
             Assert.Equal(1, statistics.TotalReleased);
             tracker.Verify(
-                t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<double>()), Times.Once);
+                t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>()), Times.Once);
         }
 
         [Fact]
@@ -261,7 +261,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(1, statistics.TotalRecycled);
             Assert.Equal(1, statistics.TotalCreated);
             tracker.Verify(
-                t => t.MarkReacquired(first.ConnectionId, It.IsAny<double>()), Times.Once);
+                t => t.MarkReacquired(first.ConnectionId), Times.Once);
         }
 
         [Fact]

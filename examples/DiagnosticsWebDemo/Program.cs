@@ -73,7 +73,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
 DbAccessDiagnosticLog.Configure(app.Services.GetRequiredService<ILoggerFactory>());
 
 // 3. 慢查询告警阈值（演示调低；生产环境按需配置）
-DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromMilliseconds(200);
+DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromMilliseconds(200);
 
 // 4. MeterListener 本地聚合：把库内 OTel 指标聚合成快照供 UI 展示
 //    （仅订阅 Xbc.DbAccess 的耗时/次数 instrument，按 error.type 维度分别累计）
@@ -148,9 +148,8 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
         ConnectionWaitTimeout = TimeSpan.FromMilliseconds(500)
     };
 
-    // 泄漏阈值调小便于演示（生产环境保持默认 5/10 分钟）
-    options.PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(3);
-    options.CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(6);
+    options.ConnectionTrackingOptions.PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(3);
+    options.ConnectionTrackingOptions.CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(6);
 });
 
 // 建表 + 种子数据：走独立工厂（不启用统计与池化），启动期的 7 次 SQL 借出不计入主工厂池统计，仪表盘从 0 开始

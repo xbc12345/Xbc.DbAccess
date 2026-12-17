@@ -1,30 +1,30 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 连接追踪状态，表示连接在生命周期中的不同阶段。
+    /// 连接追踪记录的生命周期状态。
     /// <para>
-    /// 状态机转换顺序：Acquired → Active → Recycled → Acquired（复用）→ ... → Released
+    /// 沿 Acquired → Active → Recycled → Acquired（复用）循环推进，Released 为终态；中间环节可跳过（如预创建连接未经 Active 直接入池）。
     /// </para>
     /// </summary>
     public enum DbConnectionTrackingState
     {
         /// <summary>
-        /// 已获取（首次创建即获取，或从连接池中复用连接）。
+        /// 已借出（首次创建或池内复用），尚未执行命令。
         /// </summary>
         Acquired,
 
         /// <summary>
-        /// 活动中（正在使用连接执行操作）。
+        /// 正在执行命令，追踪记录携带该次 SQL。
         /// </summary>
         Active,
 
         /// <summary>
-        /// 已回收（连接被回收到连接池中）。
+        /// 已归还入池待复用，非池化连接销毁时直接进入 Released。
         /// </summary>
         Recycled,
 
         /// <summary>
-        /// 已释放（连接已真实释放）。
+        /// 终态，连接已物理销毁，追踪记录移除后不再参与泄漏检测。
         /// </summary>
         Released,
     }

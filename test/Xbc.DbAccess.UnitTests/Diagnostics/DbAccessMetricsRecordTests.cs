@@ -50,8 +50,8 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             const string operationTag = "RecordTests_维度验证";
             var errorType = typeof(InvalidOperationException).FullName;
 
-            DbAccessMetrics.RecordSqlExecution("SqlClient", operationTag, null, 0.5);
-            DbAccessMetrics.RecordSqlExecution("SqlClient", operationTag, new InvalidOperationException(), 1.5);
+            DbAccessMetrics.RecordSqlExecution("SqlClient", operationTag, 0.5);
+            DbAccessMetrics.RecordSqlExecution("SqlClient", operationTag, 1.5, new InvalidOperationException());
 
             var matched = measurements.Where(m => Tag(m.Tags, "operation") == operationTag).ToList();
 
@@ -67,8 +67,8 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         {
             var errorType = typeof(InvalidOperationException).FullName;
 
-            DbAccessMetrics.RecordConnectionAcquire("RecordTests_acquire", null, 0.1);
-            DbAccessMetrics.RecordConnectionAcquire("RecordTests_acquire", new InvalidOperationException(), 2.0);
+            DbAccessMetrics.RecordConnectionAcquire("RecordTests_acquire", 0.1);
+            DbAccessMetrics.RecordConnectionAcquire("RecordTests_acquire", 2.0, new InvalidOperationException());
 
             var matched = measurements.Where(m => Tag(m.Tags, "provider") == "RecordTests_acquire").ToList();
 

@@ -6,8 +6,8 @@ namespace Xbc.DbAccess.Diagnostics
     public static class DbAccessConnectionDiagnostics
     {
         /// <summary>
-        /// 获取所有工厂当前泄漏的连接快照（无状态查询）。
-        /// <para>仅统计已启用连接追踪与统计的工厂，何时调用与如何告警由消费侧决定。</para>
+        /// 获取所有连接管理器当前泄漏的连接快照（无状态查询）。
+        /// <para>仅统计已启用连接追踪与统计的管理器，何时调用与如何告警由消费侧决定。</para>
         /// </summary>
         public static IReadOnlyList<LeakedConnectionInfo> GetLeakedConnections()
         {

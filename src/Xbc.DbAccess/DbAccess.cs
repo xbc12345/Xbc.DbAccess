@@ -169,14 +169,13 @@ namespace Xbc.DbAccess
             try
             {
                 var connection = await factory.ConnectionManager.GetOrCreateAsync(cancellationToken).ConfigureAwait(false);
-
-                DbAccessMetrics.RecordConnectionAcquire(metricsProviderName, null, StopwatchClock.GetDurationFrom(startTimestamp).TotalSeconds);
+                DbAccessMetrics.RecordConnectionAcquire(metricsProviderName, StopwatchClock.GetDurationFrom(startTimestamp).TotalSeconds);
                 return connection;
             }
             catch (Exception ex)
             {
                 // 失败路径同样记录指标，error.type 使获取失败次数可见
-                DbAccessMetrics.RecordConnectionAcquire(metricsProviderName, ex, StopwatchClock.GetDurationFrom(startTimestamp).TotalSeconds);
+                DbAccessMetrics.RecordConnectionAcquire(metricsProviderName, StopwatchClock.GetDurationFrom(startTimestamp).TotalSeconds, ex);
                 throw;
             }
         }
@@ -756,11 +755,10 @@ namespace Xbc.DbAccess
             DbAccessMetrics.RecordSqlExecution(
                 metricsProviderName,
                 operation,
-                null,
                 duration.TotalSeconds);
 
             // 耗时达到慢查询阈值时经诊断日志输出 SQL 文本（阈值未设置时零操作）
-            DbAccessMetrics.WarnIfSlowQuery(operation, sql, duration);
+            DbAccessDiagnosticLog.WarnIfSlowQuery(operation, sql, duration);
         }
 
         /// <summary>
@@ -776,8 +774,8 @@ namespace Xbc.DbAccess
             DbAccessMetrics.RecordSqlExecution(
                 metricsProviderName,
                 operation,
-                exception,
-                StopwatchClock.GetDurationFrom(startTimestamp).TotalSeconds);
+                StopwatchClock.GetDurationFrom(startTimestamp).TotalSeconds,
+                exception);
         }
 
         /// <summary>

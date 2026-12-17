@@ -54,7 +54,7 @@ builder.Services.AddSqliteDbAccess(connectionString);   // 诊断在首次解析
 using Xbc.DbAccess.Diagnostics;
 
 // 慢查询告警阈值
-DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
 // 配置日志工厂（传 null 停止输出）
 DbAccessDiagnosticLog.Configure(loggerFactory);
@@ -75,7 +75,7 @@ builder.Logging.AddFilter("Xbc.DbAccess", LogLevel.Warning);
 `SlowQueryThreshold` 设置后，SQL 执行耗时达到阈值时输出 Warn 日志，内容包含操作名、SQL 文本（参数化占位符形式，不含参数值）与耗时：
 
 ```csharp
-DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 // 达到阈值时的输出示例：
 // warn: Xbc.DbAccess[0]
 //       SQL 执行耗时 1203.45ms，达到慢查询阈值 1000ms：ExecuteNonQueryAsync SELECT * FROM ...
@@ -92,11 +92,11 @@ DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 | `xbc.dbaccess.sql.duration` | 直方图（秒） | SQL 执行耗时 | provider / operation / error.type（失败时） |
 | `xbc.dbaccess.sql.count` | 计数器 | SQL 执行次数 | provider / operation / error.type（失败时） |
 | `xbc.dbaccess.connection.acquire` | 直方图（秒） | 连接获取耗时 | provider / error.type（失败时） |
-| `xbc.dbaccess.pool.active_connections` | 仪表 | 当前活动连接数 | provider |
+| `xbc.dbaccess.connection.active_connections` | 仪表 | 当前活动连接数（池化与非池化管理器均上报） | provider |
 | `xbc.dbaccess.pool.idle_connections` | 仪表 | 当前空闲连接数（仅连接池模式上报） | provider |
 | `xbc.dbaccess.pool.max_size` | 仪表 | 连接池最大容量（仅连接池模式上报） | provider |
-| `xbc.dbaccess.connection.possible_leak` | 仪表 | 可能泄漏连接数（持有超 5 分钟） | provider |
-| `xbc.dbaccess.connection.critical_leak` | 仪表 | 严重泄漏连接数（持有超 10 分钟） | provider |
+| `xbc.dbaccess.connection.possible_leak` | 仪表 | 可能泄漏连接数（持有时长超 5 分钟） | provider |
+| `xbc.dbaccess.connection.critical_leak` | 仪表 | 严重泄漏连接数（持有时长超 10 分钟） | provider |
 
 **OpenTelemetry 接入示例**：
 
@@ -147,12 +147,11 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
     options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
     {
         Enabled = true,               // 启用连接追踪
-        RecordStackTrace = true       // 记录获取连接时的堆栈（定位泄漏源头的关键）
+        RecordStackTrace = true,      // 记录获取连接时的堆栈（定位泄漏源头的关键）
+                                      // 泄漏阈值（沿用默认值时无需设置）
+        PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(5),    // 可能泄漏
+        CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(10)    // 严重泄漏
     };
-
-    // 泄漏阈值（沿用默认值时无需设置）
-    options.PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(5);    // 可能泄漏
-    options.CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(10);   // 严重泄漏
 });
 ```
 
@@ -225,7 +224,7 @@ using Xbc.DbAccess.Sqlite;
 // ---- 启动期配置 ----
 
 // 指标选项（DI 场景经 AddDbAccessMetrics；此处为手动形态）
-DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 DbAccessDiagnosticLog.Configure(loggerFactory);
 
 // 泄漏追踪需要显式开启

@@ -35,7 +35,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         [Fact]
-        public void 未超过持有时间阈值的连接不出现在查询结果中()
+        public void 未超过持有时长阈值的连接不出现在查询结果中()
         {
             var id = StartTrackedConnection();
 
@@ -66,7 +66,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             {
                 var manager = (IInternalDbConnectionManager)shortThresholdFactory.ConnectionManager;
                 var id = Guid.NewGuid();
-                manager.ConnectionTracker.StartTracking(id, manager.ManagerId, 0);
+                manager.ConnectionTracker.StartTracking(id, manager.ManagerId);
                 Thread.Sleep(100);
 
                 var leak = FindLeak(id);
@@ -124,7 +124,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         private Guid StartTrackedConnection()
         {
             var id = Guid.NewGuid();
-            tracker.StartTracking(id, managerId, 0);
+            tracker.StartTracking(id, managerId);
             return id;
         }
 
@@ -149,9 +149,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = true,
                 PoolOptions = { Enabled = false },
-                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true },
-                PossibleLeakHoldTimeThreshold = possibleThreshold,
-                CriticalLeakHoldTimeThreshold = criticalThreshold,
+                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true, PossibleLeakHoldTimeThreshold = possibleThreshold, CriticalLeakHoldTimeThreshold = criticalThreshold },
             });
         }
 
@@ -204,9 +202,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                     ConnectionWaitTimeout = TimeSpan.FromSeconds(5),
                     CleanupInterval = TimeSpan.FromMinutes(10),
                 },
-                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true },
-                PossibleLeakHoldTimeThreshold = possibleThreshold,
-                CriticalLeakHoldTimeThreshold = criticalThreshold,
+                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true, PossibleLeakHoldTimeThreshold = possibleThreshold, CriticalLeakHoldTimeThreshold = criticalThreshold },
             });
         }
     }

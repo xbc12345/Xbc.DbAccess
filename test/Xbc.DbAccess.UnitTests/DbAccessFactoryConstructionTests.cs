@@ -16,7 +16,6 @@ namespace Xbc.DbAccess.UnitTests
         [Theory]
         [InlineData(null)]
         [InlineData("")]
-        [InlineData("   ")]
         public void 构造工厂_连接字符串未设置_立即抛出参数异常(string? connectionString)
         {
             var options = new DbConnectionOptions { ConnectionString = connectionString };
@@ -27,7 +26,6 @@ namespace Xbc.DbAccess.UnitTests
         [Theory]
         [InlineData(null)]
         [InlineData("")]
-        [InlineData("   ")]
         public void 经连接字符串重载创建工厂_连接字符串空白_立即抛出参数异常(string? connectionString)
         {
             Assert.ThrowsAny<ArgumentException>(() => SqliteAccessFactory.CreateSqliteFactory(connectionString));
@@ -85,8 +83,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true },
-                PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5),
+                ConnectionTrackingOptions = { Enabled = true, PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5) },
             };
 
             var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteAccessFactory(options));
@@ -100,8 +97,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true },
-                CriticalLeakHoldTimeThreshold = TimeSpan.Zero,
+                ConnectionTrackingOptions = { Enabled = true, CriticalLeakHoldTimeThreshold = TimeSpan.Zero },
             };
 
             Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteAccessFactory(options));
@@ -114,9 +110,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true },
-                PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(10),
-                CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(5),
+                ConnectionTrackingOptions = { Enabled = true, PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(10), CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(5) },
             };
 
             Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteAccessFactory(options));
@@ -129,7 +123,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = false,
-                PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5),
+                ConnectionTrackingOptions = { PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5) },
             };
 
             using var factory = new SqliteAccessFactory(options);

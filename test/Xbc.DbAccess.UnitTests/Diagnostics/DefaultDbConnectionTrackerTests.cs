@@ -9,32 +9,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
     public class DefaultDbConnectionTrackerTests
     {
         [Fact]
-        public void Constructor_正确初始化_创建成功()
-        {
-            // Arrange
-            var options = new DbConnectionTrackingOptions();
-
-            // Act
-            var tracker = new DefaultDbConnectionTracker(options);
-
-            // Assert
-            Assert.NotNull(tracker);
-            Assert.NotNull(tracker.TrackingOptions);
-        }
-
-        [Fact]
-        public void Constructor_选项为空_使用默认选项()
-        {
-            // Act
-            var tracker = new DefaultDbConnectionTracker(null);
-
-            // Assert
-            Assert.NotNull(tracker);
-            Assert.NotNull(tracker.TrackingOptions);
-        }
-
-        [Fact]
-        public void StartTracking_开始追踪_返回追踪信息()
+        public void StartTracking_开始追踪_写入追踪记录()
         {
             // Arrange
             var tracker = new DefaultDbConnectionTracker(null);
@@ -42,27 +17,27 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var managerId = Guid.NewGuid();
 
             // Act
-            var info = tracker.StartTracking(connectionId, managerId, 0);
+            tracker.StartTracking(connectionId, managerId);
 
             // Assert
-            Assert.NotNull(info);
-            Assert.Equal(connectionId, info.ConnectionId);
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
             Assert.Equal(managerId, info.ManagerId);
             Assert.Equal(DbConnectionTrackingState.Acquired, info.State);
             Assert.True(info.CreatedAt > DateTime.MinValue);
         }
 
         [Fact]
-        public void StartTracking_重复追踪同一连接_抛出InvalidOperationException()
+        public void StartTracking_重复追踪同一连接_不抛出异常()
         {
             // Arrange
             var tracker = new DefaultDbConnectionTracker(null);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            tracker.StartTracking(connectionId, managerId, 0);
+            tracker.StartTracking(connectionId, managerId);
 
             // Act & Assert
-            Assert.Throws<InvalidOperationException>(() => tracker.StartTracking(connectionId, managerId, 0));
+            var exception = Record.Exception(() => tracker.StartTracking(connectionId, managerId));
+            Assert.Null(exception);
         }
 
         [Fact]
@@ -72,7 +47,8 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var tracker = new DefaultDbConnectionTracker(null);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            var info = tracker.StartTracking(connectionId, managerId, 0);
+            tracker.StartTracking(connectionId, managerId);
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
 
             // Act
             tracker.MarkActive(connectionId, "SELECT * FROM Users");
@@ -101,7 +77,8 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var tracker = new DefaultDbConnectionTracker(null);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            var info = tracker.StartTracking(connectionId, managerId, 0);
+            tracker.StartTracking(connectionId, managerId);
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
 
             // Act
             tracker.MarkRecycled(connectionId);
@@ -130,11 +107,12 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var tracker = new DefaultDbConnectionTracker(null);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            var info = tracker.StartTracking(connectionId, managerId, 0);
+            tracker.StartTracking(connectionId, managerId);
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
             tracker.MarkRecycled(connectionId);
 
             // Act
-            tracker.MarkReacquired(connectionId, 0);
+            tracker.MarkReacquired(connectionId);
 
             // Assert
             Assert.Equal(DbConnectionTrackingState.Acquired, info.State);
@@ -149,7 +127,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var connectionId = Guid.NewGuid();
 
             // Act & Assert
-            var exception = Record.Exception(() => tracker.MarkReacquired(connectionId, 0));
+            var exception = Record.Exception(() => tracker.MarkReacquired(connectionId));
             Assert.Null(exception);
         }
 
@@ -160,7 +138,8 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var tracker = new DefaultDbConnectionTracker(null);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            var info = tracker.StartTracking(connectionId, managerId, 0);
+            tracker.StartTracking(connectionId, managerId);
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
 
             // Act
             tracker.EndTracking(connectionId);
@@ -191,8 +170,8 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var connectionId1 = Guid.NewGuid();
             var connectionId2 = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            tracker.StartTracking(connectionId1, managerId, 0);
-            tracker.StartTracking(connectionId2, managerId, 0);
+            tracker.StartTracking(connectionId1, managerId);
+            tracker.StartTracking(connectionId2, managerId);
 
             // Act
             var activeConnections = tracker.FindAll(x => x.IsInUse);
@@ -211,8 +190,8 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var connectionId1 = Guid.NewGuid();
             var connectionId2 = Guid.NewGuid();
             var managerId = Guid.NewGuid();
-            tracker.StartTracking(connectionId1, managerId, 0);
-            tracker.StartTracking(connectionId2, managerId, 0);
+            tracker.StartTracking(connectionId1, managerId);
+            tracker.StartTracking(connectionId2, managerId);
             tracker.EndTracking(connectionId1);
 
             // Act
@@ -245,11 +224,11 @@ namespace Xbc.DbAccess.Diagnostics.Tests
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void StartTrackingFromMethodA(DefaultDbConnectionTracker tracker, Guid connectionId)
-            => tracker.StartTracking(connectionId, Guid.NewGuid(), 0);
+            => tracker.StartTracking(connectionId, Guid.NewGuid());
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void MarkReacquiredFromMethodB(DefaultDbConnectionTracker tracker, Guid connectionId)
-            => tracker.MarkReacquired(connectionId, 0);
+            => tracker.MarkReacquired(connectionId);
 
         [Fact]
         public void MarkReacquired_清空上一借用者残留的SQL()
@@ -257,13 +236,14 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             // Arrange：上一借用者执行过 SQL，连接归还后重新借出，新借用者尚未执行任何 SQL
             var tracker = new DefaultDbConnectionTracker(null);
             var connectionId = Guid.NewGuid();
-            var info = tracker.StartTracking(connectionId, Guid.NewGuid(), 0);
+            tracker.StartTracking(connectionId, Guid.NewGuid());
+            var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
             tracker.MarkActive(connectionId, "SELECT * FROM PreviousBorrower");
             Assert.Equal("SELECT * FROM PreviousBorrower", info.Sql);
             tracker.MarkRecycled(connectionId);
 
             // Act
-            tracker.MarkReacquired(connectionId, 0);
+            tracker.MarkReacquired(connectionId);
 
             // Assert：Sql 不应残留上一借用者的语句误导排查
             Assert.Null(info.Sql);
@@ -277,8 +257,8 @@ namespace Xbc.DbAccess.Diagnostics.Tests
             var managerId = Guid.NewGuid();
             var connectionId1 = Guid.NewGuid();
             var connectionId2 = Guid.NewGuid();
-            tracker.StartTracking(connectionId1, managerId, 0);
-            tracker.StartTracking(connectionId2, managerId, 0);
+            tracker.StartTracking(connectionId1, managerId);
+            tracker.StartTracking(connectionId2, managerId);
 
             // Act
             var trackedConnections = tracker.FindAll();

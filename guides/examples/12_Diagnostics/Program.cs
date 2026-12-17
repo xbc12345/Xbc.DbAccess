@@ -40,7 +40,7 @@ namespace DiagnosticsExample
             DbAccessDiagnosticLog.Configure(loggerFactory);
 
             // 慢查询告警阈值（DI 场景经 AddDbAccessMetrics 配置）
-            DbAccessMetrics.SlowQueryThreshold = TimeSpan.FromMilliseconds(10);
+            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromMilliseconds(10);
 
             var dbFileName = $"diagnostics_logging_{Guid.NewGuid()}.db";
             try
@@ -128,12 +128,12 @@ namespace DiagnosticsExample
                     options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
                     {
                         Enabled = true,
-                        RecordStackTrace = true   // 记录借出堆栈，定位泄漏源头
-                    };
+                        RecordStackTrace = true,   // 记录借出堆栈，定位泄漏源头
 
-                    // 阈值调小便于演示（生产环境保持默认 5/10 分钟）
-                    options.PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(1);
-                    options.CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(2);
+                        // 阈值调小便于演示（生产环境保持默认 5/10 分钟）
+                        PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(1),
+                        CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(2)
+                    };
                 });
 
                 using var db = factory.Create();

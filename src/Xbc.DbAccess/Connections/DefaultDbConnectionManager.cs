@@ -29,9 +29,7 @@ namespace Xbc.DbAccess
             ThrowIfDisposed();
             statistics.RecordRequest();
 
-            var startTimestamp = StopwatchClock.ElapsedTicks;
             DefaultDbConnection connection;
-
             try
             {
                 connection = await CreateAndOpenConnectionAsync(cancellationToken).ConfigureAwait(false) as DefaultDbConnection;
@@ -49,7 +47,7 @@ namespace Xbc.DbAccess
 
             activeConnections.TryAdd(connection.ConnectionId, connection);
             statistics.RecordCreated();
-            connectionTracker.StartTracking(connection.ConnectionId, ManagerId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
+            connectionTracker.StartTracking(connection.ConnectionId, ManagerId);
             return connection;
         }
 

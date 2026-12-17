@@ -5,7 +5,7 @@ namespace Xbc.DbAccess.Entity
     /// </summary>
     internal enum MemberMappingKind
     {
-        /// <summary>非成员映射的写法（例如：x => x.Name、x => x.Age + 1、x => new List&lt;int&gt; { 1 }），如何处理由调用方决定。</summary>
+        /// <summary>非成员映射的写法（如 x => x.Name、x => x.Age + 1、x => new List&lt;int&gt; { 1 }），如何处理由调用方决定。</summary>
         None,
 
         /// <summary>对象初始化器，来源于 MemberInitExpression。

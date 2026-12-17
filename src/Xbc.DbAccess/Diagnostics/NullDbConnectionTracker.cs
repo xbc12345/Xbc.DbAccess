@@ -1,26 +1,12 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 空连接追踪器，所有方法均为空实现，在未启用连接追踪时使用。
+    /// 未启用连接追踪时的空实现，方法均为无操作，仅追踪选项按配置透出。
     /// </summary>
     internal sealed class NullDbConnectionTracker : IDbConnectionTracker
     {
-        private readonly DbConnectionTrackingOptions trackingOptions;
-
         /// <inheritdoc />
-        public DbConnectionTrackingOptions TrackingOptions => trackingOptions;
-
-        /// <summary>
-        /// 初始化空连接追踪器。
-        /// </summary>
-        /// <param name="trackingOptions">连接追踪选项。</param>
-        public NullDbConnectionTracker(DbConnectionTrackingOptions trackingOptions)
-        {
-            this.trackingOptions = trackingOptions;
-        }
-
-        /// <inheritdoc />
-        public DbConnectionTrackingInfo StartTracking(Guid connectionId, Guid managerId, double acquireDurationMs) => null;
+        public void StartTracking(Guid connectionId, Guid managerId) { }
 
         /// <inheritdoc />
         public void MarkActive(Guid connectionId, string sql = null) { }
@@ -29,7 +15,7 @@ namespace Xbc.DbAccess.Diagnostics
         public void MarkRecycled(Guid connectionId) { }
 
         /// <inheritdoc />
-        public void MarkReacquired(Guid connectionId, double acquireDurationMs) { }
+        public void MarkReacquired(Guid connectionId) { }
 
         /// <inheritdoc />
         public void EndTracking(Guid connectionId) { }

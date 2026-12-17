@@ -4,15 +4,14 @@ namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
     /// DbAccess ActivitySource，发布 SQL 执行 span（<see cref="ActivityName"/>，ActivityKind.Client），
-    /// 承载指标无法承载的 SQL 文本（慢 SQL 定位）。
-    /// <para>tag 遵循 OTel 数据库语义约定（稳定版），db.system.name（DBMS 标识，取语义约定枚举值）、db.operation.name（操作名）、db.query.text（SQL 文本）。</para>
-    /// <para>SQL 文本只进 span 不进指标（高基数限制），且不含参数值（框架全参数化执行）。</para>
+    /// 携带 SQL 文本，供业务问题排查与慢 SQL 定位。
+    /// <para>tag 遵循 OTel 数据库语义约定（db.system.name / db.operation.name / db.query.text），SQL 文本不含参数值。</para>
     /// <para>未接入 ActivityListener 时 <see cref="ActivitySource.StartActivity(string, ActivityKind)"/> 返回 null，调用方判空，零开销。</para>
     /// </summary>
     public static class DbAccessActivitySource
     {
         /// <summary>
-        /// ActivitySource 名称，与 Meter 名称一致。
+        /// ActivitySource 名称，与 <see cref="DbAccessMetrics.MeterName"/> 同名。
         /// </summary>
         public const string Name = "Xbc.DbAccess";
 
@@ -23,7 +22,6 @@ namespace Xbc.DbAccess.Diagnostics
 
         private static readonly ActivitySource activitySource = new ActivitySource(Name);
 
-        // 驱动名到 OTel db.system.name 枚举值的映射，键不区分大小写；未收录的驱动按约定回退 other_sql
         private static readonly Dictionary<string, string> dbSystemNames = new(StringComparer.OrdinalIgnoreCase)
         {
             ["SqlClient"] = "microsoft.sql_server",
@@ -34,7 +32,7 @@ namespace Xbc.DbAccess.Diagnostics
         };
 
         /// <summary>
-        /// 将提供程序名称映射为 OTel db.system.name 枚举值，未收录的驱动返回 other_sql。
+        /// 将提供程序名称映射为 OTel db.system.name 枚举值，未收录的提供程序返回 other_sql。
         /// </summary>
         private static string ToDbSystemName(string provider)
         {
@@ -42,12 +40,11 @@ namespace Xbc.DbAccess.Diagnostics
         }
 
         /// <summary>
-        /// 开始一次 SQL 执行 span（ActivityKind.Client）。
+        /// 开始一次 SQL 执行 span（ActivityKind.Client），未接入 listener 时返回 null。
         /// </summary>
-        /// <param name="provider">提供程序名称，如 SqlClient、MySqlClient。</param>
-        /// <param name="operation">操作名称，如 ExecuteNonQuery。</param>
+        /// <param name="provider">提供程序名称（如 SqlClient、MySqlClient）。</param>
+        /// <param name="operation">操作名称（如 ExecuteNonQuery）。</param>
         /// <param name="sql">SQL 命令文本（参数化占位符形式，不含参数值）。</param>
-        /// <returns>已开始的 Activity；未接入 listener 时返回 null。</returns>
         internal static Activity StartExecution(string provider, string operation, string sql)
         {
             var activity = activitySource.StartActivity(ActivityName, ActivityKind.Client);
