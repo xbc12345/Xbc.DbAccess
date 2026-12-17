@@ -87,23 +87,18 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         [Fact]
-        public void Reserve_NullOrWhitespace_Ignored()
+        public void Constructor_NullOrWhitespaceNames_Ignored()
         {
-            var allocator = new ParameterNameAllocator();
-
-            allocator.Reserve(null);
-            allocator.Reserve("   ");
+            var allocator = new ParameterNameAllocator(new[] { null, "   " });
 
             // 空名不登记：空基名清理为 "p_" 后仍可直接分配
             Assert.Equal("p_", allocator.Allocate(""));
         }
 
         [Fact]
-        public void Reserve_ValidName_PreventsCollision()
+        public void ConstructorReservedName_PreventsCollision()
         {
-            var allocator = new ParameterNameAllocator();
-
-            allocator.Reserve("Age");
+            var allocator = new ParameterNameAllocator(new[] { "Age" });
 
             Assert.Equal("Age_2", allocator.Allocate("Age"));
             Assert.Equal("Age_3", allocator.Allocate("Age"));// 连续分配继续让位

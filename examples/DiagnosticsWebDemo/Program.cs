@@ -261,6 +261,8 @@ app.MapGet("/api/snapshot", () =>
         stats.TotalCreated,
         stats.TotalCreateFailed,
         stats.TotalCancelled,
+        pooledStats?.TotalCancelledWhileQueued ?? 0,
+        pooledStats?.TotalDestroyedByCancellation ?? 0,
         exhausted,
         pooledStats?.TotalQueued ?? 0,
         pooledStats?.TotalReleased ?? 0,
@@ -337,7 +339,7 @@ app.MapPost("/api/error", async () =>
 app.MapPost("/api/cancel", async () =>
 {
     // 制造取消数据：借满池（MaxPoolSize=2）后再次借出，等待池名额时 200ms 后取消
-    // ——池化统计 TotalCancelled +1（等待阶段取消不计入执行取消）
+    // ——池化统计 TotalCancelled +1，并分解到 TotalCancelledWhileQueued（排队取消，无销毁成本）
     using var activity = Telemetry.Web.StartActivity("api/cancel");
     var filled = await FillPoolAsync();
     using var db = factory.Create();

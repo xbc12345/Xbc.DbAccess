@@ -1,38 +1,38 @@
+using System.Data.Common;
+
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 池化模式的连接统计信息，连接可复用（命中）而非每次都新建，使用完毕后归还到池中。
-    /// <para>Total* 系列为累计值，单调递增，只计事件发生次数；ActiveConnections、IdleConnections 及其派生率为快照值，在快照瞬间从连接池的活动集合与空闲队列实时测量，任一时刻都与集合真实状态一致。</para>
-    /// <para>每个请求恰好一种结局，TotalRequests = TotalHits + TotalCreated + TotalExhausted + TotalCreateFailed + TotalCancelled，池销毁窗口期尚未完成的请求可能没有结局计数，恒等式允许个位数偏差；预创建连接是库存优化而非请求结局，不计入创建统计。</para>
-    /// <para>TotalQueued 是过程指标而非结局，与 TotalHits 在排队后命中场景重叠，恒等于总请求数减去未经等待直接取得名额的请求数。</para>
+    /// 池化模式的连接统计信息。
     /// </summary>
     public class PoolingDbConnectionStatistics : IDbConnectionStatistics
     {
         /// <inheritdoc/>
+        /// <remarks>TotalRequests = TotalCreated + TotalCreateFailed + TotalCancelled + TotalHits + TotalExhausted。</remarks>
         public long TotalRequests { get; internal set; }
 
         /// <inheritdoc/>
-        /// <remarks>不含池初始化的预创建（库存优化无请求对应）。</remarks>
         public long TotalCreated { get; internal set; }
 
         /// <inheritdoc/>
-        /// <remarks>不含借用者取消（取消单列 TotalCancelled）。</remarks>
         public long TotalCreateFailed { get; internal set; }
 
         /// <inheritdoc/>
         public long TotalCancelled { get; internal set; }
 
         /// <inheritdoc/>
-        public double CreateFailureRate => TotalRequests - TotalCancelled > 0
-            ? (double)TotalCreateFailed / (TotalRequests - TotalCancelled) * 100
+        /// <remarks>CreateFailureRate = TotalCreateFailed / (TotalCreated + TotalCreateFailed) × 100。</remarks>
+        public double CreateFailureRate => TotalCreated + TotalCreateFailed > 0
+            ? (double)TotalCreateFailed / (TotalCreated + TotalCreateFailed) * 100
             : 0;
 
         /// <inheritdoc/>
-        /// <remarks>仅统计空闲连接的实际销毁（定时清理、激活失败淘汰、回收时超龄或会话重置失败），归还入池与活动连接销毁不计，池销毁时因事件已退订不计数。</remarks>
+        /// <remarks>仅统计非活动连接的实际销毁（定时清理；取空闲连接时超龄、取消或激活失败；归还时超龄或会话重置失败），
+        /// 活动连接直接销毁与释放中清理不计入。</remarks>
         public long TotalReleased { get; internal set; }
 
         /// <inheritdoc/>
-        /// <remarks>恒等于 ActiveConnections + IdleConnections。</remarks>
+        /// <remarks>AliveConnections = ActiveConnections + IdleConnections。</remarks>
         public long AliveConnections => ActiveConnections + IdleConnections;
 
         /// <inheritdoc/>
@@ -57,56 +57,62 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 连接池使用率（百分比）。
-        /// <para>即 ActiveConnections / MaxPoolSize × 100；若持续高于指定阈值则表明池容量不足。</para>
+        /// <para>PoolUsageRate = ActiveConnections / MaxPoolSize × 100；若持续高于指定阈值则表明池容量不足。</para>
         /// </summary>
         public double PoolUsageRate => MaxPoolSize > 0 ? (double)ActiveConnections / MaxPoolSize * 100 : 0;
 
         /// <summary>
         /// 池容量利用率（百分比）。
-        /// <para>即 AliveConnections / MaxPoolSize × 100；与 PoolUsageRate 不同，此指标包含空闲连接。</para>
+        /// <para>PoolCapacityRate = AliveConnections / MaxPoolSize × 100；与 PoolUsageRate 不同，此指标包含空闲连接。</para>
         /// </summary>
         public double PoolCapacityRate => MaxPoolSize > 0 ? (double)AliveConnections / MaxPoolSize * 100 : 0;
 
         /// <summary>
-        /// 总命中次数（累计值）。
-        /// <para>每次从空闲队列成功获取连接时递增（含直接命中和排队后命中）。</para>
+        /// 总命中次数（累计值）。每次从空闲队列成功获取连接时递增（含直接命中和排队后命中）。
         /// </summary>
         public long TotalHits { get; internal set; }
 
         /// <summary>
         /// 连接池命中率（百分比）。
-        /// <para>即 TotalHits / TotalRequests × 100；命中率低说明频繁创建新连接，可能是池容量不足或连接生命周期过短。</para>
+        /// <para>HitRate = TotalHits / TotalRequests × 100；命中率低说明频繁创建新连接，可能是池容量不足或连接生命周期过短。</para>
         /// </summary>
         public double HitRate => TotalRequests > 0 ? (double)TotalHits / TotalRequests * 100 : 0;
 
         /// <summary>
-        /// 连接池耗尽次数（累计值）。
-        /// <para>请求连接时池已满且等待超时则递增；任何大于 0 的值都值得关注，配合 PoolUsageRate 可判断是偶发还是容量不足。</para>
+        /// 连接池耗尽次数（累计值）。每次请求连接时池已满且等待超时时递增。
+        /// <para>任何大于 0 的值都值得关注，配合 PoolUsageRate 可判断是偶发还是容量不足。</para>
         /// </summary>
         public long TotalExhausted { get; internal set; }
 
         /// <summary>
-        /// 排队请求数（累计值）。
-        /// <para>请求未立即取得名额、进入等待状态时递增，与结局计数互斥（排队后命中、创建、取消、耗尽均从排队请求中产生）。</para>
-        /// </summary>
-        public long TotalQueued { get; internal set; }
-
-        /// <summary>
-        /// 排队率（百分比）。
-        /// <para>即 TotalQueued / TotalRequests × 100；100 减排队率为未经等待直接取得名额的请求占比。</para>
-        /// </summary>
-        public double QueueRate => TotalRequests > 0 ? (double)TotalQueued / TotalRequests * 100 : 0;
-
-        /// <summary>
-        /// 回收的连接数（累计值）。
-        /// <para>活动连接被归还到空闲队列时递增；与 TotalHits（从池中取出）长期应趋于平衡。</para>
+        /// 回收的连接数（累计值）。每次活动连接被归还到空闲队列时递增。
+        /// <para>即通过 <see cref="IDbConnectionManager.Release(DbConnection)"/> 或 Dispose 方法回收的连接数，与 TotalHits 应长期趋于平衡。</para>
         /// </summary>
         public long TotalRecycled { get; internal set; }
 
         /// <summary>
+        /// 排队请求数（累计值）。每次请求进入等待状态时递增。
+        /// <para>排队只标记等待过程，请求稍后仍会以命中、创建、取消或耗尽之一收场，
+        /// 排队后命中的请求会在 TotalQueued 与 TotalHits 各计一次，两者并非互斥。</para>
+        /// </summary>
+        public long TotalQueued { get; internal set; }
+
+        /// <summary>
+        /// 请求排队率（百分比）。
+        /// <para>QueueRate = TotalQueued / TotalRequests × 100；100 - QueueRate 为未经等待的请求占比。</para>
+        /// </summary>
+        public double QueueRate => TotalRequests > 0 ? (double)TotalQueued / TotalRequests * 100 : 0;
+
+        /// <summary>
+        /// 排队等待阶段取消的请求数（累计值）。
+        /// <para>排队等待期间令牌取消时递增，此时未接触任何连接，无销毁成本。</para>
+        /// </summary>
+        public long TotalCancelledWhileQueued { get; internal set; }
+
+        /// <summary>
         /// 因借用者取消而销毁的连接数（累计值）。
-        /// <para>激活阶段借用者取消会销毁健康的空闲连接，创建阶段取消会中断新建连接，两者均计入此指标；
-        /// 销毁重建是偏保守的处理，此指标用于评估取消频率对连接创建量的影响，与请求结局的 TotalCancelled 互不影响。</para>
+        /// <para>正在打开或健康检查的空闲连接、正在新建的连接会因借用者取消而销毁，每次取消至多销毁一条，其余空闲连接不受影响。
+        /// 与 TotalCancelledWhileQueued 相加恰为 TotalCancelled；排查 TotalReleased 增长时用它区分销毁源自取消还是清理策略。</para>
         /// </summary>
         public long TotalDestroyedByCancellation { get; internal set; }
         #endregion

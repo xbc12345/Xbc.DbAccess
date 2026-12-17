@@ -48,7 +48,6 @@ namespace Xbc.DbAccess.UnitTests.Connections
             bool activated = await connection.ActivateAsync(TimeSpan.FromSeconds(10), 3, "SELECT 1");
 
             Assert.True(activated);
-            Assert.True(connection.IsActive);
             Assert.Equal(0, InnerOf(connection).CommandStub.ScalarCallCount);// 未执行健康检查
         }
 
@@ -65,16 +64,37 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public async Task ActivateAsync_WhenFastPathResetThrows_ReturnsFalse()
+        public async Task ActivateAsync_WhenFastPathResetThrows_RepairFails_ReturnsFalse()
         {
             var connection = CreateOpenedConnection();
             var inner = InnerOf(connection);
             connection.ChangeDatabase("OtherDb");// 数据库被切换过，激活时需重置
-            inner.ChangeDatabaseException = new InvalidOperationException("重置失败");
+            inner.ChangeDatabaseException = new InvalidOperationException("重置失败");// 永久性故障：修复后重置仍失败
 
             bool activated = await connection.ActivateAsync(TimeSpan.FromSeconds(10), 3, "SELECT 1");
 
             Assert.False(activated);
+            Assert.Equal(2, inner.OpenCallCount);// 快速路径失败后曾尝试重开修复
+            Assert.Equal(2, inner.CloseCallCount);// 快速路径 catch 与慢速路径 catch 各关闭一次
+        }
+
+        [Fact]
+        public async Task ActivateAsync_WhenFastPathResetThrows_RepairSucceeds_ReturnsTrue()
+        {
+            var connection = CreateOpenedConnection();
+            var inner = InnerOf(connection);
+            connection.ChangeDatabase("OtherDb");// 数据库被切换过，激活时需重置
+            inner.ChangeDatabaseException = new InvalidOperationException("瞬时抖动");
+            inner.ChangeDatabaseThrowOnce = true;// 仅首次重置失败，重开后的连接恢复正常
+
+            bool activated = await connection.ActivateAsync(TimeSpan.FromSeconds(10), 3, "SELECT 1");
+
+            // 瞬时故障经修复路径恢复：重开 + 重置 + 健康检查全部通过，连接资产免于销毁
+            Assert.True(activated);
+            Assert.Equal(2, inner.OpenCallCount);
+            Assert.Equal(1, inner.CloseCallCount);// 仅快速路径 catch 关闭过一次
+            Assert.Equal("StubDb", inner.CurrentDatabase);// 重置回初始数据库
+            Assert.Equal(ConnectionState.Open, inner.State);
         }
 
         [Fact]
@@ -105,7 +125,6 @@ namespace Xbc.DbAccess.UnitTests.Connections
             bool activated = await connection.ActivateAsync(TimeSpan.Zero, 3, "SELECT 1");
 
             Assert.True(activated);
-            Assert.True(connection.IsActive);
             Assert.Equal(ConnectionState.Open, InnerOf(connection).State);
         }
 

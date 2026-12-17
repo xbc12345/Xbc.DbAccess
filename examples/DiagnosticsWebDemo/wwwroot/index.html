@@ -83,10 +83,12 @@
             <tr><td>TotalHits 命中空闲队列</td><td id="totalHits">-</td></tr>
             <tr><td>TotalCreated 新建连接</td><td id="pTotalCreated">-</td></tr>
             <tr><td>TotalCreateFailed 创建失败</td><td id="totalCreateFailed">-</td></tr>
-            <tr><td>TotalCancelled 等待取消</td><td id="pTotalCancelled">-</td></tr>
+            <tr><td>TotalCancelled 取消总数（排队取消+取消销毁）</td><td id="pTotalCancelled">-</td></tr>
+            <tr><td>TotalCancelledWhileQueued 排队取消（无销毁成本）</td><td id="pCancelledWhileQueued">-</td></tr>
+            <tr><td>TotalDestroyedByCancellation 取消销毁连接</td><td id="pDestroyedByCancellation">-</td></tr>
             <tr><td>TotalExhausted 池耗尽</td><td id="pTotalExhausted">-</td></tr>
             <tr><td>TotalQueued 排队请求</td><td id="totalQueued">-</td></tr>
-            <tr><td>TotalReleased 空闲销毁（清理/淘汰）</td><td id="totalReleased">-</td></tr>
+            <tr><td>TotalReleased 非活动连接销毁</td><td id="totalReleased">-</td></tr>
         </table>
     </div>
     <div class="panel">
@@ -106,7 +108,7 @@
     <div class="card danger"><div class="label">SQL 失败次数（error.type）</div><div class="value" id="sqlFail">-</div></div>
     <div class="card"><div class="label">平均 SQL 耗时</div><div class="value" id="avgSql">-</div></div>
     <div class="card"><div class="label">平均获取耗时</div><div class="value" id="avgAcquire">-</div></div>
-    <div class="card warn"><div class="label">总取消（等待池名额时）</div><div class="value" id="totalCancelled">-</div></div>
+    <div class="card warn"><div class="label">总取消（排队+销毁）</div><div class="value" id="totalCancelled">-</div></div>
     <div class="card danger"><div class="label">泄漏连接</div><div class="value" id="leakCount">-</div></div>
 </div>
 
@@ -114,7 +116,7 @@
     <button onclick="act('/api/query')">执行普通查询</button>
     <button class="warn" onclick="act('/api/slow')">模拟慢查询（&gt;200ms 告警 + 链路）</button>
     <button class="danger" onclick="act('/api/error')">执行非法 SQL（制造异常）</button>
-    <button class="violet" onclick="act('/api/cancel')">取消借出（制造总取消）</button>
+    <button class="violet" onclick="act('/api/cancel')">取消排队（制造排队取消）</button>
     <button class="violet" onclick="act('/api/exhausted')">借满再借（制造池耗尽）</button>
     <button class="danger" onclick="act('/api/leak')">借出连接不归还（模拟泄漏）</button>
     <button class="green" onclick="act('/api/return-leaks')">归还全部泄漏连接</button>
@@ -166,6 +168,8 @@ async function refresh() {
         set('pTotalCreated', d.totalCreated);
         set('totalCreateFailed', d.totalCreateFailed);
         set('pTotalCancelled', d.totalCancelled);
+        set('pCancelledWhileQueued', d.totalCancelledWhileQueued);
+        set('pDestroyedByCancellation', d.totalDestroyedByCancellation);
         set('pTotalExhausted', d.totalExhausted);
         set('totalQueued', d.totalQueued);
         set('totalReleased', d.totalReleased);

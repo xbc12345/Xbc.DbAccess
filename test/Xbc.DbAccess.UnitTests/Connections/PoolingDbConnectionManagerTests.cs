@@ -307,7 +307,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             // 1.借出唯一连接，占满池容量
             DbConnection borrowed = await manager.GetOrCreateAsync();
 
-            // 2.等待者先排队（此刻空闲队列空、许可证为 0，等待者挂起在信号量上）
+            // 2.等待者先排队（此刻空闲队列空、名额为 0，等待者挂起在信号量上）
             Task<DbConnection> waiter = manager.GetOrCreateAsync();
             await Task.Delay(200);// 确保等待者已挂起后再归还连接
 

@@ -1,12 +1,12 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 连接统计信息接口，定义连接管理器对外提供的公共统计属性，由 <see cref="PoolingDbConnectionStatistics"/>（池化）与 <see cref="DefaultDbConnectionStatistics"/>（非池化）实现。
+    /// 连接统计信息接口，定义连接管理器对外提供的公共统计属性。
     /// </summary>
     public interface IDbConnectionStatistics
     {
         /// <summary>
-        /// 请求总数（累计值）。每次调用 <see cref="IDbConnectionManager.GetOrCreateAsync(CancellationToken)"/> 时递增。
+        /// 请求的连接总数（累计值）。每次调用 <see cref="IDbConnectionManager.GetOrCreateAsync(CancellationToken)"/> 时递增。
         /// </summary>
         long TotalRequests { get; }
 
@@ -16,19 +16,17 @@ namespace Xbc.DbAccess
         long TotalCreated { get; }
 
         /// <summary>
-        /// 创建失败的连接总数（累计值）。每次创建连接抛出异常时递增（含借用者取消导致的中断）。
+        /// 创建失败的连接总数（累计值）。每次创建连接抛出异常时递增。
         /// </summary>
         long TotalCreateFailed { get; }
 
         /// <summary>
-        /// 借用者取消的请求数（累计值）。
-        /// <para>池化含排队等待取消与创建中断取消；非池化为创建/打开阶段取消，与 CreateFailed 互斥。</para>
+        /// 取消的请求数（累计值）。
         /// </summary>
         long TotalCancelled { get; }
 
         /// <summary>
         /// 创建失败率（百分比）。
-        /// <para>即 TotalCreateFailed / (TotalRequests - TotalCancelled) × 100，取消的请求退出分母。</para>
         /// </summary>
         double CreateFailureRate { get; }
 

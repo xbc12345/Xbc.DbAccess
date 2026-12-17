@@ -6,6 +6,8 @@ internal sealed record SnapshotResponse(
     long TotalCreated,
     long TotalCreateFailed,
     long TotalCancelled,
+    long TotalCancelledWhileQueued,
+    long TotalDestroyedByCancellation,
     long TotalExhausted,
     long TotalQueued,
     long TotalReleased,

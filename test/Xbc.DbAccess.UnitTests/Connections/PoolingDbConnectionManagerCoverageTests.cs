@@ -29,15 +29,31 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         /// <summary>
-        /// 通过反射调用私有预热方法，模拟首个借用请求触发的懒预热。
+        /// 通过反射调用私有回补方法（预热与定时清理末尾共用），并等待后台回补任务结束。
         /// </summary>
-        private static void InvokeWarmup(PoolingDbConnectionManager manager)
+        private static async Task InvokeWarmupAsync(PoolingDbConnectionManager manager)
         {
             var method = typeof(PoolingDbConnectionManager).GetMethod(
-                "EnsurePoolWarmedUp", BindingFlags.NonPublic | BindingFlags.Instance);
+                "RefillPoolToMinPoolSize", BindingFlags.NonPublic | BindingFlags.Instance);
 
             Assert.NotNull(method);
             method.Invoke(manager, null);
+
+            await WaitForRefillAsync(manager);
+        }
+
+        /// <summary>
+        /// 等待后台回补任务结束（refillStage 归零）。
+        /// </summary>
+        private static async Task WaitForRefillAsync(PoolingDbConnectionManager manager)
+        {
+            var field = typeof(PoolingDbConnectionManager).GetField(
+                "refillStage", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.NotNull(field);
+            var stopwatch = Stopwatch.StartNew();
+            while ((int)field.GetValue(manager)! != 0 && stopwatch.ElapsedMilliseconds < 10000)
+                await Task.Delay(20);
+            Assert.Equal(0, (int)field.GetValue(manager)!);
         }
 
         /// <summary>
@@ -53,7 +69,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
         #region 池预创建测试
 
         [Fact]
-        public void Warmup_WithMinPoolSize_PrecreatesIdleConnectionsAndTracks()
+        public async Task Warmup_WithMinPoolSize_PrecreatesIdleConnectionsAndTracks()
         {
             var factory = ConnectionTestHelper.CreateStubFactory();
             var tracker = new Mock<IDbConnectionTracker>();
@@ -68,8 +84,8 @@ namespace Xbc.DbAccess.UnitTests.Connections
             tracker.Verify(
                 t => t.StartTracking(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<double>()), Times.Never);
 
-            // 触发懒预热：MinPoolSize 个连接全部就位并开始追踪
-            InvokeWarmup(manager);
+            // 触发预热：回补在后台执行，库存补齐后 MinPoolSize 个连接全部就位并开始追踪
+            await InvokeWarmupAsync(manager);
 
             statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(0, statistics.TotalCreated);
@@ -93,17 +109,23 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var first = (PoolingDbConnection)await manager.GetOrCreateAsync();
 
-            // 首借自动触发懒预热：预创建 3 条（库存优化不计入请求结局统计），借用者命中预创建库存取走 1 条
+            // 首借不等待预热：池无库存现场创建，同时触发后台回补（回补创建不计入请求结局统计）
             Assert.False(first.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
-            Assert.Equal(0, statistics.TotalCreated);
-            Assert.Equal(1, statistics.TotalHits);
-            Assert.Equal(2, statistics.IdleConnections);
+            Assert.Equal(1, statistics.TotalCreated);
+            Assert.Equal(0, statistics.TotalHits);
+            Assert.Equal(1, statistics.ActiveConnections);
+
+            // 等待回补结束：库存补齐至 MinPoolSize（回补创建不计入 TotalCreated）
+            await WaitForRefillAsync(manager);
+            statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(1, statistics.TotalCreated);
+            Assert.Equal(3, statistics.IdleConnections);
             Assert.Equal(1, statistics.ActiveConnections);
         }
 
         [Fact]
-        public void Warmup_WhenCreateConnectionThrows_DisposesAndSkipsWithoutStatistics()
+        public async Task Warmup_WhenCreateConnectionThrows_DisposesAndSkipsWithoutStatistics()
         {
             var factory = new Mock<DbProviderFactory>();
             factory.Setup(static f => f.CreateConnection())
@@ -113,7 +135,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             using var manager = new PoolingDbConnectionManager(
                 ConnectionTestHelper.CreatePoolOptions(minPoolSize: 2), factory.Object, tracker.Object);
 
-            InvokeWarmup(manager);
+            await InvokeWarmupAsync(manager);
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(0, statistics.TotalCreateFailed);
@@ -122,7 +144,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public void Warmup_WhenStartTrackingThrows_ActualDisposesConnection()
+        public async Task Warmup_WhenStartTrackingThrows_ActualDisposesConnection()
         {
             var factory = ConnectionTestHelper.CreateStubFactory();
             var tracker = new Mock<IDbConnectionTracker>();
@@ -132,7 +154,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             using var manager = new PoolingDbConnectionManager(
                 ConnectionTestHelper.CreatePoolOptions(minPoolSize: 1), factory.Object, tracker.Object);
 
-            InvokeWarmup(manager);
+            await InvokeWarmupAsync(manager);
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
 
@@ -158,27 +180,32 @@ namespace Xbc.DbAccess.UnitTests.Connections
             factory.Setup(static f => f.CreateConnection())
                 .Returns(static () => new StubDbConnection { OpenDelay = TimeSpan.FromMilliseconds(1000) });
 
-            // 首借触发预热并阻塞在预热等待；并发借用者跳过预热，消耗最后一个名额现场建连。
-            // 预热任务恢复时名额已耗尽，库存入库会突破存活上限，应放弃入库直接销毁
+            // 首借触发后台预热（后台建 1 条）并现场建连，消耗唯一名额；并发借用者排队等名额
             var firstTask = Task.Run(() => manager.GetOrCreateAsync());
             await Task.Delay(200);
             var concurrentTask = manager.GetOrCreateAsync();
-            await Task.Delay(1500);
 
-            var concurrent = (PoolingDbConnection)await concurrentTask;
-            manager.Release(concurrent);// 归还唤醒被预热阻塞的首借请求
+            var first = (PoolingDbConnection)await firstTask.WaitAsync(TimeSpan.FromSeconds(10));
 
-            var first = (PoolingDbConnection)await firstTask;
+            // 预热连接建连完成入库时名额已被首借持有（CurrentCount==0），库存入库会突破存活上限，应放弃入库直接销毁
+            await WaitForRefillAsync(manager);
 
-            // 放弃的库存不留统计与追踪痕迹（退订生命周期事件后销毁），仅并发借用者的连接计入创建与回收
+            manager.Release(first);// 归还唤醒排队的并发借用者
+
+            var concurrent = (PoolingDbConnection)await concurrentTask.WaitAsync(TimeSpan.FromSeconds(10));
+
+            // 放弃的库存不留统计与追踪痕迹（退订生命周期事件后销毁），仅首借的现场创建计入创建与回收
+            manager.Release(concurrent);
+
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(1, statistics.TotalCreated);
             Assert.Equal(0, statistics.TotalCreateFailed);
             Assert.Equal(0, statistics.TotalReleased);
-            Assert.Same(concurrent, first);
-            Assert.Equal(1, statistics.TotalRecycled);
-            Assert.Equal(1, statistics.ActiveConnections);// 归还的连接已被首借取走，回到活动状态
-            Assert.Equal(0, statistics.IdleConnections);
+            Assert.Same(first, concurrent);
+            Assert.Equal(2, statistics.TotalRecycled);
+            Assert.Equal(1, statistics.TotalHits);
+            Assert.Equal(0, statistics.ActiveConnections);
+            Assert.Equal(1, statistics.IdleConnections);
         }
 
         #endregion
@@ -204,7 +231,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(1, statistics.TotalCreateFailed);
             Assert.Equal(0, statistics.TotalCreated);
 
-            // 创建失败已归还许可证：恢复工厂后可继续创建，池未被失败请求占满
+            // 创建失败已归还名额：恢复工厂后可继续创建，池未被失败请求占满
             factory.Setup(static f => f.CreateConnection()).Returns(() => new StubDbConnection());
             _ = await manager.GetOrCreateAsync();
 
@@ -337,6 +364,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(2, statistics.TotalRequests);
             Assert.Equal(1, statistics.TotalQueued);
             Assert.Equal(1, statistics.TotalCancelled);
+            Assert.Equal(1, statistics.TotalCancelledWhileQueued);// 排队等待阶段取消，未接触连接
             Assert.Equal(0, statistics.TotalHits);
         }
 
@@ -458,20 +486,17 @@ namespace Xbc.DbAccess.UnitTests.Connections
                     minPoolSize: 2, maxIdleTime: TimeSpan.FromMilliseconds(1)),
                 factory.Object, tracker.Object);
 
-            var first = (PoolingDbConnection)await manager.GetOrCreateAsync();
-            var second = (PoolingDbConnection)await manager.GetOrCreateAsync();
-            var third = (PoolingDbConnection)await manager.GetOrCreateAsync();
-            manager.Release(first);
-            manager.Release(second);
-            manager.Release(third);
+            // 预热 2 条库存；借出 1 条（idle=1）后回补 1 条凑满，归还后空闲数 3 超过下限
+            await InvokeWarmupAsync(manager);
+            var borrowed = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            await InvokeWarmupAsync(manager);
+            await WaitForRefillAsync(manager);
+            manager.Release(borrowed);
             await Task.Delay(100);
 
             InvokeCleanupIdleConnections(manager);
 
             // 3 个超时空闲连接仅清理到 MinPoolSize 下限：队首 1 个销毁，其余 2 个保留
-            Assert.True(first.IsDisposed);
-            Assert.False(second.IsDisposed);
-            Assert.False(third.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(2, statistics.IdleConnections);
             Assert.Equal(1, statistics.TotalReleased);
@@ -603,7 +628,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
         #region 借用者取消统计测试
 
         [Fact]
-        public async Task GetOrCreateAsync_WhenActivationCancelledByBorrower_RecordsDestroyedByCancellation()
+        public async Task GetOrCreateAsync_WhenActivationCancelledMidFlight_AbortsAndRecordsDestroyedByCancellation()
         {
             var factory = ConnectionTestHelper.CreateStubFactory();
             var tracker = new Mock<IDbConnectionTracker>();
@@ -614,20 +639,23 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var first = (PoolingDbConnection)await manager.GetOrCreateAsync();
             manager.Release(first);
 
-            // 已归还的连接处于关闭态且打开时被借用者取消：激活慢路径抛取消异常，
-            // 连接按激活失败销毁（保守安全），单独计入取消销毁统计，随后由新建连接补位
+            // 激活打开阶段被借用者取消（延迟打开期间令牌取消）：中止获取并销毁中断的连接，
+            // 结局记为取消、连接销毁单列统计，不再继续尝试空闲队列与新建
             InnerOf(first).SetState(ConnectionState.Closed);
             InnerOf(first).OpenException = new OperationCanceledException("借用者取消");
+            InnerOf(first).OpenDelay = TimeSpan.FromSeconds(2);
 
-            var second = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
 
-            Assert.NotSame(first, second);
-            Assert.True(first.IsDisposed);
+            _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.GetOrCreateAsync(cts.Token));
+
+            Assert.True(first.IsDisposed);// 激活中断的连接被销毁
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(2, statistics.TotalRequests);
+            Assert.Equal(1, statistics.TotalCancelled);
             Assert.Equal(1, statistics.TotalDestroyedByCancellation);
-            Assert.Equal(2, statistics.TotalCreated);
+            Assert.Equal(1, statistics.TotalCreated);// 未新建补位
             Assert.Equal(0, statistics.TotalHits);
-            Assert.Equal(1, statistics.TotalReleased);
         }
 
         [Fact]
@@ -654,6 +682,48 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.TotalCreateFailed);
             Assert.Equal(1, statistics.TotalDestroyedByCancellation);
             Assert.Equal(0, statistics.TotalCreated);
+        }
+
+        [Fact]
+        public async Task GetOrCreateAsync_WhenTokenPreCancelled_PreservesIdleStock()
+        {
+            var factory = ConnectionTestHelper.CreateStubFactory();
+            var tracker = new Mock<IDbConnectionTracker>();
+
+            using var manager = new PoolingDbConnectionManager(
+                ConnectionTestHelper.CreatePoolOptions(), factory.Object, tracker.Object);
+
+            var idle = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            manager.Release(idle);
+
+            // 空闲连接与新建连接的打开都抛取消异常，模拟取消令牌命中慢速激活的场景
+            InnerOf(idle).SetState(ConnectionState.Closed);
+            InnerOf(idle).OpenException = new OperationCanceledException("借用者取消");
+            factory.Setup(static f => f.CreateConnection())
+                .Returns(() => new StubDbConnection { OpenException = new OperationCanceledException("借用者取消") });
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            // 令牌先于请求取消：不得出队消耗空闲库存（旧实现会逐条销毁慢速激活的陈旧连接），请求以标准取消收场
+            _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => manager.GetOrCreateAsync(cts.Token));
+
+            var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(2, statistics.TotalRequests);
+            Assert.Equal(1, statistics.TotalCancelled);
+            Assert.Equal(1, statistics.TotalDestroyedByCancellation);// 仅创建尝试的半成品连接
+            Assert.Equal(0, statistics.TotalHits);
+            Assert.False(idle.IsDisposed);// 空闲库存未被销毁
+
+            // 库存完好：清除打开异常后，新请求命中原空闲连接
+            InnerOf(idle).OpenException = null;
+            factory.Setup(static f => f.CreateConnection()).Returns(() => new StubDbConnection());
+            var second = (PoolingDbConnection)await manager.GetOrCreateAsync();
+            Assert.Same(idle, second);
+
+            statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
+            Assert.Equal(1, statistics.TotalHits);
+            Assert.Equal(1, statistics.TotalCreated);// 未新建，复用原连接
         }
 
         #endregion
@@ -708,7 +778,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             manager.Release(connection);
 
-            // 重置失败视同连接失效：不入池直接销毁，许可证归还为可创建余量
+            // 重置失败视同连接失效：不入池直接销毁，名额已归还
             Assert.True(connection.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(0, statistics.TotalRecycled);
@@ -769,7 +839,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             await Task.Delay(100);// 超过 MaxLifetime
             manager.Release(connection);
 
-            // 归还时超龄：不入空闲队列直接销毁换新，名额归还为可创建余量
+            // 归还时超龄：不入空闲队列直接销毁，名额归还为可创建余量
             Assert.True(connection.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
             Assert.Equal(0, statistics.IdleConnections);
@@ -798,7 +868,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
                 ConnectionTestHelper.CreatePoolOptions(minPoolSize: 1, maxLifetime: TimeSpan.FromMilliseconds(50)),
                 factory.Object, tracker.Object);
 
-            InvokeWarmup(manager);
+            await InvokeWarmupAsync(manager);
             await Task.Delay(100);// 预创建库存超龄
 
             var connection = (PoolingDbConnection)await manager.GetOrCreateAsync();
@@ -824,18 +894,20 @@ namespace Xbc.DbAccess.UnitTests.Connections
                 factory.Object, tracker.Object);
 
             var connection = (PoolingDbConnection)await manager.GetOrCreateAsync();
-            await Task.Delay(100);// 超过 MaxLifetime（MaxIdleTime 未超时）
-            manager.Release(connection);
+            await WaitForRefillAsync(manager);// 等待首借触发的回补库存就位
+            await Task.Delay(100);// 超过 MaxLifetime（MaxIdleTime 未超时），借出连接与库存全部超龄
+            manager.Release(connection);// 归还时超龄直接销毁，不入池
 
             InvokeCleanupIdleConnections(manager);
+            await WaitForRefillAsync(manager);// 清理末尾触发的回补完成后断言
 
-            // 超龄清理不受 MinPoolSize 下限保护：借出连接归还时超龄销毁、预创建库存清理时超龄销毁
+            // 超龄清理不受 MinPoolSize 下限保护：借出连接归还时超龄销毁、库存清理时超龄销毁
             Assert.True(connection.IsDisposed);
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
-            Assert.Equal(0, statistics.IdleConnections);
-            Assert.Equal(0, statistics.TotalCreated);
+            Assert.Equal(3, statistics.TotalReleased);// 归还销毁 1 + 清理销毁 2
             Assert.Equal(0, statistics.TotalRecycled);
-            Assert.Equal(2, statistics.TotalReleased);
+            Assert.Equal(1, statistics.TotalCreated);// 仅首借现场创建计入，回补库存不计
+            Assert.Equal(2, statistics.IdleConnections);// 清理末尾回补的库存
         }
 
         #endregion

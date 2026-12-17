@@ -133,13 +133,13 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
         ConnectionWaitTimeout = TimeSpan.FromSeconds(3),    // 连接等待超时（默认 3 秒）
         MaxIdleTime = TimeSpan.FromMinutes(15),             // 最大空闲时间（默认 15 分钟）
         CleanupInterval = TimeSpan.FromMinutes(5),          // 清理间隔（默认 5 分钟）
-        ValidationSkipInterval = TimeSpan.FromSeconds(10),  // 跳过健康检查的间隔（默认 10 秒，Zero 表示每次激活都验证）
+        ValidationSkipInterval = TimeSpan.FromSeconds(10),  // 跳过健康检查的间隔（默认 10 秒，正值）
         MaintenanceCommandTimeout = 3                       // 池内维护命令超时秒数（默认 3，0 表示不限时）
     };
 });
 ```
 
-> ⚠️ **与原生连接池二选一**：`PoolOptions` 是框架内建的进程内连接池（借用/归还，归还时连接保持打开），与 ADO.NET 提供程序的原生连接池（连接串 `Pooling` 开关）相互独立。同时启用会导致物理连接数放大——启用内建池时应在连接串中关闭原生池（如 SqlClient 的 `Pooling=false`、Npgsql 的 `Pooling=false`）。
+> ⚠️ **与原生连接池二选一**：`PoolOptions` 是框架内建的进程内连接池（借用/归还，归还时连接保持打开），与 ADO.NET 提供程序的原生连接池（连接串 `Pooling` 开关）相互独立。内建池归还连接时保持打开、从不触发原生池的归还动作，原生池会被架空且其容量上限会钳制内建池的打开数（超出即打开超时）——启用内建池时应在连接串中关闭原生池（如 SqlClient 的 `Pooling=false`、Npgsql 的 `No Pooling=true`）。
 
 ### 2.3 事务配置选项
 

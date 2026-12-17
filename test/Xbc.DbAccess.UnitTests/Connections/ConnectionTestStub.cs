@@ -34,6 +34,12 @@ namespace Xbc.DbAccess.UnitTests.Connections
         public Exception ChangeDatabaseException { get; set; }
 
         /// <summary>
+        /// ChangeDatabase 是否只抛一次异常（模拟瞬时故障：首次失败后恢复）。
+        /// </summary>
+        public bool ChangeDatabaseThrowOnce { get; set; }
+        private bool changeDatabaseThrowConsumed;
+
+        /// <summary>
         /// Close 抛出的异常，null 表示关闭成功。
         /// </summary>
         public Exception CloseException { get; set; }
@@ -102,8 +108,11 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
         public override void ChangeDatabase(string databaseName)
         {
-            if (ChangeDatabaseException != null)
+            if (ChangeDatabaseException != null && (!ChangeDatabaseThrowOnce || !changeDatabaseThrowConsumed))
+            {
+                changeDatabaseThrowConsumed = true;
                 throw ChangeDatabaseException;
+            }
 
             LastChangeDatabaseName = databaseName;
             CurrentDatabase = databaseName;

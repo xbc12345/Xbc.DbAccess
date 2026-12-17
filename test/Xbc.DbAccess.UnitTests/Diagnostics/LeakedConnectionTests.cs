@@ -163,18 +163,18 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             {
                 var manager = (IInternalDbConnectionManager)pooledFactory.ConnectionManager;
 
-                // 借用一次触发热身预创建（MinPoolSize=2），随后归还；此时空闲队列含两个连接，
-                // 一个是归还的（应处于 Recycled 状态），一个是从未借出的预创建库存
+                // 借用一次触发热身（MinPoolSize=2，后台回补）并现场创建 1 条，随后归还；
+                // 空闲队列最终含三个连接：归还的（应处于 Recycled 状态）+ 后台回补的两个预创建库存
                 var connection = await manager.GetOrCreateAsync();
                 manager.Release(connection);
-                await Task.Delay(50);
+                await Task.Delay(100);
 
                 var managerId = manager.ManagerId;
                 var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
                 var possibleThreshold = TimeSpan.FromMilliseconds(20);
 
                 // 空闲库存与归还连接均不得进入泄漏判定；池内全部连接应处于已回收待复用状态
-                Assert.Equal(2, statistics.IdleConnections);
+                Assert.Equal(3, statistics.IdleConnections);
                 Assert.Empty(manager.ConnectionTracker.FindAll(x => x.IsLeaked(possibleThreshold)));
                 Assert.Empty(DbAccessConnectionDiagnostics.GetLeakedConnections()
                     .Where(x => x.TrackingInfo.ManagerId == managerId));

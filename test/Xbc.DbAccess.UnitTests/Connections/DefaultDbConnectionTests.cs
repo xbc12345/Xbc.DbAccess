@@ -256,28 +256,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
         #endregion
 
-        #region 事务跟踪测试
-
-        [Fact]
-        public void BeginTransaction_TracksPendingTransaction_UntilCleared()
-        {
-            // BeginTransaction/BeginDbTransaction 链路涉及非虚方法，使用真实 SQLite 连接验证
-            using var sqlite = new System.Data.SQLite.SQLiteConnection("Data Source=:memory:");
-            sqlite.Open();
-            using var connection = new DefaultDbConnection(sqlite);
-
-            Assert.False(connection.HasPendingTransaction);
-
-            using var transaction = connection.BeginTransaction(IsolationLevel.ReadCommitted);
-            Assert.True(connection.HasPendingTransaction);
-
-            // 乱序清除（非当前跟踪的事务）不生效
-            connection.ClearPendingTransaction(new Mock<DbTransaction>().Object);
-            Assert.True(connection.HasPendingTransaction);
-
-            connection.ClearPendingTransaction(transaction);
-            Assert.False(connection.HasPendingTransaction);
-        }
+        #region 销毁与生命周期测试
 
         [Fact]
         public void DisposeInternal_ClosesAndDisposesInner_WithoutLifecycleEvent()

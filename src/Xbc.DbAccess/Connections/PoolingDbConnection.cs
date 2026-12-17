@@ -4,7 +4,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 池化连接，由 <see cref="PoolingDbConnectionManager"/> 管理，每次关闭或释放时都回收到连接池而非物理关闭连接。
+    /// 池化连接，由 <see cref="PoolingDbConnectionManager"/> 管理，关闭或释放即归还入池复用，物理销毁由连接池决策。
     /// </summary>
     internal sealed class PoolingDbConnection : DbConnectionWrapper
     {
@@ -16,27 +16,23 @@ namespace Xbc.DbAccess
         private const int State_Disposed = 4;    // 已释放
         private int state = State_Created;// 新创建的连接初始状态为已创建
         private string initialDatabase;// 初始数据库名称，用于激活时重置数据库上下文
-        private long lastActiveTimestamp = StopwatchClock.ElapsedTicks;// 最后活动时间的共享单调时钟时间戳（创建时刻初始化），使用原子操作读写，避免 32 位平台上 long 赋值撕裂
-        private readonly long createdAtTimestamp = StopwatchClock.ElapsedTicks;// 创建时刻的共享单调时钟时间戳，用于最大寿命判定（不受系统时间调整影响）
+        private volatile DbTransaction pendingTransaction;// 当前挂起的根事务（未完成），用于回收/复用防护
+        private volatile bool hasPendingEnlistment;// 连接上是否挂有未解除的 System.Transactions enlist，用于回收/复用防护
+        private readonly long createdAtTimestamp = StopwatchClock.ElapsedTicks;// 创建时刻的共享单调时钟时间戳，用于最大寿命判定
+        private long lastActiveTimestamp = StopwatchClock.ElapsedTicks;// 初始创建或归还入池时刷新，IdleDuration 自该时刻起算
 
         /// <summary>
-        /// 连接空闲时长（共享单调时钟，不受系统时间调整影响），即最后一次激活（打开或复用）或归还入池距现在的时长，
-        /// 用于健康检查跳过间隔与空闲清理判定；归还入池时刷新，借出期间的持有时长不计入空闲时长。
-        /// </summary>
-        internal TimeSpan IdleDuration => StopwatchClock.GetDurationFrom(Interlocked.Read(ref lastActiveTimestamp));
-
-        /// <summary>
-        /// 连接是否处于活动状态。
-        /// </summary>
-        public bool IsActive => Interlocked.CompareExchange(ref state, 0, 0) == State_Active;
-
-        /// <summary>
-        /// 连接存活时长（共享单调时钟，不受系统时间调整影响），用于连接池的最大寿命判定。
+        /// 连接存活时长，用于连接池的最大寿命判定。
         /// </summary>
         internal TimeSpan Age => StopwatchClock.GetDurationFrom(createdAtTimestamp);
 
         /// <summary>
-        /// 连接回收事件，负载为连接唯一标识。
+        /// 距初始创建或最近一次归还入池的时长；连接处于池内空闲时即为空闲时长，用于健康检查跳过间隔与空闲清理判定。
+        /// </summary>
+        internal TimeSpan IdleDuration => StopwatchClock.GetDurationFrom(Volatile.Read(ref lastActiveTimestamp));
+
+        /// <summary>
+        /// 连接回收事件。
         /// </summary>
         public event EventHandler<Guid> Recycled;
 
@@ -47,71 +43,58 @@ namespace Xbc.DbAccess
         {
             get
             {
-                int currentState = Interlocked.CompareExchange(ref state, 0, 0);
+                int currentState = Volatile.Read(ref state);
                 return currentState == State_Recycling || currentState == State_Recycled || currentState == State_Disposed;
             }
         }
 
-        public override bool IsDisposed => Interlocked.CompareExchange(ref state, 0, 0) == State_Disposed;
+        /// <inheritdoc />
+        public override bool IsDisposed => Volatile.Read(ref state) == State_Disposed;
 
         /// <summary>
         /// 初始化池化连接。
         /// </summary>
-        /// <param name="innerConnection">内部连接。</param>
         public PoolingDbConnection(DbConnection innerConnection) : base(innerConnection)
         {
         }
 
         #region 打开连接
-        /// <summary>
-        /// 打开连接，首次打开时捕获初始数据库名供激活时重置数据库上下文，已回收或已释放时抛出异常。
-        /// </summary>
+        /// <inheritdoc />
         public override void Open()
         {
             ThrowIfDisposed();
             ThrowIfRecycled();
 
+            // 首次打开时捕获初始数据库名，供激活时重置数据库上下文
             innerConnection.Open();
-            CaptureInitialDatabase();
+            initialDatabase ??= innerConnection.Database;
             SetConnectionStateActive();
         }
 
-        /// <summary>
-        /// 打开连接，首次打开时捕获初始数据库名供激活时重置数据库上下文，已回收或已释放时抛出异常。
-        /// </summary>
-        /// <param name="cancellationToken">取消令牌。</param>
+        /// <inheritdoc />
         public async override Task OpenAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             ThrowIfRecycled();
 
+            // 首次打开时捕获初始数据库名，供激活时重置数据库上下文
             await innerConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            CaptureInitialDatabase();
+            initialDatabase ??= innerConnection.Database;
             SetConnectionStateActive();
         }
 
         /// <summary>
-        /// 延迟捕获初始数据库名称，仅在连接首次打开时捕获。
-        /// </summary>
-        private void CaptureInitialDatabase()
-        {
-            if (string.IsNullOrEmpty(initialDatabase))
-                initialDatabase = innerConnection.Database;
-        }
-
-        /// <summary>
-        /// 设置连接状态为活动状态并更新最后活动时间。
+        /// 设置连接状态为活动状态。
         /// </summary>
         private void SetConnectionStateActive()
         {
             Interlocked.Exchange(ref state, State_Active);
-            Interlocked.Exchange(ref lastActiveTimestamp, StopwatchClock.ElapsedTicks);// 更新最后活动时间，避免长时间闲置而被连接池清理
         }
         #endregion
 
         #region 回收连接
         /// <summary>
-        /// 关闭连接（实际上将连接返回到连接池）。
+        /// 关闭连接（实际上将连接归还到连接池）。
         /// </summary>
         public override void Close()
         {
@@ -119,9 +102,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 释放连接（实际上将连接返回到连接池）。
+        /// 释放连接（实际上将连接归还到连接池）。
         /// </summary>
-        /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -129,11 +111,11 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 将连接返回连接池。
+        /// 归还连接入口（由 Close/Dispose 调用），防护失败时转销毁而非入池。
         /// </summary>
         private void ReturnToPool()
         {
-            // 先尝试 Active 转 Recycling，未打开过的 Created 连接也允许回收，其余状态（回收中/已回收/已释放）直接返回
+            // 先尝试从 Active 转 Recycling，未打开过的 Created 连接也允许回收，其余状态（回收中/已回收/已释放）直接返回
             int originalState = Interlocked.CompareExchange(ref state, State_Recycling, State_Active);
             if (originalState != State_Active)
             {
@@ -142,34 +124,23 @@ namespace Xbc.DbAccess
                     return;
             }
 
-            // 挂有未完成事务或未解除 enlist 的连接不能回池（重借会让新借用者的命令跑进旧事务），直接销毁；
-            // 关闭连接时提供程序会回滚挂起事务，状态最终收敛
-            if (HasPendingTransaction || HasPendingEnlistment)
+            // 带未完成事务或 enlist 的连接禁止回池（会污染下一个借用者），直接销毁
+            if (pendingTransaction != null || hasPendingEnlistment)
             {
                 ActualDispose();
                 return;
             }
 
-            // 回收入队由管理器的回收事件完成
+            // 回收收尾（刷新空闲计时起点并置已回收状态）由管理器的回收事件完成
             Recycled?.Invoke(this, ConnectionId);
-            Interlocked.CompareExchange(ref state, State_Recycled, State_Recycling);
         }
 
         /// <summary>
-        /// 空闲时钟重新起算（刷新最近活动时间为当前时刻）。连接归还入池时调用，空闲时长自归还起算，
-        /// 借出期间的持有时长不计入空闲清理判定，长借出连接归还后仍获得完整的空闲保留期。
-        /// </summary>
-        internal void RestartIdleClock()
-        {
-            Interlocked.Exchange(ref lastActiveTimestamp, StopwatchClock.ElapsedTicks);
-        }
-
-        /// <summary>
-        /// 预创建/回补连接未经借用直接入库，跳过借还回收流程直接置已回收状态，与入池语义一致；
-        /// 正常归还仍走 <see cref="ReturnToPool"/> 的状态机转换。
+        /// 将连接置为已回收状态并刷新空闲计时起点，正常归还与预创建直接入池共用。
         /// </summary>
         internal void MarkRecycledState()
         {
+            Interlocked.Exchange(ref lastActiveTimestamp, StopwatchClock.ElapsedTicks);
             Interlocked.Exchange(ref state, State_Recycled);
         }
 
@@ -185,27 +156,22 @@ namespace Xbc.DbAccess
 
         #region 激活连接
         /// <summary>
-        /// 激活并测试连接是否可用。验证参数由连接池在调用时提供，连接自身不持有池配置。
+        /// 激活并测试连接是否可用，成功返回 true，失败返回 false，借用者取消抛出 <see cref="OperationCanceledException"/>。
         /// </summary>
-        /// <param name="validationSkipInterval">跳过健康检查的时间间隔，最近使用时间在此间隔内且连接已打开时跳过验证直接复用。</param>
-        /// <param name="validationCommandTimeout">健康检查命令的超时时间（秒）。</param>
-        /// <param name="validationCommandText">健康检查命令文本（含方言差异，如 Oracle 的 SELECT 1 FROM DUAL）。</param>
+        /// <param name="skipInterval">空闲时长不超过该值且连接已打开时跳过健康检查直接复用。</param>
+        /// <param name="commandTimeout">健康检查命令超时（秒）。</param>
+        /// <param name="commandText">健康检查命令文本（按方言提供）。</param>
         /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>激活成功为 true，失败为 false，由调用方销毁重建。</returns>
-        internal async Task<bool> ActivateAsync(
-            TimeSpan validationSkipInterval,
-            int validationCommandTimeout,
-            string validationCommandText,
-            CancellationToken cancellationToken = default)
+        internal async Task<bool> ActivateAsync(TimeSpan skipInterval, int commandTimeout, string commandText, CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
 
             // 挂事务或 enlist 的连接不可激活复用（正常在回池时已销毁，此处防御竞态窗口），判定失败由连接池销毁重建
-            if (HasPendingTransaction || HasPendingEnlistment)
+            if (pendingTransaction != null || hasPendingEnlistment)
                 return false;
 
             // 连接已打开且空闲时长在跳过间隔内，无需验证直接复用
-            if (innerConnection.State == ConnectionState.Open && IdleDuration <= validationSkipInterval)
+            if (innerConnection.State == ConnectionState.Open && IdleDuration <= skipInterval)
             {
                 try
                 {
@@ -215,11 +181,12 @@ namespace Xbc.DbAccess
                 }
                 catch
                 {
-                    return false;
+                    // 重置失败不放弃：关闭后落穿慢速路径修复（重开 + 完整验证），修复失败仍由销毁兜底
+                    innerConnection.Close();
                 }
             }
 
-            // 慢速路径：需要打开或重新打开连接
+            // 需要打开或重新打开连接
             switch (innerConnection.State)
             {
                 case ConnectionState.Closed:
@@ -231,7 +198,6 @@ namespace Xbc.DbAccess
                     break;
             }
 
-            // 重置数据库上下文
             try
             {
                 ResetDatabaseContext();
@@ -242,14 +208,13 @@ namespace Xbc.DbAccess
                 return false;
             }
 
-            // 健康检查失败则关闭连接
-            if (!await IsConnectionValidAsync(validationCommandText, validationCommandTimeout, cancellationToken).ConfigureAwait(false))
+            // 健康检查：失败返回 false，借用者取消抛出 OperationCanceledException 向上传播
+            if (!await IsConnectionValidAsync(commandText, commandTimeout, cancellationToken).ConfigureAwait(false))
             {
                 innerConnection.Close();
                 return false;
             }
 
-            // 设置连接状态为 Active
             SetConnectionStateActive();
             return true;
         }
@@ -265,25 +230,25 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行健康检查命令（默认 SELECT 1，Oracle 为 SELECT 1 FROM DUAL）测试连接是否可用。
+        /// 执行健康检查命令测试连接是否可用，结果为 1 时返回 true 否则 false；借用者取消抛出 <see cref="OperationCanceledException"/>，不视为连接失败。
         /// </summary>
-        /// <param name="validationCommandText">健康检查命令文本。</param>
-        /// <param name="validationCommandTimeout">命令超时时间（秒）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>命令执行成功且返回 1 时为 true，否则 false。</returns>
-        private async Task<bool> IsConnectionValidAsync(string validationCommandText, int validationCommandTimeout, CancellationToken cancellationToken)
+        private async Task<bool> IsConnectionValidAsync(string commandText, int commandTimeout, CancellationToken cancellationToken)
         {
             try
             {
                 using (var command = innerConnection.CreateCommand())
                 {
                     command.CommandType = CommandType.Text;
-                    command.CommandText = validationCommandText;
-                    command.CommandTimeout = validationCommandTimeout;
+                    command.CommandText = commandText;
+                    command.CommandTimeout = commandTimeout;
 
                     object result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
                     return result?.ToString() == "1";
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;// 借用者取消属请求结局而非连接健康问题，向上传播以中止获取
             }
             catch
             {
@@ -292,11 +257,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行会话状态重置命令（连接归还连接池时由连接池调用，将连接恢复到"干净"会话再入池）。
-        /// <para>命令按方言提供（<c>ISqlDialect.SessionStateResetCommand</c>，多语句以分号批合并为单往返），执行失败由调用方将连接按失效销毁。</para>
+        /// 执行会话状态重置命令，将连接恢复到干净会话后再入池；命令按方言提供，多语句以分号批合并为单次往返。
         /// </summary>
-        /// <param name="resetCommand">会话状态重置命令。</param>
-        /// <param name="commandTimeout">命令超时时间（秒）。</param>
         internal void ResetSessionState(string resetCommand, int commandTimeout)
         {
             using (var command = innerConnection.CreateCommand())
@@ -311,20 +273,15 @@ namespace Xbc.DbAccess
 
         #region 释放连接
         /// <summary>
-        /// 实际释放连接资源，关闭连接并触发生命周期结束事件。
+        /// 物理销毁连接并触发生命周期结束事件，区别于 Dispose/Close 的归还入池。
         /// </summary>
         internal void ActualDispose()
         {
-            // Exchange 返回置位前状态作原子判重，保证物理释放与生命周期事件只走一次；
-            // DisposeInternal 内 MarkDisposed 会再次置位，此处之后的重复置位是幂等冗余，为终态自洽置位契约的代价
             int originalState = Interlocked.Exchange(ref state, State_Disposed);
             if (originalState == State_Disposed)
                 return;
 
-            // 关闭并释放内部连接
             DisposeInternal();
-
-            // 触发连接生命周期结束事件
             OnLifecycleEnded();
         }
 
@@ -337,10 +294,42 @@ namespace Xbc.DbAccess
         }
         #endregion
 
-        #region 重写父类方法
+        #region 事务管理
+        /// <inheritdoc />
+        protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
+        {
+            ThrowIfDisposed();
+            ThrowIfRecycled();
+
+            var transaction = base.BeginDbTransaction(isolationLevel);
+
+            // 记录挂起事务，ReturnToPool 与 ActivateAsync 的挂事务防护依赖该记录
+            pendingTransaction = transaction;
+            return transaction;
+        }
+
         /// <summary>
-        /// 获取数据库架构。
+        /// 清除挂起事务跟踪，仅当清除的正是当前跟踪的事务时生效，乱序完成不会误清后续新事务。
         /// </summary>
+        internal void ClearPendingTransaction(DbTransaction transaction)
+        {
+            if (ReferenceEquals(pendingTransaction, transaction))
+                pendingTransaction = null;
+        }
+
+        /// <inheritdoc />
+        public override void EnlistTransaction(System.Transactions.Transaction transaction)
+        {
+            ThrowIfDisposed();
+            ThrowIfRecycled();
+
+            base.EnlistTransaction(transaction);
+            hasPendingEnlistment = transaction != null;
+        }
+        #endregion
+
+        #region 重写父类方法
+        /// <inheritdoc />
         public override DataTable GetSchema()
         {
             ThrowIfDisposed();
@@ -348,10 +337,7 @@ namespace Xbc.DbAccess
             return innerConnection.GetSchema();
         }
 
-        /// <summary>
-        /// 获取数据库架构。
-        /// </summary>
-        /// <param name="collectionName">架构集合名称。</param>
+        /// <inheritdoc />
         public override DataTable GetSchema(string collectionName)
         {
             ThrowIfDisposed();
@@ -359,11 +345,7 @@ namespace Xbc.DbAccess
             return innerConnection.GetSchema(collectionName);
         }
 
-        /// <summary>
-        /// 获取数据库架构。
-        /// </summary>
-        /// <param name="collectionName">架构集合名称。</param>
-        /// <param name="restrictionValues">限制值。</param>
+        /// <inheritdoc />
         public override DataTable GetSchema(string collectionName, string[] restrictionValues)
         {
             ThrowIfDisposed();
@@ -371,9 +353,7 @@ namespace Xbc.DbAccess
             return innerConnection.GetSchema(collectionName, restrictionValues);
         }
 
-        /// <summary>
-        /// 创建数据库命令。
-        /// </summary>
+        /// <inheritdoc />
         protected override DbCommand CreateDbCommand()
         {
             ThrowIfDisposed();
@@ -381,39 +361,12 @@ namespace Xbc.DbAccess
             return innerConnection.CreateCommand();
         }
 
-        /// <summary>
-        /// 开始数据库事务。
-        /// </summary>
-        /// <param name="isolationLevel">事务隔离级别。</param>
-        protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
-        {
-            ThrowIfDisposed();
-            ThrowIfRecycled();
-
-            // 委托基类实现，透传内部连接并记录挂起事务，回收（ReturnToPool）与复用（ActivateAsync）
-            // 的挂事务防护依赖该记录（重写不调基类而直接透传会绕过记录，导致防护失效）
-            return base.BeginDbTransaction(isolationLevel);
-        }
-
-        /// <summary>
-        /// 切换数据库。
-        /// </summary>
-        /// <param name="databaseName">数据库名称。</param>
+        /// <inheritdoc />
         public override void ChangeDatabase(string databaseName)
         {
             ThrowIfDisposed();
             ThrowIfRecycled();
             innerConnection.ChangeDatabase(databaseName);
-        }
-
-        /// <summary>
-        /// 将连接 enlist 到 System.Transactions 事务，传 null 解除 enlist。
-        /// </summary>
-        public override void EnlistTransaction(System.Transactions.Transaction transaction)
-        {
-            ThrowIfDisposed();
-            ThrowIfRecycled();
-            base.EnlistTransaction(transaction);
         }
         #endregion
     }

@@ -76,7 +76,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.TotalRecycled);// 未回收入池
             Assert.Equal(0, statistics.TotalReleased);
 
-            // 销毁时已归还许可证（MaxPoolSize=1）：后续请求仍可正常获取连接
+            // 销毁时已归还名额（MaxPoolSize=1）：后续请求仍可正常获取连接
             var second = (PoolingDbConnection)await _manager.GetOrCreateAsync();
 
             Assert.NotSame(connection, second);

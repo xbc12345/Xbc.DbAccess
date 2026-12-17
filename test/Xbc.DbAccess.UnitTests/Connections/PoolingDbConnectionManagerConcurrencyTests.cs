@@ -27,15 +27,29 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         /// <summary>
-        /// 通过反射调用私有预热方法，模拟首个借用请求触发的懒预热。
+        /// 通过反射调用私有回补方法（预热与定时清理末尾共用），触发后台回补。
         /// </summary>
         private static void InvokeWarmup(PoolingDbConnectionManager manager)
         {
             var method = typeof(PoolingDbConnectionManager).GetMethod(
-                "EnsurePoolWarmedUp", BindingFlags.NonPublic | BindingFlags.Instance);
+                "RefillPoolToMinPoolSize", BindingFlags.NonPublic | BindingFlags.Instance);
 
             Assert.NotNull(method);
             method.Invoke(manager, null);
+        }
+
+        /// <summary>
+        /// 等待后台回补任务结束（refillStage 归零）。
+        /// </summary>
+        private static async Task WaitForRefillAsync(PoolingDbConnectionManager manager)
+        {
+            var field = typeof(PoolingDbConnectionManager).GetField(
+                "refillStage", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.NotNull(field);
+            var stopwatch = Stopwatch.StartNew();
+            while ((int)field.GetValue(manager)! != 0 && stopwatch.ElapsedMilliseconds < 10000)
+                await Task.Delay(20);
+            Assert.Equal(0, (int)field.GetValue(manager)!);
         }
 
         /// <summary>
@@ -78,7 +92,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             await Task.WhenAll(tasks);
 
             // 名额守恒：全部归还后名额回到满额 MaxPoolSize，无超发也无泄漏
-            var semaphore = GetPrivateField<SemaphoreSlim>(manager, "connectionSemaphore");
+            var semaphore = GetPrivateField<SemaphoreSlim>(manager, "semaphore");
             Assert.Equal(4, semaphore.CurrentCount);
 
             // 无连接滞留活动集合
@@ -103,9 +117,9 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var factory = ConnectionTestHelper.CreateStubFactory();
             var tracker = new Mock<IDbConnectionTracker>();
 
-            // ValidationSkipInterval 置 0 强制每次激活都执行健康检查，使第二次借用命中空闲连接时走验证失败分支
+            // ValidationSkipInterval 置 1ms 并等待空闲超过该间隔，使第二次借用命中空闲连接时走验证失败分支
             var options = ConnectionTestHelper.CreatePoolOptions(minPoolSize: 0, maxPoolSize: 1);
-            options.PoolOptions.ValidationSkipInterval = TimeSpan.Zero;
+            options.PoolOptions.ValidationSkipInterval = TimeSpan.FromMilliseconds(1);
 
             using var manager = new PoolingDbConnectionManager(options, factory.Object, tracker.Object);
 
@@ -113,9 +127,10 @@ namespace Xbc.DbAccess.UnitTests.Connections
             var first = (PoolingDbConnection)await manager.GetOrCreateAsync();
             manager.Release(first);
 
-            // 注入健康检查失败：下一次借用激活失败，空闲连接被销毁换新
+            // 注入健康检查失败：下一次借用激活失败，空闲连接被销毁，由当前请求转新建补位
             var stub = (StubDbConnection)first.UnderlyingConnection;
             stub.CommandStub.ScalarResult = 2;
+            Thread.Sleep(50);// 空闲时长超过跳过间隔，确保第二次借用走慢速激活（健康检查）路径
 
             var second = (PoolingDbConnection)await manager.GetOrCreateAsync();
 
@@ -126,7 +141,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
             var statistics = (PoolingDbConnectionStatistics)manager.GetStatistics();
 
-            // 激活失败的空闲连接按空闲销毁计账（不占名额、无许可证副作用），许可证仍由在借连接持有
+            // 激活失败的空闲连接按空闲销毁计账（不占名额），名额仍由在借连接持有
             Assert.Equal(1, statistics.TotalReleased);
             Assert.Equal(2, statistics.TotalRequests);
             Assert.Equal(0, statistics.TotalHits);
@@ -135,8 +150,8 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(0, statistics.TotalExhausted);
             Assert.Equal(0, statistics.TotalCancelled);
 
-            // 名额账目：MaxPoolSize=1，激活失败销毁的是不占名额的空闲库存，许可证仍在借，不允许双重归还
-            var semaphore = GetPrivateField<SemaphoreSlim>(manager, "connectionSemaphore");
+            // 名额账目：MaxPoolSize=1，激活失败销毁的是不占名额的空闲库存，名额仍在借，不允许双重归还
+            var semaphore = GetPrivateField<SemaphoreSlim>(manager, "semaphore");
             Assert.Equal(0, semaphore.CurrentCount);
 
             // 请求结局恒等式成立
@@ -172,7 +187,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Equal(1, statistics.TotalRecycled);
 
             // 名额账目：唯一名额由服务后的连接持有
-            var semaphore = GetPrivateField<SemaphoreSlim>(manager, "connectionSemaphore");
+            var semaphore = GetPrivateField<SemaphoreSlim>(manager, "semaphore");
             Assert.Equal(0, semaphore.CurrentCount);
         }
 
@@ -196,8 +211,8 @@ namespace Xbc.DbAccess.UnitTests.Connections
             using var manager = new PoolingDbConnectionManager(
                 ConnectionTestHelper.CreatePoolOptions(minPoolSize: 2, maxPoolSize: 10), factory.Object, tracker.Object);
 
-            // 后台线程触发懒预热（WaitAll 阻塞其任务线程），主线程等待预热任务进入 Open 后释放管理器
-            var warmupTask = Task.Run(() => InvokeWarmup(manager));
+            // 后台触发预热（回补在后台任务执行），主线程等待预热任务进入 Open 后释放管理器
+            InvokeWarmup(manager);
 
             var stopwatch = Stopwatch.StartNew();
             bool openStarted = false;
@@ -210,7 +225,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.Contains(stubs, s => s.OpenCallCount > 0);
 
             manager.Dispose();
-            await warmupTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await WaitForRefillAsync(manager);// 等回补任务终结：在途建连完成后的入池前复查销毁已全部落定
 
             // 预热连接必须被丢弃而非滞留在已释放管理器的空闲队列
             var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
@@ -255,7 +270,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public void Warmup_PrecreatedConnectionsEnterIdleAsRecycledState()
+        public async Task Warmup_PrecreatedConnectionsEnterIdleAsRecycledState()
         {
             var factory = ConnectionTestHelper.CreateStubFactory();
             var tracker = new Mock<IDbConnectionTracker>();
@@ -264,6 +279,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
                 ConnectionTestHelper.CreatePoolOptions(minPoolSize: 2, maxPoolSize: 5), factory.Object, tracker.Object);
 
             InvokeWarmup(manager);
+            await WaitForRefillAsync(manager);
 
             // 预热连接未经借用直接入库，入队前应置已回收状态与入池语义一致（此前为 Active）
             var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
@@ -286,6 +302,7 @@ namespace Xbc.DbAccess.UnitTests.Connections
             using var manager = new PoolingDbConnectionManager(options, factory.Object, tracker.Object);
 
             InvokeWarmup(manager);
+            await WaitForRefillAsync(manager);
             var idleConnections = GetPrivateField<ConcurrentQueue<PoolingDbConnection>>(manager, "idleConnections");
             Assert.Equal(3, idleConnections.Count);
 

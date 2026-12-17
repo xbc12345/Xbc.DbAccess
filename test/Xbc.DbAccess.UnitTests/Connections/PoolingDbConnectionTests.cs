@@ -1,4 +1,5 @@
 using Moq;
+using System.Data;
 using System.Data.Common;
 using Xunit;
 
@@ -46,37 +47,6 @@ namespace Xbc.DbAccess.UnitTests.Connections
             Assert.NotEqual(Guid.Empty, _connection.ConnectionId);
             Assert.False(_connection.IsDisposed);
             Assert.False(_connection.IsRecycled);
-        }
-
-        #endregion
-
-        #region IsActive 测试
-
-        [Fact]
-        public void IsActive_WhenCreated_ReturnsFalse()
-        {
-            Assert.False(_connection.IsActive);
-        }
-
-        [Fact]
-        public void IsActive_AfterOpen_ReturnsTrue()
-        {
-            _ = _mockInnerConnection.Setup(static c => c.Open());
-
-            _connection.Open();
-
-            Assert.True(_connection.IsActive);
-        }
-
-        [Fact]
-        public void IsActive_AfterClose_ReturnsFalse()
-        {
-            _ = _mockInnerConnection.Setup(static c => c.Open());
-            _connection.Open();
-
-            _connection.Close();
-
-            Assert.False(_connection.IsActive);
         }
 
         #endregion
@@ -316,6 +286,50 @@ namespace Xbc.DbAccess.UnitTests.Connections
 
         #endregion
 
+        #region 挂起事务跟踪测试
+
+        [Fact]
+        public void PendingTransaction_PreventsRecycle_ConnectionDestroyed()
+        {
+            // 挂事务防护的行为契约：带未完成事务的连接归还时销毁而非入池（重借会让新借用者的命令跑进旧事务）；
+            // BeginTransaction/BeginDbTransaction 链路涉及非虚方法，使用真实 SQLite 连接验证
+            using var sqlite = new System.Data.SQLite.SQLiteConnection("Data Source=:memory:");
+            sqlite.Open();
+            using var connection = new PoolingDbConnection(sqlite);
+
+            var transaction = connection.BeginTransaction(IsolationLevel.ReadCommitted);
+            transaction.Dispose();// 先释放事务再归还（真实调用图顺序），事务释放不清除挂起跟踪
+            connection.Close();
+
+            Assert.True(connection.IsDisposed);
+        }
+
+        [Fact]
+        public void ClearPendingTransaction_AllowsRecycle_OnlyForTrackedTransaction()
+        {
+            // 仅清除当前跟踪的事务才解除防护，乱序清除（非当前跟踪的事务）不生效
+
+            using var sqlite = new System.Data.SQLite.SQLiteConnection("Data Source=:memory:");
+            sqlite.Open();
+            using var connection = new PoolingDbConnection(sqlite);
+            var transaction = connection.BeginTransaction(IsolationLevel.ReadCommitted);
+            connection.ClearPendingTransaction(new Mock<DbTransaction>().Object);
+            transaction.Dispose();
+            connection.Close();
+            Assert.True(connection.IsDisposed);// 乱序清除未生效，防护仍拦截
+
+            using var sqlite2 = new System.Data.SQLite.SQLiteConnection("Data Source=:memory:");
+            sqlite2.Open();
+            using var connection2 = new PoolingDbConnection(sqlite2);
+            var transaction2 = connection2.BeginTransaction(IsolationLevel.ReadCommitted);
+            connection2.ClearPendingTransaction(transaction2);
+            transaction2.Dispose();
+            connection2.Close();
+            Assert.False(connection2.IsDisposed);// 已清除，正常走回收路径
+        }
+
+        #endregion
+
         #region LifecycleEnded 事件测试
 
         [Fact]
@@ -347,14 +361,16 @@ namespace Xbc.DbAccess.UnitTests.Connections
         }
 
         [Fact]
-        public void IdleDuration_AfterOpen_IsReset()
+        public void IdleDuration_AfterOpen_KeepsStockTimestamp()
         {
+            // 空闲时长只在入库时刻（初始创建或归还入池）起算，打开/激活不刷新时钟；
+            // 借出期间无消费者，此测试锁定"激活不重置"的语义，防止激活刷新被误加回
             _ = _mockInnerConnection.Setup(static c => c.Open());
 
-            Thread.Sleep(50);// 间隔超过断言阈值：若未重置，IdleDuration 从创建时刻起算将不小于 50ms
+            Thread.Sleep(50);
             _connection.Open();
 
-            Assert.True(_connection.IdleDuration < TimeSpan.FromMilliseconds(50));
+            Assert.True(_connection.IdleDuration >= TimeSpan.FromMilliseconds(50));
         }
 
         #endregion

@@ -36,7 +36,7 @@ namespace Xbc.DbAccess
         public Guid ScopeId { get; }
 
         /// <summary>
-        /// 是否已释放资源。
+        /// 当前对象是否已释放。
         /// </summary>
         public bool IsDisposed => disposableState.IsDisposed;
 
@@ -158,7 +158,7 @@ namespace Xbc.DbAccess
 
             // 根事务完成时清除挂起事务跟踪（子事务只是保存点），使连接此后可正常回收复用
             if (IsRootTransaction)
-                (innerConnection as DbConnectionWrapper)?.ClearPendingTransaction(innerTransaction);
+                (innerConnection as PoolingDbConnection)?.ClearPendingTransaction(innerTransaction);
 
             OnTransactionCompleted();// 触发事务完成事件
         }

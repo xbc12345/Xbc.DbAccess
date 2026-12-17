@@ -5,10 +5,10 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 池化连接管理器，维护连接池以复用连接。
-    /// <para>以信号量限制同时在借的连接数，每次借用消耗一个名额，归还入池时返还；等待名额由连接回收或销毁时返还唤醒，不做超时轮询。</para>
-    /// <para>借用时先用空闲连接，无可用空闲连接时才新建，名额先扣后取；预热/回补连接不消耗名额（免费库存），由首个借用者消耗，名额数恒等于 MaxPoolSize 减在借连接数。</para>
-    /// <para>MaxPoolSize 限制同时在借的连接数，空闲免费库存不计入该上限，存活连接总数最多可达 MinPoolSize + MaxPoolSize，超限库存由空闲清理与超龄淘汰收敛。</para>
+    /// 池化连接管理器，通过复用空闲连接降低数据库建连开销。
+    /// <para>以信号量限制同时在借的连接数，每次借用消耗一个名额，归还入池时返还；等待名额的请求由连接回收或销毁时返还唤醒，不做超时轮询。</para>
+    /// <para>借用时先用空闲连接，无可用空闲连接时才新建，名额先扣后取；预热/回补连接入池时不消耗名额（免费库存），被首次借出时才消耗名额，名额数恒等于 MaxPoolSize 减在借连接数。</para>
+    /// <para>MaxPoolSize 限制同时在借的连接数，存活连接总数最多可达 MinPoolSize + MaxPoolSize，超限库存由空闲清理与超龄淘汰收敛。</para>
     /// <para>MinPoolSize 决定预热创建的连接数并作为空闲清理下限；定时清理后库存低于下限时异步回补。</para>
     /// </summary>
     internal sealed class PoolingDbConnectionManager : DbConnectionManagerBase
@@ -23,11 +23,8 @@ namespace Xbc.DbAccess
         private readonly ConcurrentDictionary<Guid, PoolingDbConnection> activeConnections
             = new ConcurrentDictionary<Guid, PoolingDbConnection>();
 
-        // 可用连接名额信号量，总名额 MaxPoolSize，限制同时在借的连接数；
-        // 预创建的空闲连接不占名额（免费库存），其首个借用者消耗名额，回收连接归还名额
-        private readonly SemaphoreSlim connectionSemaphore;
-        private int poolWarmupStage;// 预创建懒预热标记，0 为未开始，1 为已开始或已完成（含超时后转按需创建）
-        private int refillStage;// 库存回补进行中标记，0 空闲 1 进行中（定时器回调可能重叠执行，防并发回补）
+        private readonly SemaphoreSlim semaphore;// 可用连接名额信号量，总名额 MaxPoolSize
+        private int refillStage;// 库存回补进行中标记，0 空闲 1 进行中（预热与定时清理回调可能并发触发，防重入）
         private readonly string validationQuery;// 健康检查命令文本（SELECT 1 附加方言 FROM 子句，如 Oracle 的 FROM DUAL）
         private readonly string sessionStateResetCommand;// 会话状态重置命令（按方言提供，回池时执行；null 表示该方言无复位命令）
         private readonly Timer cleanupTimer;// 清理定时器
@@ -36,10 +33,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化池化连接管理器。
         /// </summary>
-        /// <param name="connectionOptions">连接选项。</param>
-        /// <param name="providerFactory">提供程序工厂。</param>
-        /// <param name="connectionTracker">连接追踪器。</param>
-        /// <param name="sqlDialect">SQL 方言，用于生成方言正确的健康检查命令与会话状态重置命令；null 时退回 SELECT 1 且不重置会话状态。</param>
         public PoolingDbConnectionManager(
             DbConnectionOptions connectionOptions,
             DbProviderFactory providerFactory,
@@ -55,12 +48,10 @@ namespace Xbc.DbAccess
 
             // SELECT 1 对 Oracle（23c 之前）不是合法语句，需附加方言的 FROM 子句
             validationQuery = "SELECT 1" + (sqlDialect?.ScalarSelectFromClause ?? string.Empty);
-
-            // 会话状态重置命令按方言提供（null 表示该方言未提供重置命令，当前内置方言均未提供，会话残留由应用自行管理）
             sessionStateResetCommand = sqlDialect?.SessionStateResetCommand;
 
-            // 初始可用名额全部为可创建余量（预创建连接是免费库存，不占用名额，见类注释的账目模型）
-            connectionSemaphore = new SemaphoreSlim(poolOptions.MaxPoolSize, poolOptions.MaxPoolSize);
+            // 初始可用名额为 MaxPoolSize（预创建连接是免费库存，不占用名额）
+            semaphore = new SemaphoreSlim(poolOptions.MaxPoolSize, poolOptions.MaxPoolSize);
 
             // 启动清理定时器
             cleanupTimer = new Timer(_ => CleanupIdleConnections(),
@@ -71,69 +62,14 @@ namespace Xbc.DbAccess
 
         #region 预创建连接池
         /// <summary>
-        /// 按需预热连接池（预创建 MinPoolSize 个空闲连接）。
-        /// <para>预创建移出构造函数以避免阻塞构造，首个借用请求触发同步预热；并发请求经 Exchange 去重后
-        /// 跳过预热直接按需创建，不等待预热完成。已预热稳态经 volatile 读快速返回（借用热路径无原子写）。</para>
-        /// <para>预热是尽力而为的库存优化，不承载容量语义（容量由名额信号量独立保证）。</para>
-        /// </summary>
-        private void EnsurePoolWarmedUp()
-        {
-            // 已预热后的稳态每次借用仅一次 volatile 读，Exchange 是原子写不放在稳态热路径上
-            if (poolOptions.MinPoolSize == 0 || Volatile.Read(ref poolWarmupStage) == 1)
-                return;
-
-            // Exchange 原子去重保证预热仅执行一次，并发借用只有首个执行预热，其余跳过直接按需创建
-            if (Interlocked.Exchange(ref poolWarmupStage, 1) == 1)
-                return;
-
-            InitializePool();
-        }
-
-        /// <summary>
-        /// 预创建 <see cref="DbConnectionPoolOptions.MinPoolSize"/> 个空闲连接，首次借用请求时同步触发（不阻塞构造）。
-        /// <para>最长阻塞 30 秒并记录超时日志；单条连接创建失败仅记录日志并跳过，后续按需创建。</para>
-        /// </summary>
-        private void InitializePool()
-        {
-            var tasks = new List<Task>();
-            for (int i = 0; i < poolOptions.MinPoolSize; i++)
-            {
-                tasks.Add(Task.Run(async () =>
-                {
-                    // 管理器已释放即停止建连（提前退出省无谓建连开销）
-                    if (IsDisposed)
-                        return;
-
-                    PoolingDbConnection connection = null;
-
-                    try
-                    {
-                        connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
-                        EnqueuePrecreatedConnection(connection);
-                    }
-                    catch (Exception ex)
-                    {
-                        // Open 失败已由基类自清理（connection 为 null）；入库环节抛异常时连接尚未入库（追踪器可注入），在此兜底销毁
-                        connection?.ActualDispose();
-                        DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "初始化数据库连接池时发生异常：{Exception}。", ex);
-                    }
-                }));
-            }
-
-            if (!Task.WaitAll(tasks.ToArray(), TimeSpan.FromSeconds(30)))
-                DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "预创建数据库连接池超过 30 秒仍未完成，未完成的连接将转入按需创建。");
-        }
-
-        /// <summary>
-        /// 预创建/回补连接入库（免费库存，不消耗名额）：管理器已释放或名额耗尽时直接销毁，否则标记回收后入空闲队列。
-        /// <para>入库前复查 <see cref="DisposableBase.IsDisposed"/>：释放后 <see cref="SemaphoreSlim.CurrentCount"/>
-        /// 仍可能读到释放前的值，不复查会把连接滞留在无人排空的空闲队列。</para>
-        /// <para>名额判定与入库间无原子性，极端并发可能短暂超限少量库存，由空闲清理与超龄淘汰收敛；不计入请求结局统计。</para>
+        /// 将预创建/回补的连接放入空闲队列（免费库存）。
         /// </summary>
         private void EnqueuePrecreatedConnection(PoolingDbConnection connection)
         {
-            if (IsDisposed || connectionSemaphore.CurrentCount == 0)
+            // 释放后 CurrentCount 仍可能读到释放前的值，复查 IsDisposed 防止连接滞留在无人排空的空闲队列
+            if (IsDisposed || semaphore.CurrentCount == 0)
             {
+                // 退订事件后销毁，不计入请求结局统计，名额从未消耗无需归还
                 connection.LifecycleEnded -= Connection_LifecycleEnded;
                 connection.ActualDispose();
                 return;
@@ -147,15 +83,14 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 异步回补空闲库存至 <see cref="DbConnectionPoolOptions.MinPoolSize"/>。
-        /// <para>定时清理末尾触发（超龄淘汰不受下限保护，低流量下库存会塌陷）；回补任务在后台执行、不等待完成，
-        /// 建连耗时不会阻塞清理回调；防重入标记保证同一时刻只有一轮回补；缺口启动时快照，并发归还造成的少量过量由空闲清理收敛。</para>
+        /// 异步回补空闲库存至 <see cref="DbConnectionPoolOptions.MinPoolSize"/>，首个借用（预热）与定时清理末尾共用。
         /// </summary>
         private void RefillPoolToMinPoolSize()
         {
-            if (IsDisposed || poolOptions.MinPoolSize == 0 || Volatile.Read(ref poolWarmupStage) == 0)
+            if (IsDisposed || poolOptions.MinPoolSize == 0)
                 return;
 
+            // 缺口为启动时快照，并发归还造成的少量过量由空闲清理收敛；防重入标记保证同一时刻只有一轮回补
             int deficit = poolOptions.MinPoolSize - idleConnections.Count;
             if (deficit <= 0 || Interlocked.CompareExchange(ref refillStage, 1, 0) != 0)
                 return;
@@ -170,16 +105,15 @@ namespace Xbc.DbAccess
 
                     for (int i = 0; i < deficit; i++)
                     {
-
                         PoolingDbConnection connection = null;
                         try
                         {
-                            connection = await CreateActiveConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
+                            connection = await CreateAndOpenConnectionAsync(CancellationToken.None).ConfigureAwait(false) as PoolingDbConnection;
                             EnqueuePrecreatedConnection(connection);
                         }
                         catch (Exception ex)
                         {
-                            // Open 失败已由基类自清理（connection 为 null）；入库环节抛异常时连接尚未入库（追踪器可注入），在此兜底销毁
+                            // Open 失败已由基类自清理（connection 为 null）；入池环节抛异常时连接尚未入池（追踪器可注入），在此兜底销毁
                             connection?.ActualDispose();
                             DbAccessDiagnosticLog.Error(nameof(PoolingDbConnectionManager), "回补连接池库存时发生异常：{Exception}。", ex);
                         }
@@ -194,79 +128,94 @@ namespace Xbc.DbAccess
         #endregion
 
         #region 获取或创建连接
-        /// <summary>
-        /// 获取或创建连接，优先复用空闲连接。
-        /// <para>池满载时阻塞等待连接归还或销毁唤醒；超过等待超时仍无名额则抛 <see cref="PoolingDbConnectionExhaustedException"/>。</para>
-        /// </summary>
-        /// <param name="cancellationToken">取消令牌。</param>
+        /// <inheritdoc />
+        /// <remarks>池满载时阻塞等待连接归还或销毁唤醒，超过等待超时仍无名额则抛 <see cref="PoolingDbConnectionExhaustedException"/>。</remarks>
         public override async Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
-            EnsurePoolWarmedUp();
+            RefillPoolToMinPoolSize();// 库存不足时后台异步回补（兼首借预热），不阻塞借用
 
             statistics.RecordRequest();
             var startTimestamp = StopwatchClock.ElapsedTicks;
 
-            // 无竞争时走非阻塞快速路径
-            if (connectionSemaphore.Wait(0))// 有名额立即取走，无名额立即失败，不阻塞
+            // 无竞争快速路径：Wait(0) 有名额立即取走，无名额立即失败不阻塞
+            if (semaphore.Wait(0))
                 return await GetIdleOrCreateAsync(startTimestamp, cancellationToken).ConfigureAwait(false);
 
             // 满载时阻塞等待名额，由连接回收或销毁唤醒
             statistics.RecordQueued();
-            bool isAcquired;
 
+            bool acquired;
             try
             {
-                isAcquired = await connectionSemaphore.WaitAsync(poolOptions.ConnectionWaitTimeout, cancellationToken).ConfigureAwait(false);
+                acquired = await semaphore.WaitAsync(poolOptions.ConnectionWaitTimeout, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
                 statistics.RecordCancelled();
+                statistics.RecordCancelledWhileQueued();
+                throw;
+            }
+            catch (Exception ex)
+            {
+                // 排队阶段非取消异常（如管理器释放竞态使信号量已释放）不计入创建失败；异常原样传播给借用方，仅记日志留痕
+                DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "等待可用连接时发生非取消异常：{Exception}。", ex);
                 throw;
             }
 
-            if (!isAcquired)
+            // 超时仍无名额：记录连接池耗尽并抛出
+            if (!acquired)
             {
                 statistics.RecordExhausted();
                 throw new PoolingDbConnectionExhaustedException(poolOptions.MaxPoolSize);
             }
 
-            // 取得许可证后与快速路径相同
+            // 取得名额后与快速路径相同
             return await GetIdleOrCreateAsync(startTimestamp, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
-        /// 已持有许可证时获取连接，优先复用空闲连接，队列为空时创建新连接。
+        /// 已持有名额时获取连接，优先复用空闲连接，队列为空时创建新连接。
         /// </summary>
-        /// <param name="startTimestamp">获取连接的起始时间戳，用于记录真实耗时。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         private async Task<DbConnection> GetIdleOrCreateAsync(long startTimestamp, CancellationToken cancellationToken)
         {
-            var connection = await TryGetIdleConnectionAsync(startTimestamp, cancellationToken).ConfigureAwait(false);
-            if (connection != null)
-                return connection;
-
-            PoolingDbConnection newConnection;
-
             try
             {
-                newConnection = await CreateActiveConnectionAsync(cancellationToken).ConfigureAwait(false) as PoolingDbConnection;
+                var connection = await TryGetIdleConnectionAsync(cancellationToken).ConfigureAwait(false);
+                if (connection != null)
+                {
+                    // 登记与命中记账，与创建路径对称，请求结局记账统一由本方法完成
+                    activeConnections.TryAdd(connection.ConnectionId, connection);
+                    connectionTracker.MarkReacquired(connection.ConnectionId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
+                    statistics.RecordHitIdle();
+                    return connection;
+                }
             }
             catch (OperationCanceledException)
             {
-                statistics.RecordCancelled();
-                statistics.RecordDestroyedByCancellation();
-                ReleaseLicenseSafely();// 取消与失败同样归还许可证
+                // 空闲激活阶段借用者取消，TryGetIdleConnectionAsync 已销毁中断的连接
+                RecordCancelledWithCleanup();
+                throw;
+            }
+
+            PoolingDbConnection newConnection;
+            try
+            {
+                newConnection = await CreateAndOpenConnectionAsync(cancellationToken).ConfigureAwait(false) as PoolingDbConnection;
+            }
+            catch (OperationCanceledException)
+            {
+                // 创建阶段借用者取消，CreateAndOpenConnectionAsync 已静默销毁中断的连接
+                RecordCancelledWithCleanup();
                 throw;
             }
             catch
             {
                 statistics.RecordCreateFailed();
-                ReleaseLicenseSafely();// 创建失败，归还许可证
+                ReturnSlotSafely();// 创建失败，归还名额
                 throw;
             }
 
-            // 登记与记账环节不进上方 catch，连接已计入活动集合，吞异常会经活动销毁分支叠加归还造成超发
             activeConnections.TryAdd(newConnection.ConnectionId, newConnection);
             connectionTracker.StartTracking(newConnection.ConnectionId, ManagerId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
             statistics.RecordCreated();
@@ -274,42 +223,47 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建 <see cref="PoolingDbConnection"/> 包装器实例。
+        /// 记账取消请求与中断连接销毁并归还名额，取消与销毁两笔必须成对。
         /// </summary>
+        private void RecordCancelledWithCleanup()
+        {
+            statistics.RecordCancelled();
+            statistics.RecordDestroyedByCancellation();
+            ReturnSlotSafely();
+        }
+
+        /// <inheritdoc />
         protected override DbConnectionWrapper CreateDbConnectionWrapper()
         {
             var innerConnection = providerFactory.CreateConnection();
-            var newConnection = new PoolingDbConnection(innerConnection)
+            var poolingDbConnection = new PoolingDbConnection(innerConnection)
             {
                 ConnectionString = connectionOptions.ConnectionString
             };
-            newConnection.Recycled += Connection_Recycled;
-            newConnection.LifecycleEnded += Connection_LifecycleEnded;
-            return newConnection;
+            poolingDbConnection.Recycled += Connection_Recycled;
+            poolingDbConnection.LifecycleEnded += Connection_LifecycleEnded;
+            return poolingDbConnection;
         }
 
         /// <summary>
-        /// 尝试从空闲连接队列获取连接。
+        /// 从空闲队列取出连接并激活为可用状态，激活失败的连接销毁跳过，队列耗尽返回 null，
+        /// 借用者取消时销毁中断的连接并抛出 <see cref="OperationCanceledException"/>；登记与命中记账由调用方完成。
         /// </summary>
-        /// <param name="startTimestamp">获取连接的起始时间戳，用于记录耗时。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>获取到的连接，若队列中无可用连接则返回 null。</returns>
-        private async Task<PoolingDbConnection> TryGetIdleConnectionAsync(long startTimestamp, CancellationToken cancellationToken)
+        private async Task<PoolingDbConnection> TryGetIdleConnectionAsync(CancellationToken cancellationToken)
         {
-            while (idleConnections.TryDequeue(out var connection))
+            while (!cancellationToken.IsCancellationRequested && idleConnections.TryDequeue(out var connection))
             {
                 if (connection.IsDisposed)
                     continue;
 
-                // 超过最大寿命的空闲连接直接销毁，防止 NAT/负载均衡器静默断链的僵尸连接流入借用者。
-                // 空闲连接不占名额（回收时已归还 / 预创建从未消耗），销毁无需归还名额
+                // 超过最大寿命的空闲连接直接销毁：NAT/负载均衡器静默断链的僵尸连接空闲时长不可见，只能靠总寿命拦截
                 if (poolOptions.MaxLifetime > TimeSpan.Zero && connection.Age > poolOptions.MaxLifetime)
                 {
                     connection.ActualDispose();
                     continue;
                 }
 
-                // 激活异常视同激活失败，连接不在活动集合，ActualDispose 不归还许可证，无双重归还
+                // 激活异常视同激活失败，连接不在活动连接字典，ActualDispose 不归还名额，无双重归还
                 bool activated = false;
                 try
                 {
@@ -319,11 +273,16 @@ namespace Xbc.DbAccess
                         validationQuery,
                         cancellationToken).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException)
+                {
+                    // 借用者取消中止获取：中断的连接状态未知必须销毁，向上传播由 GetIdleOrCreateAsync 统一记账
+                    connection.ActualDispose();
+                    throw;
+                }
                 catch (Exception ex)
                 {
-                    // 忽略激活连接时发生的异常，视同激活失败；借用者取消单列统计，便于评估取消对健康连接的误杀
-                    if (ex is OperationCanceledException)
-                        statistics.RecordDestroyedByCancellation();
+                    // 其他激活异常视同激活失败（如空闲连接重开时驱动报网络故障），转由下方统一销毁后继续尝试下一条
+                    DbAccessDiagnosticLog.Warn(nameof(PoolingDbConnectionManager), "激活空闲连接失败：{Exception}。", ex);
                 }
 
                 if (!activated)
@@ -333,10 +292,6 @@ namespace Xbc.DbAccess
                     continue;
                 }
 
-                // 登记与记账环节不进 catch，连接已计入活动集合，吞异常会按失败路径归还许可证造成超发
-                activeConnections.TryAdd(connection.ConnectionId, connection);
-                connectionTracker.MarkReacquired(connection.ConnectionId, StopwatchClock.GetDurationFrom(startTimestamp).TotalMilliseconds);
-                statistics.RecordHitIdle();
                 return connection;
             }
 
@@ -353,39 +308,29 @@ namespace Xbc.DbAccess
             if (sender is not PoolingDbConnection connection)
                 return;
 
-            // 管理器已释放时直接释放连接，不入池
+            // 管理器已释放时直接释放连接
             if (IsDisposed)
             {
-                DisposeConnection(connection);
+                DestroyConnection(connection);
                 return;
             }
 
-            // 从活动连接中移除
+            // 先移除活动字典再走各出口：移除即宣告本路径自行归还名额（每个出口显式归还），
+            // 后续销毁触发的生命周期事件在判别闸查不到此连接，只会记统计不会重复归还；
+            // 移除若放在销毁之后，事件层会先归还名额，出口再显式归还一次，同一名额被还两次
             activeConnections.TryRemove(connectionId, out _);
 
-            // 连接已被释放（并发下 ActualDispose 可能晚于 Recycled 事件），不入队，仅归还许可证为可创建余量。
-            // 当前调用图中本分支不可达，Active 状态下的 ActualDispose 均经创建失败退订（OnConnectionCreationFailed）、
-            // 管理器释放退订（DisposeConnection）或 HasPendingTransaction 同线程销毁（先于 Recycled 事件触发），
-            // 不会在 Recycled 事件之后再触发归还。作为纵深防御保留，防止未来新增 ActualDispose 调用者导致许可证双重归还
-            if (connection.IsDisposed)
-            {
-                ReleaseLicenseSafely();
-                return;
-            }
-
-            // 超过最大寿命的连接不入池，归还许可证为可创建余量后销毁换新（一直被借用的长寿命连接在归还时淘汰），
-            // 由下一个借用者现场重建；销毁经生命周期结束事件统计并结束追踪，无需在此重复记账。
-            // 先归还后销毁，销毁异常不吞掉已归还的名额，避免许可证泄漏
+            // 超过最大寿命的连接不入池，先归还名额后销毁（一直被借用的长寿命连接在归还时淘汰，新连接由下次借用现场创建）；
+            // 销毁经生命周期结束事件计入 TotalReleased，销毁异常不吞掉已归还的名额
             if (poolOptions.MaxLifetime > TimeSpan.Zero && connection.Age > poolOptions.MaxLifetime)
             {
-                ReleaseLicenseSafely();
+                ReturnSlotSafely();
                 connection.ActualDispose();
                 return;
             }
 
-            // 入池前按方言执行重置命令清理临时表、SET 选项等会话残留，方言未提供命令时为无操作；
-            // 在归还线程同步执行而非借用线程，避免拖慢快速路径，且每次借还周期恰好执行一次；
-            // 重置失败视同连接失效销毁换新，带残留的连接不得入池
+            // 入池前执行方言重置命令清理会话残留（临时表、SET 选项等），在归还线程同步执行避免拖慢快速路径，每次借还周期恰好执行一次；
+            // 重置失败视同连接失效销毁（带残留的连接不得入池），销毁经生命周期结束事件同样计入 TotalReleased
             if (poolOptions.EnableSessionStateReset && !string.IsNullOrEmpty(sessionStateResetCommand))
             {
                 try
@@ -394,37 +339,38 @@ namespace Xbc.DbAccess
                 }
                 catch
                 {
-                    ReleaseLicenseSafely();
+                    ReturnSlotSafely();
                     connection.ActualDispose();
                     return;
                 }
             }
 
-            // 空闲计时自归还起算（在会话重置完成后刷新，重置耗时同样不计入空闲）
             connectionTracker.MarkRecycled(connectionId);
-            connection.RestartIdleClock();
             statistics.RecordRecycled();
 
-            // 归还收尾期间管理器可能已释放，入队前复查；复查后仍有无锁窗口，滞留连接由 GC 兜底；
-            // 释放中名额无需归还（信号量随管理器销毁），直接销毁连接
+            // 归还收尾期间管理器可能已释放，入队前复查；
+            // 复查后仍有无锁窗口，滞留连接由 GC 兜底（释放中名额无需归还，信号量随管理器销毁）
             if (IsDisposed)
             {
-                DisposeConnection(connection);
+                DestroyConnection(connection);
                 return;
             }
 
-            // 入队时连接状态可能是 Open、Broken 或 Closed
+            // 刷新空闲计时起点（会话重置耗时不计入空闲），先置已回收状态再入队，借用者出队看到的始终是已回收状态；
+            // 入队时连接物理状态可能是 Open、Broken 或 Closed
+            connection.MarkRecycledState();
             idleConnections.Enqueue(connection);
 
-            // 必须先入队再归还许可证，先归还会令等待者转而创建新连接，存活连接数超出上限
-            ReleaseLicenseSafely();
+            // 必须先入队再归还名额，先归还会令等待者转而创建新连接，存活连接数超出上限
+            ReturnSlotSafely();
         }
+        #endregion
 
+        #region 释放连接
         /// <summary>
-        /// 释放单个连接，退订事件、结束追踪并实际释放资源（仅供管理器内部释放路径调用）。
+        /// 物理销毁指定的连接（退订事件、结束追踪）。仅在管理器已释放后调用，销毁不涉及名额归还（信号量已随管理器销毁）。
         /// </summary>
-        /// <param name="connection">要释放的连接。</param>
-        private void DisposeConnection(PoolingDbConnection connection)
+        private void DestroyConnection(PoolingDbConnection connection)
         {
             // 取消订阅事件，避免调用 ActualDispose 方法时触发事件
             connection.LifecycleEnded -= Connection_LifecycleEnded;
@@ -433,9 +379,7 @@ namespace Xbc.DbAccess
             connectionTracker.EndTracking(connection.ConnectionId);
             connection.ActualDispose();
         }
-        #endregion
 
-        #region 释放连接
         /// <summary>
         /// 连接生命周期结束事件处理。
         /// </summary>
@@ -447,45 +391,41 @@ namespace Xbc.DbAccess
             // 所有到达此处的销毁统一先结束追踪（对未追踪的 id 是无害空操作），各分支只做各自的差异收尾
             connectionTracker.EndTracking(connectionId);
 
-            // 正在释放时跳过，Dispose 会先销毁连接再释放信号量，守卫前置避免窗口期对已清空的集合与已销毁的信号量继续操作；
-            // 释放竞态窗口内经 ActualDispose 到达此处的连接，追踪已在上一步结束，不会永久滞留
+            // 释放中的连接已由 Dispose 流程统一销毁并结束追踪，迟到的释放事件跳过，避免操作已清空的集合与已销毁的信号量
             if (IsDisposed)
                 return;
 
-            // 该 TryRemove 是许可证归还的唯一判别闸。活动连接销毁（借用方持有的连接未走回池）时移除成功，说明名额尚未归还，在此归还；
-            // 回池路径（Recycled 处理器）已先行移除字典并显式归还名额，移除失败只统计不归还。
-            // 两处归还以此互斥为前提，新增销毁路径时必须二选一（先移除字典走显式归还，或直接 ActualDispose 走本闸），勿双重归还
+            // 名额归还的唯一判别闸：要不要在这里还名额，取决于销毁那一刻连接是否在借用中。
+            // 字典查得到 = 借用方持有期间直接销毁的连接，名额未还，销毁即归还，仅两种来源：
+            // 带未完成事务/enlist 的连接被回池防护销毁，或内部误调 ActualDispose（框架外部不可调用）；
+            // 查不到 = 名额早已归还（回收时显式归还或预创建从未占用），只记销毁统计。
             if (activeConnections.TryRemove(connectionId, out _))
             {
-                // 销毁的是活动连接，归还其借用名额唤醒等待者
-                ReleaseLicenseSafely();
+                ReturnSlotSafely();
             }
             else
             {
-                // 销毁的是空闲连接，名额已在回收或预创建时归还，无需再归还
+                // 池内连接（空闲或归还途中），名额早就还过了或从未占过，只记销毁统计
                 statistics.RecordReleased();
             }
         }
 
         /// <summary>
-        /// 归还连接名额许可证；信号量随管理器并发释放已销毁时吞掉 <see cref="ObjectDisposedException"/>，
-        /// 覆盖入口状态检查与 Release 之间无锁的竞态窗口。
+        /// 归还连接名额。调用方的 IsDisposed 检查与 Dispose 流程的 semaphore.Dispose() 之间无锁，
+        /// 归还落在 Dispose 之后会抛 <see cref="ObjectDisposedException"/>，此处吞掉以保证归还安全。
         /// </summary>
-        private void ReleaseLicenseSafely()
+        private void ReturnSlotSafely()
         {
             try
             {
-                connectionSemaphore.Release();
+                semaphore.Release();
             }
             catch (ObjectDisposedException)
             {
             }
         }
 
-        /// <summary>
-        /// 释放指定的连接。
-        /// </summary>
-        /// <param name="connection">要释放的连接。</param>
+        /// <inheritdoc />
         public override void Release(DbConnection connection)
         {
             if (connection == null)
@@ -498,10 +438,10 @@ namespace Xbc.DbAccess
                 return;
             }
 
-            // 管理器释放中无法入池，直接销毁归还的连接防滞留，与回收事件的释放中分支同语义；已销毁的连接 ActualDispose 幂等直接返回
+            // 管理器已释放时直接释放连接
             if (IsDisposed)
             {
-                DisposeConnection(poolingConnection);
+                DestroyConnection(poolingConnection);
                 return;
             }
 
@@ -511,7 +451,7 @@ namespace Xbc.DbAccess
 
         #region 清理连接
         /// <summary>
-        /// 定时清理超时的空闲连接（保留 MinPoolSize 下限），单次限量处理，避免影响正常业务。
+        /// 清理空闲超时的连接，保留 MinPoolSize 下限，单轮限量处理避免拖累正常业务。
         /// </summary>
         private void CleanupIdleConnections()
         {
@@ -520,11 +460,10 @@ namespace Xbc.DbAccess
 
             try
             {
-                const int maxCheckCount = 100;// 单次最多检查 100 个
                 var processedCount = 0;// 已处理连接数
                 var breakConnectionId = Guid.Empty;// 边界标记，用于跳出循环
 
-                while (processedCount < maxCheckCount && idleConnections.TryDequeue(out var connection))
+                while (processedCount < poolOptions.MaxPoolSize && idleConnections.TryDequeue(out var connection))
                 {
                     processedCount++;
 
@@ -548,15 +487,9 @@ namespace Xbc.DbAccess
                         idleConnections.Enqueue(connection);
 
                         if (breakConnectionId == Guid.Empty)
-                        {
-                            // 第一次保留连接时记录其 ID 作为边界标记
-                            breakConnectionId = connection.ConnectionId;
-                        }
+                            breakConnectionId = connection.ConnectionId;// 第一次保留连接时记录其 ID 作为边界标记
                         else if (connection.ConnectionId == breakConnectionId)
-                        {
-                            // 绕行一圈回到边界连接即终止
-                            break;
-                        }
+                            break;// 绕行一圈回到边界连接即终止
                     }
                 }
 
@@ -565,7 +498,7 @@ namespace Xbc.DbAccess
                 {
                     while (idleConnections.TryDequeue(out var connection))
                     {
-                        DisposeConnection(connection);
+                        DestroyConnection(connection);
                     }
 
                     return;
@@ -581,10 +514,7 @@ namespace Xbc.DbAccess
         }
         #endregion
 
-        /// <summary>
-        /// 释放资源。
-        /// </summary>
-        /// <param name="disposing">是否释放托管资源。</param>
+        /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -598,39 +528,33 @@ namespace Xbc.DbAccess
                 // 清理活动连接
                 foreach (var connection in activeConnections.Values)
                 {
-                    DisposeConnection(connection);
+                    DestroyConnection(connection);
                 }
 
                 // 使用中释放属调用方误用（.NET 惯例为未定义行为），入口守卫已拒绝新请求，此处仅做单次排空
                 while (idleConnections.TryDequeue(out var idle))
                 {
-                    DisposeConnection(idle);
+                    DestroyConnection(idle);
                 }
 
                 // 释放信号量
-                connectionSemaphore.Dispose();
+                semaphore.Dispose();
             }
         }
 
         #region 连接统计信息
-        /// <summary>
-        /// 获取当前连接池的统计信息。
-        /// </summary>
+        /// <inheritdoc />
         public override IDbConnectionStatistics GetStatistics()
         {
             ThrowIfDisposed();
-
-            // 活动数/空闲数快照时从集合测量
             return statistics.GetSnapshot(activeConnections.Count, idleConnections.Count);
         }
 
         /// <summary>
-        /// 统计信息。
-        /// <para>只维护单调递增的事件累计器；活动/空闲仪表由 GetSnapshot 快照时从集合实时测量传入，恒等式天然成立。</para>
+        /// 连接统计信息。
         /// </summary>
         private class Statistics
         {
-            // 保持每个属性的顺序不变，与 PoolingDbConnectionStatistics 对应，方便维护
             private readonly bool isEnabled;
 
             // 通用累计器（单调递增，只计事件）
@@ -647,6 +571,7 @@ namespace Xbc.DbAccess
             private long totalQueued;
             private long totalRecycled;
             private long totalCancelled;
+            private long totalCancelledWhileQueued;
             private long totalDestroyedByCancellation;
 
             public Statistics(bool isEnabled, int minPoolSize, int maxPoolSize)
@@ -656,121 +581,74 @@ namespace Xbc.DbAccess
                 this.maxPoolSize = maxPoolSize;
             }
 
-            /// <summary>
-            /// 记录连接请求。
-            /// </summary>
             public void RecordRequest()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalRequests);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalRequests);
             }
 
-            /// <summary>
-            /// 记录连接创建成功（含预创建与按需创建）。
-            /// </summary>
             public void RecordCreated()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalCreated);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalCreated);
             }
 
-            /// <summary>
-            /// 记录连接创建失败。
-            /// </summary>
             public void RecordCreateFailed()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalCreateFailed);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalCreateFailed);
             }
 
-            /// <summary>
-            /// 记录空闲连接销毁（定时清理、激活失败等）。
-            /// </summary>
             public void RecordReleased()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalReleased);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalReleased);
             }
 
-            /// <summary>
-            /// 记录命中空闲连接。
-            /// </summary>
             public void RecordHitIdle()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalHits);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalHits);
             }
 
-            /// <summary>
-            /// 记录连接回收。
-            /// </summary>
             public void RecordRecycled()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalRecycled);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalRecycled);
             }
-
-            /// <summary>
-            /// 记录连接池耗尽。
-            /// </summary>
             public void RecordExhausted()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalExhausted);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalExhausted);
             }
 
-            /// <summary>
-            /// 记录连接排队。
-            /// </summary>
             public void RecordQueued()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalQueued);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalQueued);
             }
 
-            /// <summary>
-            /// 记录借用者取消的请求（排队等待取消与创建中断取消）。
-            /// </summary>
             public void RecordCancelled()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalCancelled);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalCancelled);
             }
 
-            /// <summary>
-            /// 记录因借用者取消而销毁的连接（激活阶段取消误杀健康空闲连接 / 创建阶段取消中断新建连接）。
-            /// </summary>
+            public void RecordCancelledWhileQueued()
+            {
+                if (isEnabled)
+                    Interlocked.Increment(ref totalCancelledWhileQueued);
+            }
+
             public void RecordDestroyedByCancellation()
             {
-                if (!isEnabled)
-                    return;
-
-                Interlocked.Increment(ref totalDestroyedByCancellation);
+                if (isEnabled)
+                    Interlocked.Increment(ref totalDestroyedByCancellation);
             }
 
             /// <summary>
             /// 获取统计信息快照。
             /// </summary>
-            /// <param name="activeCount">活动集合实时计数（调用方测量传入）。</param>
-            /// <param name="idleCount">空闲队列实时计数（调用方测量传入）。</param>
             public IDbConnectionStatistics GetSnapshot(int activeCount, int idleCount)
             {
                 if (!isEnabled)
@@ -791,6 +669,7 @@ namespace Xbc.DbAccess
                     TotalExhausted = Interlocked.Read(ref totalExhausted),
                     TotalQueued = Interlocked.Read(ref totalQueued),
                     TotalCancelled = Interlocked.Read(ref totalCancelled),
+                    TotalCancelledWhileQueued = Interlocked.Read(ref totalCancelledWhileQueued),
                     TotalDestroyedByCancellation = Interlocked.Read(ref totalDestroyedByCancellation),
                 };
             }
