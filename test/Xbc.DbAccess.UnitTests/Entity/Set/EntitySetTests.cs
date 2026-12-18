@@ -45,12 +45,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
         #region 构造函数测试
 
         [Fact]
-        public void Constructor_NullDbAccess_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => new EntitySet<TestEntity>(null!));
-        }
-
-        [Fact]
         public void Constructor_ValidDbAccess_CreatesInstance()
         {
             var entitySet = new EntitySet<TestEntity>(DbAccess);

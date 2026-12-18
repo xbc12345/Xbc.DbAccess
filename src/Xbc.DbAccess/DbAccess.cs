@@ -42,11 +42,11 @@ namespace Xbc.DbAccess
             public IDbConnectionAccessor GetConnectionAccessor()
             {
                 var transManager = TransactionManager;
-                if (transManager?.HasActiveConnection == true)
+                if (transManager?.CurrentConnection != null)
                     return transManager;
 
                 var scopeManager = ConnectionScopeManager;
-                if (scopeManager?.HasActiveConnection == true)
+                if (scopeManager?.CurrentConnection != null)
                     return scopeManager;
 
                 return null;
@@ -95,7 +95,7 @@ namespace Xbc.DbAccess
         /// <param name="connectionTracker">连接追踪器。</param>
         internal DbAccess(IDbAccessFactory factory, IDbConnectionTracker connectionTracker)
         {
-            this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
+            this.factory = factory;
             this.connectionTracker = connectionTracker;
 
             // 解析指标使用的提供程序名称
@@ -188,7 +188,7 @@ namespace Xbc.DbAccess
         /// 需要并行时请使用独立实例。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        public Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
+        public Task<DbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
         {
             ThrowIfDisposed();
             EnsureDbAccessContext();

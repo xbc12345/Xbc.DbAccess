@@ -28,18 +28,6 @@ namespace Xbc.DbAccess.UnitTests.Transactions
         #region 根事务构造函数测试
 
         [Fact]
-        public void Constructor_Root_NullInnerTransaction_ThrowsArgumentNullException()
-        {
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransaction(null!, _mockInnerConnection, true, Guid.NewGuid()));
-        }
-
-        [Fact]
-        public void Constructor_Root_NullInnerConnection_ThrowsArgumentNullException()
-        {
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransaction(_mockInnerTransaction.Object, null!, true, Guid.NewGuid()));
-        }
-
-        [Fact]
         public void Constructor_Root_ValidParameters_CreatesTransaction()
         {
             var transaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());

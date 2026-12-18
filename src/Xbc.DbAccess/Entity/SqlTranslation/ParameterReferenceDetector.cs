@@ -21,7 +21,7 @@ namespace Xbc.DbAccess.Entity
         public ParameterReferenceDetector(ParameterExpression target)
         {
             // null 通配（匹配任意参数）会误伤值侧表达式中合法的嵌套 lambda 参数，显式拒绝
-            this.target = target ?? throw new ArgumentNullException(nameof(target));
+            this.target = target;
         }
 
         /// <inheritdoc/>

@@ -51,23 +51,10 @@ namespace Xbc.DbAccess.UnitTests.Connections
         #endregion
 
         [Fact]
-        public void Constructor_Guards_ThrowForNullArguments()
-        {
-            using var connection = CreateOpenConnection();
-            var command = connection.CreateCommand();
-            command.CommandText = SelectSql;
-            using var reader = command.ExecuteReader();
-
-            Assert.Throws<ArgumentNullException>(() => new DbDataReaderWrapper(null, connection, manageConnection: false));
-            Assert.Throws<ArgumentNullException>(() => new DbDataReaderWrapper(reader, null, manageConnection: false));
-        }
-
-        [Fact]
         public void MetadataProperties_PassThrough()
         {
             var (wrapper, connection, command) = CreateWrapper();
 
-            Assert.NotEqual(Guid.Empty, wrapper.ReaderId);
             Assert.Equal(0, wrapper.Depth);
             Assert.Equal(13, wrapper.FieldCount);
             Assert.Equal(13, wrapper.VisibleFieldCount);

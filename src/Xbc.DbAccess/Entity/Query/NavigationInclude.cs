@@ -24,7 +24,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="parent">父级导航属性包含项，根级导航传 null。</param>
         public NavigationInclude(NavigationMetadata navigationMetadata, NavigationInclude parent)
         {
-            NavigationMetadata = navigationMetadata ?? throw new ArgumentNullException(nameof(navigationMetadata));
+            NavigationMetadata = navigationMetadata;
             Parent = parent;
         }
 

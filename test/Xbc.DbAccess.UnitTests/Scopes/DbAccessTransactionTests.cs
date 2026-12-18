@@ -243,7 +243,7 @@ namespace Xbc.DbAccess.UnitTests
         public async Task BeginTransaction_先开_提交后_悬挂作用域内执行_非池化下显式失败()
         {
             // Arrange：事务先开，作用域采纳其连接；事务提交后连接由根事务归还释放，作用域悬挂
-            IDbConnectionScope? danglingScope = null;
+            DbConnectionScope? danglingScope = null;
             try
             {
                 using (var transaction = await DbAccess.BeginTransactionAsync())
@@ -277,7 +277,7 @@ namespace Xbc.DbAccess.UnitTests
             var dbAccess = factory.Create();
             try
             {
-                IDbConnectionScope? danglingScope = null;
+                DbConnectionScope? danglingScope = null;
                 try
                 {
                     using (var transaction = await dbAccess.BeginTransactionAsync())

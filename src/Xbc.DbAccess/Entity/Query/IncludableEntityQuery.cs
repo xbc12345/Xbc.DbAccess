@@ -40,8 +40,8 @@ namespace Xbc.DbAccess.Entity
             TableRef tableRef = null)
             : base(dbAccess, sql, parameters, orderings, skip, take, distinct, tableRef)
         {
-            this.includes = includes ?? throw new ArgumentNullException(nameof(includes));
-            this.chainTip = chainTip ?? throw new ArgumentNullException(nameof(chainTip));
+            this.includes = includes;
+            this.chainTip = chainTip;
         }
 
         #region 导航链构建

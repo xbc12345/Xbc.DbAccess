@@ -31,7 +31,7 @@ namespace Xbc.DbAccess
         /// 乱序释放会级联移除其上层作用域并记录日志，不抛异常。</para>
         /// </summary>
         /// <param name="cancellationToken">取消令牌。</param>
-        Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default);
+        Task<DbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
         /// 开启事务。

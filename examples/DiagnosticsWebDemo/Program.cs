@@ -166,7 +166,7 @@ using (var db = seedFactory.Create())
 }
 
 // 借出连接的持有容器：泄漏演示与占池场景分开，避免互相干扰归还
-// （IDbAccess 与 IDbConnectionScope 配对持有——IDbAccess.Dispose 负责释放连接作用域管理器，二者需一起释放）
+// （IDbAccess 与 DbConnectionScope 配对持有——IDbAccess.Dispose 负责释放连接作用域管理器，二者需一起释放）
 var leakedScopes = new ConcurrentDictionary<Guid, ScopeEntry>();
 var occupiedScopes = new ConcurrentDictionary<Guid, ScopeEntry>();
 

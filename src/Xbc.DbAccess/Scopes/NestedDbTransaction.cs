@@ -5,10 +5,9 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 嵌套数据库事务，实现 <see cref="IDbConnectionScope"/> 的连接作用域，事务内操作共享同一连接，子事务通过保存点（Savepoint）实现嵌套。
-    /// <para>根事务直接包装 ADO.NET 事务对象；子事务复用父事务的连接和事务对象，通过创建、回滚、释放保存点来模拟独立的事务行为。</para>
+    /// 嵌套数据库事务，事务内操作共享同一连接，子事务通过保存点（Savepoint）实现嵌套。
     /// </summary>
-    internal sealed class NestedDbTransaction : DbTransaction, IDbConnectionScope
+    internal sealed class NestedDbTransaction : DbTransaction
     {
         private readonly DbTransaction innerTransaction;
         private readonly DbConnection innerConnection;
@@ -83,17 +82,10 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化根事务。
         /// </summary>
-        /// <param name="innerTransaction">内部 ADO.NET 事务对象。</param>
-        /// <param name="innerConnection">连接。</param>
-        /// <param name="manageConnection">是否在事务释放时同时释放连接。</param>
-        /// <param name="scopeId">作用域唯一标识。</param>
-        public NestedDbTransaction(DbTransaction innerTransaction,
-            DbConnection innerConnection,
-            bool manageConnection,
-            Guid scopeId)
+        public NestedDbTransaction(DbTransaction innerTransaction, DbConnection innerConnection, bool manageConnection, Guid scopeId)
         {
-            this.innerTransaction = innerTransaction ?? throw new ArgumentNullException(nameof(innerTransaction));
-            this.innerConnection = innerConnection ?? throw new ArgumentNullException(nameof(innerConnection));
+            this.innerTransaction = innerTransaction;
+            this.innerConnection = innerConnection;
             this.manageConnection = manageConnection;
             ScopeId = scopeId;
         }
@@ -101,14 +93,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 初始化子事务，子事务不管理连接的释放。
         /// </summary>
-        /// <param name="parentTransaction">父级事务。</param>
-        /// <param name="savepointName">保存点名称。</param>
-        /// <param name="savepointSqlDialect">保存点 SQL 方言。</param>
-        /// <param name="scopeId">作用域唯一标识。</param>
-        public NestedDbTransaction(NestedDbTransaction parentTransaction,
-            string savepointName,
-            ISavepointSqlDialect savepointSqlDialect,
-            Guid scopeId)
+        public NestedDbTransaction(NestedDbTransaction parentTransaction, string savepointName, ISavepointSqlDialect savepointSqlDialect, Guid scopeId)
         {
             innerTransaction = parentTransaction.InnerTransaction;
             innerConnection = parentTransaction.InnerConnection;
@@ -134,9 +119,9 @@ namespace Xbc.DbAccess
                 try
                 {
                     if (IsRootTransaction)
-                        innerTransaction.Commit();// 如果是根事务才需要提交事务
+                        innerTransaction.Commit();// 根事务需要提交事务
                     else
-                        ReleaseSavepoint();// 如果是子事务，需要释放保存点（保存点是在开启子事务时创建的）
+                        ReleaseSavepoint();// 子事务需要释放保存点
                 }
                 finally
                 {
@@ -150,7 +135,7 @@ namespace Xbc.DbAccess
         /// </summary>
         private void MarkCompleted()
         {
-            isCompleted = true;// 标记事务为已完成
+            isCompleted = true;
 
             // 根事务完成时清除挂起事务跟踪（子事务只是保存点），使连接此后可正常回收复用
             if (IsRootTransaction)
@@ -214,21 +199,20 @@ namespace Xbc.DbAccess
                 try
                 {
                     if (IsRootTransaction)
-                        innerTransaction.Rollback();// 如果是根事务才需要回滚事务
+                        innerTransaction.Rollback();
                     else
-                        RollbackToSavepoint();// 对于嵌套事务（子事务），需要回滚到指定的保存点
+                        RollbackToSavepoint();
                 }
                 finally
                 {
-                    MarkCompleted();// 标记事务为已完成并触发完成通知
+                    MarkCompleted();
                 }
             }
         }
 
         /// <summary>
-        /// 释放资源。根事务与子事务的释放逻辑不同，分别委托给 <see cref="DisposeRoot"/> 与 <see cref="DisposeChild"/>。
+        /// 释放资源。根事务释放内部事务与连接，子事务未完成时回滚到保存点。
         /// </summary>
-        /// <param name="disposing">是否释放托管资源。</param>
         protected override void Dispose(bool disposing)
         {
             if (!disposableState.TryDispose())
@@ -255,7 +239,7 @@ namespace Xbc.DbAccess
         {
             try
             {
-                if (!isCompleted)// 如果事务未完成，需要回滚事务
+                if (!isCompleted)
                 {
                     try
                     {
@@ -283,8 +267,8 @@ namespace Xbc.DbAccess
                     DbAccessDiagnosticLog.Error(nameof(NestedDbTransaction), "释放事务时发生异常：{Exception}。", ex);
                 }
 
-                // 如果需要管理连接的释放
-                if (ManageConnection)
+                // 释放连接由 manageConnection 标记决定（仅根事务持有连接）
+                if (manageConnection)
                     innerConnection.Dispose();
             }
         }
@@ -294,11 +278,11 @@ namespace Xbc.DbAccess
         /// </summary>
         private void DisposeChild()
         {
-            if (!isCompleted)// 如果事务未完成，需要回滚到指定的保存点
+            if (!isCompleted)
             {
                 try
                 {
-                    RollbackToSavepoint();// 回滚到指定的保存点
+                    RollbackToSavepoint();
                 }
                 catch (Exception ex)
                 {

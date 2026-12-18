@@ -31,23 +31,11 @@ namespace Xbc.DbAccess.UnitTests.Transactions
         #region 构造函数测试
 
         [Fact]
-        public void Constructor_NullConnectionManager_ThrowsArgumentNullException()
-        {
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransactionManager(null!, _mockSavepointDialect.Object));
-        }
-
-        [Fact]
-        public void Constructor_NullSavepointStrategy_ThrowsArgumentNullException()
-        {
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransactionManager(_mockConnectionManager.Object, null!));
-        }
-
-        [Fact]
         public void Constructor_ValidParameters_CreatesManager()
         {
             Assert.NotNull(_manager);
             Assert.Null(_manager.CurrentTransaction);
-            Assert.False(_manager.HasActiveConnection);
+            Assert.Null(_manager.CurrentConnection);
         }
 
         #endregion
@@ -96,7 +84,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             var transaction = await _manager.BeginTransactionAsync(Guid.NewGuid());
 
             Assert.Equal(transaction, _manager.CurrentTransaction);
-            Assert.True(_manager.HasActiveConnection);
+            Assert.NotNull(_manager.CurrentConnection);
         }
 
         #endregion
@@ -282,35 +270,6 @@ namespace Xbc.DbAccess.UnitTests.Transactions
 
         #endregion
 
-        #region HasActiveConnection 测试
-
-        [Fact]
-        public void HasActiveConnection_WhenDisposed_ThrowsObjectDisposedException()
-        {
-            _manager.Dispose();
-
-            _ = Assert.Throws<ObjectDisposedException>(() => _manager.HasActiveConnection);
-        }
-
-        [Fact]
-        public void HasActiveConnection_WhenNoTransaction_ReturnsFalse()
-        {
-            Assert.False(_manager.HasActiveConnection);
-        }
-
-        [Fact]
-        public async Task HasActiveConnection_WhenTransactionExists_ReturnsTrue()
-        {
-            _ = _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection);
-            _ = await _manager.BeginTransactionAsync(Guid.NewGuid());
-
-            Assert.True(_manager.HasActiveConnection);
-
-            _manager.CurrentTransaction?.Dispose();
-        }
-
-        #endregion
-
         #region Transaction Completed 事件测试
 
         [Fact]
@@ -322,7 +281,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             transaction.Commit();
 
             Assert.Null(_manager.CurrentTransaction);
-            Assert.False(_manager.HasActiveConnection);
+            Assert.Null(_manager.CurrentConnection);
         }
 
         [Fact]
@@ -353,7 +312,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             transaction.Rollback();
 
             Assert.Null(_manager.CurrentTransaction);
-            Assert.False(_manager.HasActiveConnection);
+            Assert.Null(_manager.CurrentConnection);
         }
 
         [Fact]
@@ -398,7 +357,7 @@ namespace Xbc.DbAccess.UnitTests.Transactions
             transaction.Dispose();
 
             Assert.Null(_manager.CurrentTransaction);
-            Assert.False(_manager.HasActiveConnection);
+            Assert.Null(_manager.CurrentConnection);
         }
 
         #endregion

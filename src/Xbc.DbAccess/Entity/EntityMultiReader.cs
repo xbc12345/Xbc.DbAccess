@@ -15,9 +15,9 @@ namespace Xbc.DbAccess.Entity
         /// 初始化多结果集实体映射器的新实例。
         /// </summary>
         /// <param name="reader">数据读取器。</param>
-        public EntityMultiReader(DbDataReader reader)
+        internal EntityMultiReader(DbDataReader reader)
         {
-            this.reader = reader ?? throw new ArgumentNullException(nameof(reader));
+            this.reader = reader;
         }
 
         /// <summary>

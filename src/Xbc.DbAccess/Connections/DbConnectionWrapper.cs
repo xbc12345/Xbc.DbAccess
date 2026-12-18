@@ -35,47 +35,33 @@ namespace Xbc.DbAccess
         /// </summary>
         public abstract bool IsDisposed { get; }
 
-        /// <summary>
-        /// 连接字符串。
-        /// </summary>
+        /// <inheritdoc/>
         public override string ConnectionString
         {
             get { return innerConnection.ConnectionString; }
             set { innerConnection.ConnectionString = value; }
         }
 
-        /// <summary>
-        /// 连接状态变化事件。
-        /// </summary>
+        /// <inheritdoc/>
         public override event StateChangeEventHandler StateChange
         {
             add { innerConnection.StateChange += value; }
             remove { innerConnection.StateChange -= value; }
         }
 
-        /// <summary>
-        /// 数据库名称。
-        /// </summary>
+        /// <inheritdoc/>
         public override string Database => innerConnection.Database;
 
-        /// <summary>
-        /// 数据源名称。
-        /// </summary>
+        /// <inheritdoc/>
         public override string DataSource => innerConnection.DataSource;
 
-        /// <summary>
-        /// 服务器版本。
-        /// </summary>
+        /// <inheritdoc/>
         public override string ServerVersion => innerConnection.ServerVersion;
 
-        /// <summary>
-        /// 连接状态。
-        /// </summary>
+        /// <inheritdoc/>
         public override ConnectionState State => innerConnection.State;
 
-        /// <summary>
-        /// 连接超时时间。
-        /// </summary>
+        /// <inheritdoc/>
         public override int ConnectionTimeout => innerConnection.ConnectionTimeout;
 
         /// <summary>
@@ -86,27 +72,21 @@ namespace Xbc.DbAccess
             this.innerConnection = innerConnection ?? throw new ArgumentNullException(nameof(innerConnection));
         }
 
-        /// <summary>
-        /// 打开连接。
-        /// </summary>
+        /// <inheritdoc/>
         public override void Open()
         {
             ThrowIfDisposed();
             innerConnection.Open();
         }
 
-        /// <summary>
-        /// 打开连接。
-        /// </summary>
+        /// <inheritdoc/>
         public async override Task OpenAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
             await innerConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        /// <summary>
-        /// 关闭连接。
-        /// </summary>
+        /// <inheritdoc/>
         public override void Close()
         {
             // 已释放的连接视为已关闭，直接返回（ADO.NET 惯例允许 Close 安全重复调用）
@@ -163,63 +143,49 @@ namespace Xbc.DbAccess
             LifecycleEnded?.Invoke(this, ConnectionId);
         }
 
-        /// <summary>
-        /// 获取数据库架构。
-        /// </summary>
+        /// <inheritdoc/>
         public override DataTable GetSchema()
         {
             ThrowIfDisposed();
             return innerConnection.GetSchema();
         }
 
-        /// <summary>
-        /// 获取数据库架构。
-        /// </summary>
+        /// <inheritdoc/>
         public override DataTable GetSchema(string collectionName)
         {
             ThrowIfDisposed();
             return innerConnection.GetSchema(collectionName);
         }
 
-        /// <summary>
-        /// 获取数据库架构。
-        /// </summary>
+        /// <inheritdoc/>
         public override DataTable GetSchema(string collectionName, string[] restrictionValues)
         {
             ThrowIfDisposed();
             return innerConnection.GetSchema(collectionName, restrictionValues);
         }
 
-        /// <summary>
-        /// 创建数据库命令。
-        /// </summary>
+        /// <inheritdoc/>
         protected override DbCommand CreateDbCommand()
         {
             ThrowIfDisposed();
             return innerConnection.CreateCommand();
         }
 
-        /// <summary>
-        /// 开始数据库事务。
-        /// </summary>
+        /// <inheritdoc/>
         protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
         {
             ThrowIfDisposed();
             return innerConnection.BeginTransaction(isolationLevel);
         }
 
-        /// <summary>
-        /// 切换数据库。
-        /// </summary>
+        /// <inheritdoc/>
         public override void ChangeDatabase(string databaseName)
         {
             ThrowIfDisposed();
             innerConnection.ChangeDatabase(databaseName);
         }
 
-        /// <summary>
-        /// 将连接 enlist 到 System.Transactions 事务，传 null 解除 enlist。
-        /// </summary>
+        /// <inheritdoc/>
         public override void EnlistTransaction(System.Transactions.Transaction transaction)
         {
             ThrowIfDisposed();

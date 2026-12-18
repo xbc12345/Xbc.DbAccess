@@ -30,12 +30,5 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             Assert.False(detector.Detect(nested));
         }
-
-        [Fact]
-        public void Constructor_NullTarget_Throws()
-        {
-            // null 通配（匹配任意参数）会误伤嵌套 lambda 参数，构建期显式拒绝
-            Assert.Throws<ArgumentNullException>(() => new ParameterReferenceDetector(null));
-        }
     }
 }

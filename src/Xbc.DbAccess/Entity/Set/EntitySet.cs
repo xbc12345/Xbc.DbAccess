@@ -29,7 +29,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="dbAccess">数据库访问接口。</param>
         public EntitySet(IDbAccess dbAccess)
         {
-            this.dbAccess = dbAccess ?? throw new ArgumentNullException(nameof(dbAccess));
+            this.dbAccess = dbAccess;
 
             parameterBuilder = dbAccess.ProviderFactory.ParameterBuilder;
             sqlBuilder = dbAccess.ProviderFactory.SqlBuilder;

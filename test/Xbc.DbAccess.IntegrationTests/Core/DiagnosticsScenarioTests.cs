@@ -164,9 +164,9 @@ namespace Xbc.DbAccess.IntegrationTests
                 DbAccessDiagnosticLog.Configure(null);
             }
 
-            // 慢查询告警路由到 DbAccessDiagnosticLog 的 Warning（类别 = nameof(DbAccessMetrics)），
+            // 慢查询告警路由到 DbAccessDiagnosticLog 的 Warning（类别 = nameof(DbAccessDiagnostics)），
             // 零阈值恒触发，日志内容携带 SQL 文本
-            Assert.Contains(warnings, w => w.Contains("DbAccessMetrics") && w.Contains("it_diag_probe") && w.Contains("SQL 执行耗时"));
+            Assert.Contains(warnings, w => w.Contains("DbAccessDiagnostics") && w.Contains("it_diag_probe") && w.Contains("SQL 执行耗时"));
         }
 
         [SkippableFact]

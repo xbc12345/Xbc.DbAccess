@@ -24,7 +24,7 @@ namespace Xbc.DbAccess
         public NamedDbAccessFactoryRegistration(string name, IDbAccessFactory factory)
         {
             Name = name;
-            Factory = factory ?? throw new ArgumentNullException(nameof(factory));
+            Factory = factory;
         }
     }
 }

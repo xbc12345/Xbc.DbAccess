@@ -17,8 +17,8 @@ namespace Xbc.DbAccess.Entity
         /// <param name="target">目标参数。</param>
         public ParameterReplaceVisitor(ParameterExpression source, ParameterExpression target)
         {
-            this.source = source ?? throw new ArgumentNullException(nameof(source));
-            this.target = target ?? throw new ArgumentNullException(nameof(target));
+            this.source = source;
+            this.target = target;
         }
 
         /// <summary>

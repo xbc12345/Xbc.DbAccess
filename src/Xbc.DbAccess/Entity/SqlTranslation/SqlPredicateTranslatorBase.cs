@@ -61,10 +61,10 @@ namespace Xbc.DbAccess.Entity
             IDbParameterBuilder parameterBuilder,
             ParameterNameAllocator parameterNameAllocator)
         {
-            this.metadata = metadata ?? throw new ArgumentNullException(nameof(metadata));
-            this.sqlDialect = sqlDialect ?? throw new ArgumentNullException(nameof(sqlDialect));
-            this.parameterBuilder = parameterBuilder ?? throw new ArgumentNullException(nameof(parameterBuilder));
-            this.parameterNameAllocator = parameterNameAllocator ?? throw new ArgumentNullException(nameof(parameterNameAllocator));
+            this.metadata = metadata;
+            this.sqlDialect = sqlDialect;
+            this.parameterBuilder = parameterBuilder;
+            this.parameterNameAllocator = parameterNameAllocator;
         }
 
         #region 翻译模板

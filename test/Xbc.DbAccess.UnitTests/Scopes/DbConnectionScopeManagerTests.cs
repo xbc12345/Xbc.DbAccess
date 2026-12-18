@@ -27,24 +27,17 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         }
 
         // 便捷方法：模拟非 async 入口生成作用域 ID
-        private static Task<IDbConnectionScope> CreateScopeAsync(DbConnectionScopeManager manager)
+        private static Task<DbConnectionScope> CreateScopeAsync(DbConnectionScopeManager manager)
         {
             return manager.CreateScopeAsync(Guid.NewGuid());
         }
 
-        private static Task<IDbConnectionScope> CreateScopeAsync(DbConnectionScopeManager manager, DbConnection connection)
+        private static Task<DbConnectionScope> CreateScopeAsync(DbConnectionScopeManager manager, DbConnection connection)
         {
             return manager.CreateScopeAsync(connection, Guid.NewGuid());
         }
 
         #region 构造函数测试
-
-        [Fact]
-        public void Constructor_NullConnectionManager_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() =>
-                new DbConnectionScopeManager(null));
-        }
 
         [Fact]
         public void Constructor_ValidConnectionManager_CreatesManager()
@@ -53,7 +46,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 
             Assert.NotNull(manager);
             Assert.Null(manager.CurrentScope);
-            Assert.False(manager.HasActiveConnection);
+            Assert.Null(manager.CurrentConnection);
         }
 
         #endregion
@@ -70,9 +63,7 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             Assert.NotNull(scope);
             Assert.IsType<DbConnectionScope>(scope);
             Assert.Same(scope, _manager.CurrentScope);
-            Assert.True(_manager.HasActiveConnection);
-            Assert.True(((DbConnectionScope)scope).IsRootScope);
-            Assert.Equal(0, ((DbConnectionScope)scope).NestedLevel);
+            Assert.NotNull(_manager.CurrentConnection);
         }
 
         [Fact]
@@ -97,9 +88,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
 
             Assert.NotNull(childScope);
             Assert.Same(childScope, _manager.CurrentScope);
-            Assert.False(((DbConnectionScope)childScope).IsRootScope);
-            Assert.Equal(1, ((DbConnectionScope)childScope).NestedLevel);
-            Assert.Same(rootScope, ((DbConnectionScope)childScope).ParentScope);
         }
 
         [Fact]
@@ -109,11 +97,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var level0 = await _manager.CreateScopeAsync(Guid.NewGuid());
             var level1 = await _manager.CreateScopeAsync(Guid.NewGuid());
             var level2 = await _manager.CreateScopeAsync(Guid.NewGuid());
-
-            Assert.Equal(0, ((DbConnectionScope)level0).NestedLevel);
-            Assert.Equal(1, ((DbConnectionScope)level1).NestedLevel);
-            Assert.Equal(2, ((DbConnectionScope)level2).NestedLevel);
-            Assert.Same(level1, ((DbConnectionScope)level2).ParentScope);
         }
 
         #endregion
@@ -129,7 +112,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var scope = await _manager.CreateScopeAsync(Guid.NewGuid());
 
             Assert.NotNull(scope);
-            Assert.True(((DbConnectionScope)scope).IsRootScope);
         }
 
         [Fact]
@@ -140,9 +122,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             await _manager.CreateScopeAsync(Guid.NewGuid());
 
             var childScope = await _manager.CreateScopeAsync(Guid.NewGuid());
-
-            Assert.False(((DbConnectionScope)childScope).IsRootScope);
-            Assert.Equal(1, ((DbConnectionScope)childScope).NestedLevel);
         }
 
         [Fact]
@@ -163,8 +142,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var scope = await CreateScopeAsync(_manager, _mockConnection.Object);
 
             Assert.NotNull(scope);
-            Assert.True(((DbConnectionScope)scope).IsRootScope);
-            Assert.False(scope.ManageConnection);
         }
 
         [Fact]
@@ -174,9 +151,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             var rootScope = await _manager.CreateScopeAsync(Guid.NewGuid());
 
             var childScope = await CreateScopeAsync(_manager, _mockConnection.Object);
-
-            Assert.False(((DbConnectionScope)childScope).IsRootScope);
-            Assert.Equal(1, ((DbConnectionScope)childScope).NestedLevel);
         }
 
         [Fact]
@@ -294,21 +268,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
             await _manager.CreateScopeAsync(Guid.NewGuid());
 
             Assert.Same(_mockConnection.Object, _manager.CurrentConnection);
-        }
-
-        [Fact]
-        public void HasActiveConnection_WhenNoScope_ReturnsFalse()
-        {
-            Assert.False(_manager.HasActiveConnection);
-        }
-
-        [Fact]
-        public async Task HasActiveConnection_WhenScopeExists_ReturnsTrue()
-        {
-            _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);
-            await _manager.CreateScopeAsync(Guid.NewGuid());
-
-            Assert.True(_manager.HasActiveConnection);
         }
 
         #endregion

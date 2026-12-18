@@ -59,7 +59,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 set => inner.CommandTimeout = value;
             }
 
-            public Task<IDbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
+            public Task<DbConnectionScope> BeginConnectionScopeAsync(CancellationToken cancellationToken = default)
                 => inner.BeginConnectionScopeAsync(cancellationToken);
 
             public Task<DbTransaction> BeginTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)

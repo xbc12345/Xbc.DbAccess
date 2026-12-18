@@ -22,7 +22,7 @@ namespace Xbc.DbAccess.Diagnostics
 
         internal LeakedConnectionInfo(DbConnectionTrackingInfo trackingInfo, string providerName, bool isCritical)
         {
-            TrackingInfo = trackingInfo ?? throw new ArgumentNullException(nameof(trackingInfo));
+            TrackingInfo = trackingInfo;
             ProviderName = providerName;
             IsCritical = isCritical;
         }

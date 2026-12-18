@@ -70,13 +70,16 @@ namespace Xbc.DbAccess.IntegrationTests
                 Assert.Equal(0, await db.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_pool_probe")}"));
             }
 
-            // 归还后统计（新快照，增量断言）：1 请求 1 命中（命中预热连接），无创建无耗尽，Active 归 0
+            // 归还后统计（新快照，增量断言）：1 请求 1 命中（命中预热连接），无创建无耗尽，Active 归 0。
+            // 空闲连接数允许 1~2：首借触发的后台回补（deficit 启动快照）与借用现场创建并发，
+            // 存活连接可达 Min+Max，超限由空闲清理收敛（PoolingDbConnectionManager 的文档化语义）
             var after = GetPoolStats(factory);
             Assert.Equal(baseline.Requests + 1, after.TotalRequests);
             Assert.Equal(baseline.Hits + 1, after.TotalHits);
             Assert.Equal(baseline.Created, after.TotalCreated);
             Assert.Equal(0, after.ActiveConnections);
-            Assert.Equal(1, after.IdleConnections);
+            Assert.True(after.IdleConnections >= 1 && after.IdleConnections <= 2,
+                $"空闲连接数越界：{after.IdleConnections}（Requests={after.TotalRequests}, Hits={after.TotalHits}, Created={after.TotalCreated}）");
             Assert.Equal(baseline.Exhausted, after.TotalExhausted);
         }
 
