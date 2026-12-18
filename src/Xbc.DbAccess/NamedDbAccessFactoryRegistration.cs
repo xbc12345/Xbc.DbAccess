@@ -23,8 +23,6 @@ namespace Xbc.DbAccess
         /// <param name="factory">数据库访问工厂。</param>
         public NamedDbAccessFactoryRegistration(string name, IDbAccessFactory factory)
         {
-            Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
-
             Name = name;
             Factory = factory ?? throw new ArgumentNullException(nameof(factory));
         }

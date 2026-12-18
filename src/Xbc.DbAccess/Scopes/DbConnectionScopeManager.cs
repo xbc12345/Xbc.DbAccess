@@ -108,7 +108,6 @@ namespace Xbc.DbAccess
         /// <param name="cancellationToken">取消令牌。</param>
         public async Task<IDbConnectionScope> CreateScopeAsync(DbConnection connection, Guid scopeId, CancellationToken cancellationToken = default)
         {
-            Guard.ThrowIfNull(connection, nameof(connection));
             ThrowIfDisposed();
 
             using (await asyncLock.LockAsync(cancellationToken).ConfigureAwait(false))

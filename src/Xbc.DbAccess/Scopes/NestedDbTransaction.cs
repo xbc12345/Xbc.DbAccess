@@ -110,10 +110,6 @@ namespace Xbc.DbAccess
             ISavepointSqlDialect savepointSqlDialect,
             Guid scopeId)
         {
-            Guard.ThrowIfNull(parentTransaction, nameof(parentTransaction));
-            Guard.ThrowIfNullOrWhiteSpace(savepointName, nameof(savepointName));
-            Guard.ThrowIfNull(savepointSqlDialect, nameof(savepointSqlDialect));
-
             innerTransaction = parentTransaction.InnerTransaction;
             innerConnection = parentTransaction.InnerConnection;
             this.parentTransaction = parentTransaction;

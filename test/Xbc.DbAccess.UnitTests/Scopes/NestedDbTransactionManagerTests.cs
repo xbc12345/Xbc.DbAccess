@@ -195,12 +195,6 @@ namespace Xbc.DbAccess.UnitTests.Transactions
         #region BeginTransaction with connection 测试
 
         [Fact]
-        public async Task BeginTransaction_WithConnection_NullConnection_ThrowsArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => _manager.BeginTransactionAsync(null!, Guid.NewGuid()));
-        }
-
-        [Fact]
         public async Task BeginTransaction_WithConnection_WhenNotDisposed_CreatesTransaction()
         {
             var transaction = await _manager.BeginTransactionAsync(_mockConnection, Guid.NewGuid());

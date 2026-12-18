@@ -33,8 +33,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="predicate">谓词表达式，如 <c>x => x.Age &gt; 18</c>。</param>
         public WhereClauseTranslation Translate(LambdaExpression predicate)
         {
-            Guard.ThrowIfNull(predicate, nameof(predicate));
-
             var (fragment, parameters) = TranslateCore(predicate);
             return new WhereClauseTranslation
             {

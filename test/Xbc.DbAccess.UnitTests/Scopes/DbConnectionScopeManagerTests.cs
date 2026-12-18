@@ -168,12 +168,6 @@ namespace Xbc.DbAccess.UnitTests.Connections.Scopes
         }
 
         [Fact]
-        public async Task CreateScope_WithConnection_NullConnection_ThrowsArgumentNullException()
-        {
-            await Assert.ThrowsAsync<ArgumentNullException>(() => _manager.CreateScopeAsync(null, Guid.NewGuid()));
-        }
-
-        [Fact]
         public async Task CreateScope_WithConnection_WhenHasActiveScope_WithSameConnection_CreatesChildScope()
         {
             _mockConnectionManager.Setup(m => m.GetOrCreateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(_mockConnection.Object);

@@ -19,13 +19,6 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void Convert_NullDbAccess_ThrowsArgumentNullException()
-        {
-            string sql = "SELECT 1";
-            Assert.Throws<ArgumentNullException>(() => DbParameterConversionExtensions.ConvertToDbParameters(null, new { }, ref sql));
-        }
-
-        [Fact]
         public void Convert_DbParameterForms_PassedThrough()
         {
             var single = ProviderFactory.ParameterBuilder.CreateParameter("Id", 1);
@@ -132,6 +125,21 @@ namespace Xbc.DbAccess.UnitTests.Extensions
             DbAccess.ConvertToDbParameters(dict, ref sql);
 
             Assert.Equal("SELECT * FROM T WHERE Id IN (@Ids_0, @Ids_1)", sql);
+        }
+
+        [Fact]
+        public void Convert_CollectionExpansion_MultipleOccurrences_AllReplaced()
+        {
+            var dict = new Dictionary<string, object> { { "Ids", new[] { 1, 2, 3 } } };
+
+            // 同一占位符出现多次：每处独立替换并各自判定括号（带括号原样、无括号补），参数数组仅一份（同名参数多处引用）
+            string sql = "SELECT * FROM T WHERE a IN (@Ids) OR b IN @Ids";
+            var parameters = DbAccess.ConvertToDbParameters(dict, ref sql);
+
+            Assert.Equal("SELECT * FROM T WHERE a IN (@Ids_0, @Ids_1, @Ids_2) OR b IN (@Ids_0, @Ids_1, @Ids_2)", sql);
+            Assert.Equal(3, parameters.Length);
+            Assert.Equal("@Ids_0", parameters[0].ParameterName);
+            Assert.Equal(3, parameters[2].Value);
         }
 
         [Fact]

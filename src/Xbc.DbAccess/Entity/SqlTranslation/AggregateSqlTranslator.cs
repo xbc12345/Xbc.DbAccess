@@ -27,9 +27,6 @@ namespace Xbc.DbAccess.Entity
         /// <returns>键列组（按选择器配对序）。</returns>
         internal static List<GroupedKeyColumn> ParseKeySelector(LambdaExpression keySelector, EntityMetadata metadata)
         {
-            Guard.ThrowIfNull(keySelector, nameof(keySelector));
-            Guard.ThrowIfNull(metadata, nameof(metadata));
-
             if (keySelector.Parameters.Count != 1)
                 throw new NotSupportedException($"分组键表达式只支持一个参数，实际包含 {keySelector.Parameters.Count} 个。");
 
@@ -96,11 +93,6 @@ namespace Xbc.DbAccess.Entity
             EntityMetadata metadata,
             ISqlDialect sqlDialect)
         {
-            Guard.ThrowIfNull(selector, nameof(selector));
-            Guard.ThrowIfNullOrEmpty(keyColumns, nameof(keyColumns));
-            Guard.ThrowIfNull(metadata, nameof(metadata));
-            Guard.ThrowIfNull(sqlDialect, nameof(sqlDialect));
-
             if (selector.Parameters.Count != 1)
                 throw new NotSupportedException($"分组投影表达式只支持一个参数，实际包含 {selector.Parameters.Count} 个。");
 
@@ -194,11 +186,6 @@ namespace Xbc.DbAccess.Entity
             ISqlDialect sqlDialect,
             bool descending)
         {
-            Guard.ThrowIfNull(keySelector, nameof(keySelector));
-            Guard.ThrowIfNullOrEmpty(keyColumns, nameof(keyColumns));
-            Guard.ThrowIfNull(metadata, nameof(metadata));
-            Guard.ThrowIfNull(sqlDialect, nameof(sqlDialect));
-
             if (keySelector.Parameters.Count != 1)
                 throw new NotSupportedException($"分组排序表达式只支持一个参数，实际包含 {keySelector.Parameters.Count} 个。");
 
@@ -551,13 +538,6 @@ namespace Xbc.DbAccess.Entity
             IDbParameterBuilder parameterBuilder,
             ParameterNameAllocator allocator)
         {
-            Guard.ThrowIfNull(predicate, nameof(predicate));
-            Guard.ThrowIfNull(metadata, nameof(metadata));
-            Guard.ThrowIfNullOrEmpty(keyColumns, nameof(keyColumns));
-            Guard.ThrowIfNull(sqlDialect, nameof(sqlDialect));
-            Guard.ThrowIfNull(parameterBuilder, nameof(parameterBuilder));
-            Guard.ThrowIfNull(allocator, nameof(allocator));
-
             var translator = new HavingTranslator(metadata, keyColumns, sqlDialect, parameterBuilder, allocator);
             return translator.Translate(predicate);
         }

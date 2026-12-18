@@ -20,9 +20,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="plan">投影映射计划。</param>
         internal static Func<DbDataReader, TResult> GetOrAddProjectionMapper<T, TResult>(DbDataReader reader, ProjectionPlan plan)
         {
-            Guard.ThrowIfNull(reader, nameof(reader));
-            Guard.ThrowIfNull(plan, nameof(plan));
-
             var resultType = typeof(TResult);
 
             // 形态与结果类型一致性守卫，Positional ⇔ 匿名类型、元组或无成员绑定且携带构造

@@ -27,8 +27,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="entityType">实体类型。</param>
         public static EntityMetadata GetMetadata(Type entityType)
         {
-            Guard.ThrowIfNull(entityType, nameof(entityType));
-
             // 返回半成品是安全的，递归方只做键解析（查列/主键），不读取导航集合
             if (buildingMetadata != null && buildingMetadata.TryGetValue(entityType, out var building))
                 return building;

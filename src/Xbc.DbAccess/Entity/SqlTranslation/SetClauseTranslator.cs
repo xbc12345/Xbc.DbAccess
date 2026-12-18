@@ -23,9 +23,6 @@ namespace Xbc.DbAccess.Entity
         /// </returns>
         public static List<(ColumnMetadata Column, object Value)> Translate(LambdaExpression assignment, EntityMetadata metadata)
         {
-            Guard.ThrowIfNull(assignment, nameof(assignment));
-            Guard.ThrowIfNull(metadata, nameof(metadata));
-
             if (assignment.Parameters.Count != 1)
                 throw new NotSupportedException($"SET 赋值表达式只支持一个参数，实际包含 {assignment.Parameters.Count} 个。");
 

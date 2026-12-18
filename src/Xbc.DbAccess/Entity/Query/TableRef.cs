@@ -40,9 +40,6 @@ namespace Xbc.DbAccess.Entity
             List<string> quotedColumns,
             List<(string Fragment, DbParameter[] Parameters)> whereFragments = null)
         {
-            Guard.ThrowIfNullOrWhiteSpace(quotedTableName, nameof(quotedTableName));
-            Guard.ThrowIfNullOrEmpty(quotedColumns, nameof(quotedColumns));
-
             QuotedTableName = quotedTableName;
             this.quotedColumns = new List<string>(quotedColumns);
 
@@ -117,8 +114,6 @@ namespace Xbc.DbAccess.Entity
             string orderBy = null,
             string additionalWhereFragment = null)
         {
-            Guard.ThrowIfNull(sqlBuilder, nameof(sqlBuilder));
-
             var columns = selectExpression != null ? new List<string> { selectExpression } : quotedColumns;
             return sqlBuilder.BuildSelectSql(QuotedTableName, columns, MergeWhereClause(additionalWhereFragment), orderBy, distinct);
         }

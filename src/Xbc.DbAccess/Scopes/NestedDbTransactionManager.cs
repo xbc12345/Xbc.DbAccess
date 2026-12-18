@@ -130,7 +130,6 @@ namespace Xbc.DbAccess
         /// <param name="cancellationToken">取消令牌。</param>
         public async Task<DbTransaction> BeginTransactionAsync(DbConnection connection, Guid scopeId, IsolationLevel isolationLevel = IsolationLevel.Unspecified, CancellationToken cancellationToken = default)
         {
-            Guard.ThrowIfNull(connection, nameof(connection));
             ThrowIfDisposed();
 
             using (await syncLock.LockAsync(cancellationToken).ConfigureAwait(false))

@@ -15,8 +15,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="expression">待剥离表达式。</param>
         public static Expression StripConversions(this Expression expression)
         {
-            Guard.ThrowIfNull(expression, nameof(expression));
-
             var current = expression;
             while (current.NodeType == ExpressionType.Convert
                 || current.NodeType == ExpressionType.ConvertChecked
@@ -35,8 +33,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="unwrapped">解包结果，命中时为内层表达式，未命中时为原表达式。</param>
         public static bool TryUnwrapNullableValue(this Expression expression, out Expression unwrapped)
         {
-            Guard.ThrowIfNull(expression, nameof(expression));
-
             if (expression is MemberExpression member
                 && member.Member.Name == "Value"
                 && Nullable.GetUnderlyingType(member.Member.DeclaringType) != null)
@@ -55,8 +51,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="expression">待求值表达式。</param>
         public static object Evaluate(this Expression expression)
         {
-            Guard.ThrowIfNull(expression, nameof(expression));
-
             // DynamicInvoke 在 .NET Framework 上会把用户代码抛出的异常包装为 TargetInvocationException，解包还原原始异常
             try
             {
@@ -76,9 +70,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="right">右表达式。</param>
         public static Expression<Func<T, bool>> AndAlso<T>(this Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)
         {
-            Guard.ThrowIfNull(left, nameof(left));
-            Guard.ThrowIfNull(right, nameof(right));
-
             return Combine(left, right, Expression.AndAlso);
         }
 
@@ -89,9 +80,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="right">右表达式。</param>
         public static Expression<Func<T, bool>> OrElse<T>(this Expression<Func<T, bool>> left, Expression<Func<T, bool>> right)
         {
-            Guard.ThrowIfNull(left, nameof(left));
-            Guard.ThrowIfNull(right, nameof(right));
-
             return Combine(left, right, Expression.OrElse);
         }
 
@@ -101,8 +89,6 @@ namespace Xbc.DbAccess.Entity
         /// <param name="predicate">原表达式。</param>
         public static Expression<Func<T, bool>> Not<T>(this Expression<Func<T, bool>> predicate)
         {
-            Guard.ThrowIfNull(predicate, nameof(predicate));
-
             var body = Expression.Not(predicate.Body);
             return Expression.Lambda<Func<T, bool>>(body, predicate.Parameters);
         }

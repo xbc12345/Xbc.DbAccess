@@ -3,7 +3,7 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 为 <see cref="IDbAccess"/> 提供可复用命令租约的创建扩展。
     /// </summary>
-    public static class ReusableCommandExtensions
+    public static class DbAccessReusableCommandExtensions
     {
         /// <summary>
         /// 创建可复用命令租约，供重复执行 SQL 时复用命令对象与参数组。

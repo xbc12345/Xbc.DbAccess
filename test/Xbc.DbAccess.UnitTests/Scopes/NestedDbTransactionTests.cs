@@ -68,32 +68,6 @@ namespace Xbc.DbAccess.UnitTests.Transactions
         #region 子事务构造函数测试
 
         [Fact]
-        public void Constructor_Child_NullParentTransaction_ThrowsArgumentNullException()
-        {
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransaction(null!, "SAVEPOINT_1", _mockSavepointDialect.Object, Guid.NewGuid()));
-        }
-
-        [Fact]
-        public void Constructor_Child_NullSavepointName_ThrowsArgumentNullException()
-        {
-            var rootTransaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
-
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransaction(rootTransaction, null!, _mockSavepointDialect.Object, Guid.NewGuid()));
-
-            rootTransaction.Dispose();
-        }
-
-        [Fact]
-        public void Constructor_Child_NullSavepointStrategy_ThrowsArgumentNullException()
-        {
-            var rootTransaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());
-
-            _ = Assert.Throws<ArgumentNullException>(() => new NestedDbTransaction(rootTransaction, "SAVEPOINT_1", null!, Guid.NewGuid()));
-
-            rootTransaction.Dispose();
-        }
-
-        [Fact]
         public void Constructor_Child_ValidParameters_CreatesTransaction()
         {
             var rootTransaction = new NestedDbTransaction(_mockInnerTransaction.Object, _mockInnerConnection, true, Guid.NewGuid());

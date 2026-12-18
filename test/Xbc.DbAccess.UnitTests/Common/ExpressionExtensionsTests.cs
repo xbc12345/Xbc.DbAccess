@@ -28,24 +28,6 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         [Fact]
-        public void AndAlso_LeftNull_ThrowsArgumentNullException()
-        {
-            Expression<Func<TestClass, bool>> right = x => x.Value > 0;
-
-            Assert.Throws<ArgumentNullException>(() =>
-                ExpressionExtensions.AndAlso<TestClass>(null, right));
-        }
-
-        [Fact]
-        public void AndAlso_RightNull_ThrowsArgumentNullException()
-        {
-            Expression<Func<TestClass, bool>> left = x => x.Value > 0;
-
-            Assert.Throws<ArgumentNullException>(() =>
-                left.AndAlso(null));
-        }
-
-        [Fact]
         public void AndAlso_MultipleConditions_CombinesCorrectly()
         {
             Expression<Func<TestClass, bool>> condition1 = x => x.Value > 0;
@@ -81,24 +63,6 @@ namespace Xbc.DbAccess.UnitTests.Common
         }
 
         [Fact]
-        public void OrElse_LeftNull_ThrowsArgumentNullException()
-        {
-            Expression<Func<TestClass, bool>> right = x => x.Value > 0;
-
-            Assert.Throws<ArgumentNullException>(() =>
-                ExpressionExtensions.OrElse<TestClass>(null, right));
-        }
-
-        [Fact]
-        public void OrElse_RightNull_ThrowsArgumentNullException()
-        {
-            Expression<Func<TestClass, bool>> left = x => x.Value > 0;
-
-            Assert.Throws<ArgumentNullException>(() =>
-                left.OrElse(null));
-        }
-
-        [Fact]
         public void OrElse_MultipleConditions_CombinesCorrectly()
         {
             Expression<Func<TestClass, bool>> condition1 = x => x.Value < 0;
@@ -131,13 +95,6 @@ namespace Xbc.DbAccess.UnitTests.Common
             Assert.False(func(new TestClass { Value = 1 }));
             Assert.True(func(new TestClass { Value = -1 }));
             Assert.True(func(new TestClass { Value = 0 }));
-        }
-
-        [Fact]
-        public void Not_NullPredicate_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() =>
-                ExpressionExtensions.Not<TestClass>(null));
         }
 
         [Fact]

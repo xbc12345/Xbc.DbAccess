@@ -21,8 +21,6 @@ namespace Xbc.DbAccess
         /// <param name="registrations">命名数据库访问工厂注册项集合（通常由 DI 容器注入），不可为 null。</param>
         public DbAccessFactoryRegistry(IEnumerable<NamedDbAccessFactoryRegistration> registrations)
         {
-            Guard.ThrowIfNull(registrations, nameof(registrations));
-
             foreach (var registration in registrations)
             {
                 if (registration == null)
@@ -36,9 +34,6 @@ namespace Xbc.DbAccess
         /// <inheritdoc />
         public void Register(string name, IDbAccessFactory factory)
         {
-            Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
-            Guard.ThrowIfNull(factory, nameof(factory));
-
             if (!factories.TryAdd(name, factory))
                 throw new InvalidOperationException($"已存在同名的数据库访问工厂: {name}。");
         }
@@ -46,8 +41,6 @@ namespace Xbc.DbAccess
         /// <inheritdoc />
         public IDbAccessFactory GetFactory(string name)
         {
-            Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
-
             if (factories.TryGetValue(name, out var factory))
             {
                 // 已释放的工厂提前抛出明确异常，避免实例延迟到首次执行才抛 ObjectDisposedException
