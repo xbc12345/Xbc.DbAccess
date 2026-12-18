@@ -31,7 +31,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         public override void Dispose()
         {
             // 恢复全局默认状态（含“已配置”标志，保证自动接入类测试从干净状态开始），避免影响其他测试
-            DbAccessDiagnosticLog.SlowQueryThreshold = null;
+            DbAccessDiagnostics.Options.SlowQueryThreshold = null;
             DbAccessDiagnosticLog.ResetForTest();
             base.Dispose();
         }
@@ -39,7 +39,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 阈值未设置时不输出慢查询告警()
         {
-            DbAccessDiagnosticLog.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMinutes(1));
+            DbAccessDiagnostics.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMinutes(1));
 
             Assert.Empty(logger.Entries);
         }
@@ -47,9 +47,9 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 耗时低于阈值时不输出慢查询告警()
         {
-            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+            DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
-            DbAccessDiagnosticLog.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMilliseconds(100));
+            DbAccessDiagnostics.WarnIfSlowQuery("ExecuteNonQueryAsync", "SELECT 1", TimeSpan.FromMilliseconds(100));
 
             Assert.Empty(logger.Entries);
         }
@@ -57,13 +57,13 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public void 耗时达到阈值时输出含操作名SQL与耗时的告警()
         {
-            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+            DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
-            DbAccessDiagnosticLog.WarnIfSlowQuery("ExecuteScalarAsync", "SELECT COUNT(*) FROM TestUsers", TimeSpan.FromSeconds(2));
+            DbAccessDiagnostics.WarnIfSlowQuery("ExecuteScalarAsync", "SELECT COUNT(*) FROM TestUsers", TimeSpan.FromSeconds(2));
 
             var entry = Assert.Single(logger.Entries);
             Assert.Equal(LogLevel.Warning, entry.Level);
-            Assert.Contains("[DbAccessDiagnosticLog]", entry.Message);
+            Assert.Contains("[DbAccessDiagnostics]", entry.Message);
             Assert.Contains("ExecuteScalarAsync", entry.Message);
             Assert.Contains("SELECT COUNT(*) FROM TestUsers", entry.Message);
             Assert.Contains("2000", entry.Message);
@@ -72,7 +72,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         [Fact]
         public async Task 执行SQL耗时达到阈值时经ILogger输出慢查询告警()
         {
-            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.Zero;// 阈值为零，所有执行均告警
+            DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.Zero;// 阈值为零，所有执行均告警
 
             await DbAccess.ExecuteScalarAsync("SELECT COUNT(*) FROM TestUsers");
 
@@ -133,19 +133,19 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         [Fact]
-        public void AddDbAccessMetrics解析工厂时应用慢查询阈值()
+        public void AddDbAccessDiagnostics解析工厂时应用慢查询阈值()
         {
-            DbAccessDiagnosticLog.SlowQueryThreshold = null;
+            DbAccessDiagnostics.Options.SlowQueryThreshold = null;
 
             var services = new ServiceCollection()
-                .AddDbAccessMetrics(o => o.SlowQueryThreshold = TimeSpan.FromMilliseconds(500))
+                .AddDbAccessDiagnostics(o => o.SlowQueryThreshold = TimeSpan.FromMilliseconds(500))
                 .AddDbAccess(Factory);
             using (var provider = services.BuildServiceProvider())
             {
                 provider.GetRequiredService<IDbAccessFactory>();
             }
 
-            Assert.Equal(TimeSpan.FromMilliseconds(500), DbAccessDiagnosticLog.SlowQueryThreshold);
+            Assert.Equal(TimeSpan.FromMilliseconds(500), DbAccessDiagnostics.Options.SlowQueryThreshold);
         }
 
         [Fact]

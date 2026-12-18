@@ -40,7 +40,7 @@ namespace DiagnosticsExample
             DbAccessDiagnosticLog.Configure(loggerFactory);
 
             // 慢查询告警阈值（DI 场景经 AddDbAccessMetrics 配置）
-            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromMilliseconds(10);
+            DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromMilliseconds(10);
 
             var dbFileName = $"diagnostics_logging_{Guid.NewGuid()}.db";
             try
@@ -123,18 +123,15 @@ namespace DiagnosticsExample
                 {
                     options.ConnectionString = $"Data Source={dbFileName}";
 
-                    // 泄漏追踪前提：启用连接追踪 + 统计
+                    // 泄漏追踪前提：启用连接追踪 + 统计（RecordStackTrace 记录借出堆栈，定位泄漏源头）
                     options.EnableStatistics = true;
-                    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-                    {
-                        Enabled = true,
-                        RecordStackTrace = true,   // 记录借出堆栈，定位泄漏源头
-
-                        // 阈值调小便于演示（生产环境保持默认 5/10 分钟）
-                        PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(1),
-                        CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(2)
-                    };
+                    options.EnableConnectionTracking = true;
+                    options.RecordStackTrace = true;
                 });
+
+                // 阈值调小便于演示（生产环境保持默认 5/10 分钟），非 DI 场景直接赋值静态阈值
+                DbAccessDiagnostics.Options.PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(1);
+                DbAccessDiagnostics.Options.CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(2);
 
                 using var db = factory.Create();
 
@@ -146,7 +143,7 @@ namespace DiagnosticsExample
                 await Task.Delay(TimeSpan.FromSeconds(2.5));
 
                 // 查询全部工厂的泄漏快照（无状态查询，可由 HostedService 定时巡检接入告警）
-                IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+                IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessDiagnostics.GetLeakedConnections();
                 Console.WriteLine($"   泄漏连接快照: {leaks.Count} 条");
                 foreach (var leak in leaks)
                 {

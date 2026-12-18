@@ -23,7 +23,7 @@
 | 日志 | `ILoggerFactory`（类别 `Xbc.DbAccess`） | 内部 Warn/Error、慢查询告警 | `AddDbAccess` 自动接入或 `DbAccessDiagnosticLog.Configure` |
 | 指标 | `Meter`（名称 `Xbc.DbAccess`） | SQL 耗时/次数、连接池水位、泄漏仪表 | OpenTelemetry 指标订阅 |
 | 链路 | `ActivitySource`（名称 `Xbc.DbAccess`） | 慢 SQL 定位、分布式追踪串联 | OpenTelemetry Tracing 订阅 |
-| 连接追踪 | 每工厂的连接追踪器 | 泄漏连接定位（含获取堆栈） | `ConnectionTrackingOptions` |
+| 连接追踪 | 每工厂的连接追踪器 | 泄漏连接定位（含获取堆栈） | `EnableConnectionTracking` |
 
 指标与链路遵循 OpenTelemetry 语义约定（`db.system.name` / `db.operation.name` / `db.query.text` / `error.type` 等），可直接接入 OTel 生态。
 
@@ -54,7 +54,7 @@ builder.Services.AddSqliteDbAccess(connectionString);   // 诊断在首次解析
 using Xbc.DbAccess.Diagnostics;
 
 // 慢查询告警阈值
-DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 
 // 配置日志工厂（传 null 停止输出）
 DbAccessDiagnosticLog.Configure(loggerFactory);
@@ -75,7 +75,7 @@ builder.Logging.AddFilter("Xbc.DbAccess", LogLevel.Warning);
 `SlowQueryThreshold` 设置后，SQL 执行耗时达到阈值时输出 Warn 日志，内容包含操作名、SQL 文本（参数化占位符形式，不含参数值）与耗时：
 
 ```csharp
-DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 // 达到阈值时的输出示例：
 // warn: Xbc.DbAccess[0]
 //       SQL 执行耗时 1203.45ms，达到慢查询阈值 1000ms：ExecuteNonQueryAsync SELECT * FROM ...
@@ -144,21 +144,15 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
 
     // 启用连接追踪与统计（泄漏查询的前提）
     options.EnableStatistics = true;
-    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-    {
-        Enabled = true,               // 启用连接追踪
-        RecordStackTrace = true,      // 记录获取连接时的堆栈（定位泄漏源头的关键）
-                                      // 泄漏阈值（沿用默认值时无需设置）
-        PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(5),    // 可能泄漏
-        CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(10)    // 严重泄漏
-    };
+    options.EnableConnectionTracking = true;
+    options.RecordStackTrace = true;   // 记录获取连接时的堆栈（定位泄漏源头的关键）
 });
 ```
 
 **查询当前泄漏快照**（跨所有工厂，无状态查询）：
 
 ```csharp
-IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+IReadOnlyList<LeakedConnectionInfo> leaks = DbAccessDiagnostics.GetLeakedConnections();
 
 foreach (var leak in leaks)
 {
@@ -181,7 +175,7 @@ public sealed class LeakMonitorService(IServiceScopeFactory scopeFactory) : Back
     {
         while (!ct.IsCancellationRequested)
         {
-            var critical = DbAccessConnectionDiagnostics.GetLeakedConnections()
+            var critical = DbAccessDiagnostics.GetLeakedConnections()
                 .Where(l => l.IsCritical)
                 .ToList();
 
@@ -196,7 +190,7 @@ public sealed class LeakMonitorService(IServiceScopeFactory scopeFactory) : Back
 }
 ```
 
-> **注意**：`GetLeakedConnections` 只统计已启用连接追踪与统计（`ConnectionTrackingOptions.Enabled` + `EnableStatistics`）的工厂；未启用的工厂不参与泄漏判定。
+> **注意**：`GetLeakedConnections` 只统计已启用连接追踪与统计（`EnableConnectionTracking` + `EnableStatistics`）的工厂；未启用的工厂不参与泄漏判定。
 
 ## 8. 连接统计
 
@@ -224,7 +218,7 @@ using Xbc.DbAccess.Sqlite;
 // ---- 启动期配置 ----
 
 // 指标选项（DI 场景经 AddDbAccessMetrics；此处为手动形态）
-DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromSeconds(1);
+DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromSeconds(1);
 DbAccessDiagnosticLog.Configure(loggerFactory);
 
 // 泄漏追踪需要显式开启
@@ -232,11 +226,8 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
 {
     options.ConnectionString = "Data Source=app.db";
     options.EnableStatistics = true;
-    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-    {
-        Enabled = true,
-        RecordStackTrace = true
-    };
+    options.EnableConnectionTracking = true;
+    options.RecordStackTrace = true;
 });
 
 // ---- 运行期观测 ----
@@ -246,7 +237,7 @@ var stats = factory.ConnectionManager.GetStatistics();
 Console.WriteLine($"总请求 {stats.TotalRequests}，活动连接 {stats.AliveConnections}");
 
 // 泄漏快照巡检
-var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+var leaks = DbAccessDiagnostics.GetLeakedConnections();
 foreach (var leak in leaks.Where(l => l.IsCritical))
 {
     Console.WriteLine($"严重泄漏：{leak.TrackingInfo.ConnectionId}，堆栈：{leak.TrackingInfo.AcquireStackTrace}");

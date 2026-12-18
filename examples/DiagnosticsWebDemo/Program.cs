@@ -73,7 +73,7 @@ app.Lifetime.ApplicationStarted.Register(() =>
 DbAccessDiagnosticLog.Configure(app.Services.GetRequiredService<ILoggerFactory>());
 
 // 3. 慢查询告警阈值（演示调低；生产环境按需配置）
-DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.FromMilliseconds(200);
+DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.FromMilliseconds(200);
 
 // 4. MeterListener 本地聚合：把库内 OTel 指标聚合成快照供 UI 展示
 //    （仅订阅 Xbc.DbAccess 的耗时/次数 instrument，按 error.type 维度分别累计）
@@ -133,11 +133,8 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
 {
     options.ConnectionString = $"Data Source={dbFile}";
     options.EnableStatistics = true;
-    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-    {
-        Enabled = true,
-        RecordStackTrace = true
-    };
+    options.EnableConnectionTracking = true;
+    options.RecordStackTrace = true;   // 记录借出堆栈定位泄漏源头
 
     // 启用内建进程内连接池；MaxPoolSize=2、等待超时 500ms 便于制造池满/耗尽场景（生产按负载配置）
     options.PoolOptions = new DbConnectionPoolOptions
@@ -147,10 +144,11 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
         MaxPoolSize = DemoMaxPoolSize,
         ConnectionWaitTimeout = TimeSpan.FromMilliseconds(500)
     };
-
-    options.ConnectionTrackingOptions.PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(3);
-    options.ConnectionTrackingOptions.CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(6);
 });
+
+// 泄漏分级阈值调小便于演示（生产保持默认 5/10 分钟），非 DI 场景直接赋值静态阈值
+DbAccessDiagnostics.Options.PossibleLeakHoldTimeThreshold = TimeSpan.FromSeconds(3);
+DbAccessDiagnostics.Options.CriticalLeakHoldTimeThreshold = TimeSpan.FromSeconds(6);
 
 // 建表 + 种子数据：走独立工厂（不启用统计与池化），启动期的 7 次 SQL 借出不计入主工厂池统计，仪表盘从 0 开始
 var seedFactory = SqliteAccessFactory.CreateSqliteFactory(options => options.ConnectionString = $"Data Source={dbFile}");
@@ -227,7 +225,7 @@ static string FirstBorrowerFrame(string stackTrace)
 app.MapGet("/api/snapshot", () =>
 {
     var stats = factory.ConnectionManager.GetStatistics();
-    var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+    var leaks = DbAccessDiagnostics.GetLeakedConnections();
 
     // 池耗尽计数在内建池具体统计类上（接口未暴露）；池化下补充命中率/空闲数/借出中数
     var pooledStats = stats as PoolingDbConnectionStatistics;

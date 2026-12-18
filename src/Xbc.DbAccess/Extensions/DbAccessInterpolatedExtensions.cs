@@ -5,122 +5,92 @@ using System.Text;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展：插值占位符一律转为参数，值永不进入 SQL 文本。
-    /// <para>调用点必须内联 $" 书写；插值占位符只能是值（标量/集合/null，集合自动展开为 IN 参数列表），不能落在 SQL 字符串字面量内，也不能承载列名/表名等标识符语义。</para>
+    /// 为 <see cref="IDbAccess"/> 提供 FormattableString 插值参数化执行扩展，插值占位符一律转为参数，值永不进入 SQL 文本。
+    /// <para>插值 SQL 必须以 $"..." 字面量在调用处直接书写，占位符只能是值（标量/集合/null，集合自动展开为 IN 参数列表），不能落在 SQL 字符串字面量内，也不能承载列名/表名等标识符。</para>
     /// </summary>
     public static class DbAccessInterpolatedExtensions
     {
-        /// <summary>插值参数基名：占位符编号以此为前缀（fs_0、fs_1…），经方言 ParameterBuilder 补齐前缀后写入 SQL 骨架。</summary>
+        /// <summary>
+        /// 占位符编号以此为前缀（fs_0、fs_1…），经方言 ParameterBuilder 补齐前缀后写入 SQL 骨架。
+        /// </summary>
         private const string InterpolatedParameterBaseName = "fs";
 
-        #region ExecuteXxx
         /// <summary>
-        /// 执行插值参数化的非查询 SQL，返回受影响的行数。
+        /// 执行插值参数化的非查询 SQL 语句，返回受影响的行数。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值占位符转为参数）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<int> ExecuteNonQueryInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNull(interpolatedSql, nameof(interpolatedSql));
 
-            var (sql, parameters) = BuildInterpolated(dbAccess, interpolatedSql);
-            return dbAccess.ExecuteNonQueryAsync(sql, parameters, cancellationToken);
+            var (sql, placeholderValues) = ResolveInterpolatedSql(dbAccess, interpolatedSql);
+            return dbAccess.ExecuteNonQueryAsync(sql, placeholderValues, cancellationToken);
         }
 
         /// <summary>
-        /// 执行插值参数化的查询 SQL，返回结果集中第一行第一列的值。
+        /// 执行插值参数化的查询 SQL 语句，返回结果集中的第一行第一列。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值占位符转为参数）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<object> ExecuteScalarInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNull(interpolatedSql, nameof(interpolatedSql));
 
-            var (sql, parameters) = BuildInterpolated(dbAccess, interpolatedSql);
-            return dbAccess.ExecuteScalarAsync(sql, parameters, cancellationToken);
+            var (sql, placeholderValues) = ResolveInterpolatedSql(dbAccess, interpolatedSql);
+            return dbAccess.ExecuteScalarAsync(sql, placeholderValues, cancellationToken);
         }
 
         /// <summary>
-        /// 执行插值参数化的查询 SQL，返回结果集中第一行第一列的值并转换为指定类型。
+        /// 执行插值参数化的查询 SQL 语句，返回结果集中的第一行第一列并转换为指定的类型。
         /// </summary>
-        /// <typeparam name="T">返回值类型。</typeparam>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值占位符转为参数）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static async Task<T> ExecuteScalarInterpolatedAsync<T>(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNull(interpolatedSql, nameof(interpolatedSql));
 
-            var (sql, parameters) = BuildInterpolated(dbAccess, interpolatedSql);
-            return await dbAccess.ExecuteScalarAsync<T>(sql, parameters, cancellationToken).ConfigureAwait(false);
+            var (sql, placeholderValues) = ResolveInterpolatedSql(dbAccess, interpolatedSql);
+            return await dbAccess.ExecuteScalarAsync<T>(sql, placeholderValues, cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
-        /// 执行插值参数化的查询 SQL，返回 <see cref="DbDataReader"/> 实例。
+        /// 执行插值参数化的查询 SQL 语句，返回 <see cref="DbDataReader"/>。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值占位符转为参数）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<DbDataReader> ExecuteReaderInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNull(interpolatedSql, nameof(interpolatedSql));
 
-            var (sql, parameters) = BuildInterpolated(dbAccess, interpolatedSql);
-            return dbAccess.ExecuteReaderAsync(sql, parameters, cancellationToken);
+            var (sql, placeholderValues) = ResolveInterpolatedSql(dbAccess, interpolatedSql);
+            return dbAccess.ExecuteReaderAsync(sql, placeholderValues, cancellationToken);
         }
 
         /// <summary>
-        /// 执行插值参数化的查询 SQL，返回 <see cref="DataSet"/> 实例。
+        /// 执行插值参数化的查询 SQL 语句，返回 <see cref="DataSet"/>。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="interpolatedSql">插值 SQL（调用点内联 $"" 书写，插值占位符转为参数）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<DataSet> ExecuteDataSetInterpolatedAsync(this IDbAccess dbAccess, FormattableString interpolatedSql, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNull(interpolatedSql, nameof(interpolatedSql));
 
-            var (sql, parameters) = BuildInterpolated(dbAccess, interpolatedSql);
-            return dbAccess.ExecuteDataSetAsync(sql, parameters, cancellationToken);
+            var (sql, placeholderValues) = ResolveInterpolatedSql(dbAccess, interpolatedSql);
+            return dbAccess.ExecuteDataSetAsync(sql, placeholderValues, cancellationToken);
         }
-        #endregion
 
-        #region 骨架解析与参数构建
         /// <summary>
-        /// 解析插值 SQL 骨架：Format 中的 <c>{N}</c> 占位符替换为方言前缀参数名（fs_N），占位符值编入参数字典，
-        /// 返回的字典经 <see cref="DbParameterConversionExtensions.ConvertToDbParameters"/> 现有管道转换
-        /// （名称清洗、方言前缀、集合展开为 IN 参数列表均复用既有机制）。
-        /// <para>Format 是 FormattableString 的转义骨架：源码字面花括号在骨架中只会以 <c>{{</c> 与 <c>}}</c>
-        /// 的转义形式出现，即骨架中未转义的 <c>{N}</c> 必定是占位符（含 JSON 字面量的
-        /// <c>{{"a":1}}</c> 不会被误判），花括号解析无需 SQL 词法参与；但 SQL 引号仍是源码原文，
-        /// 占位符是否落在字面量内须经引用状态机判定（字面量内的占位符显式拒绝）。</para>
+        /// 把 <see cref="FormattableString.Format"/> 中的 <c>{N}</c> 占位符替换为方言前缀参数名（fs_N），返回 SQL 文本与占位符值字典（无占位符时为 null）。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口（取方言参数构建器的前缀约定）。</param>
-        /// <param name="interpolatedSql">插值 SQL。</param>
-        /// <returns>替换后的 SQL 文本与参数字典（无占位符时字典为 null）。</returns>
-        internal static (string Sql, Dictionary<string, object> Parameters) BuildInterpolated(IDbAccess dbAccess, FormattableString interpolatedSql)
+        internal static (string Sql, Dictionary<string, object> PlaceholderValues) ResolveInterpolatedSql(IDbAccess dbAccess, FormattableString interpolatedSql)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
             Guard.ThrowIfNull(interpolatedSql, nameof(interpolatedSql));
 
-            var format = interpolatedSql.Format;
             var args = interpolatedSql.GetArguments();
-
-            // 无占位符：ToString 即最终文本，string.Format 语义下 {{ 与 }} 转义仍会还原（0 参时无值可格式化，
-            // 文化无关），转义语义委托 BCL 不维护手写扫描器；代价仅一次字符串分配，对 SQL 执行量级可忽略
             if (args.Length == 0)
                 return (interpolatedSql.ToString(), null);
 
-            var parameterBuilder = dbAccess.ProviderFactory.ParameterBuilder;
+            var format = interpolatedSql.Format;
             var sb = new StringBuilder(format.Length + args.Length * 8);
-            var parameters = new Dictionary<string, object>(args.Length);
-            char quote = '\0';// 当前所在引用类型：'\0'=引用外；'\''/"'/`'=对应引用内
+            var placeholderValues = new Dictionary<string, object>(args.Length);
+            char quote = '\0';// 引用状态跨循环维护（SQL 引号是源码原文，不像花括号被编译器转义）：'\0' = 引用外；'\''/"'/`' = 对应引用内
 
             var i = 0;
             while (i < format.Length)
@@ -128,7 +98,8 @@ namespace Xbc.DbAccess
                 var c = format[i];
 
                 // {{ 与 }} 是 FormattableString 骨架级转义（编译器对源码字面花括号的编码），与 SQL 引用无关，
-                // 字面量内同样必须反转义（如 JSON 字面量 '{{"a":1}}' 应还原为 {"a":1}），故先于引用状态处理
+                // 字面量内同样必须反转义（如 JSON 字面量 '{{"a":1}}' 应还原为 {"a":1}），故先于引用状态处理；
+                // 正因字面花括号只会以转义形式出现，骨架中未转义的 {N} 必定是占位符，花括号解析无需 SQL 词法参与
                 if (c == '{' && i + 1 < format.Length && format[i + 1] == '{')
                 {
                     sb.Append('{');
@@ -145,15 +116,13 @@ namespace Xbc.DbAccess
 
                 if (c == '{')
                 {
-                    // 占位符必须位于引用外：参数引用写入字面量不会绑定值（'%@fs_0%' 是普通文本而非参数），
-                    // 静默错数据不可接受，显式拒绝并引导把含通配符的整个模式作为占位符值
+                    // 占位符必须位于引用外：引用内的参数引用不会绑定值（'%@fs_0%' 是普通文本而非参数）
                     if (quote != '\0')
-                        throw new NotSupportedException($"插值占位符位于 SQL 字符串字面量内，参数引用无法在字面量内生效。请把整个字面量（含 % 等通配符）作为插值值，如 \"... LIKE " + "{pattern}" + "\"（通配符并入值）。");
+                        throw new NotSupportedException($"插值占位符不能位于 SQL 字符串字面量内，请把整个字面量作为插值值，如 \"... LIKE " + "{pattern}" + "\"（通配符并入值）。");
 
                     // {N} / {N,align} / {N:format} → 参数占位符（对齐与格式说明符无参数化语义，只跳过不参与文本）
                     var scan = i + 1;
                     var numberStart = scan;
-
                     while (scan < format.Length && char.IsDigit(format[scan]))
                     {
                         scan++;
@@ -168,15 +137,15 @@ namespace Xbc.DbAccess
                     }
 
                     var numberText = format.Substring(numberStart, scan - numberStart);
-                    if (!int.TryParse(numberText, out var holeNumber))
+                    if (!int.TryParse(numberText, out var placeholderIndex))
                         throw new ArgumentException($"插值占位符编号 '{numberText}' 超出 32 位整数范围，插值 SQL 非法。", nameof(interpolatedSql));
 
-                    if (holeNumber >= args.Length)
-                        throw new ArgumentException($"插值占位符编号 {holeNumber} 超出提供的值个数（{args.Length}），插值 SQL 非法。", nameof(interpolatedSql));
+                    if (placeholderIndex >= args.Length)
+                        throw new ArgumentException($"插值占位符编号 {placeholderIndex} 超出提供的值个数（{args.Length}），插值 SQL 非法。", nameof(interpolatedSql));
 
-                    var baseName = $"{InterpolatedParameterBaseName}_{holeNumber}";
-                    sb.Append(parameterBuilder.GetParameterName(baseName));
-                    parameters[baseName] = args[holeNumber];
+                    var baseName = $"{InterpolatedParameterBaseName}_{placeholderIndex}";
+                    sb.Append(dbAccess.ProviderFactory.ParameterBuilder.GetParameterName(baseName));
+                    placeholderValues[baseName] = args[placeholderIndex];
 
                     // 跳过对齐/格式说明符段至闭括号（说明符内不含花括号，取首个 } 即闭）
                     while (scan < format.Length && format[scan] != '}')
@@ -185,14 +154,13 @@ namespace Xbc.DbAccess
                     }
 
                     if (scan >= format.Length)
-                        throw new ArgumentException("插值占位符缺少闭花括号，插值 SQL 非法。", nameof(interpolatedSql));
+                        throw new ArgumentException("插值占位符缺少右花括号 '}'，插值 SQL 非法。", nameof(interpolatedSql));
 
                     i = scan + 1;
                     continue;
                 }
 
-                // 引用状态推进（ConsumeQuoteChar 契约：引用打开后任意字符均返回 ≥1 并原样消费，
-                // 引用内的普通字符到此即被拷贝；同引号双写转义一并消费，引用状态由调用方跨循环持有）
+                // 引用状态推进：引用内字符（含引号与双写转义）由 ConsumeQuoteChar 消费拷贝，引用外返回 0 落到下方逐字拷贝
                 var consumed = SqlFormatter.ConsumeQuoteChar(format, i, c, ref quote);
                 if (consumed > 0)
                 {
@@ -205,8 +173,7 @@ namespace Xbc.DbAccess
                 i++;
             }
 
-            return (sb.ToString(), parameters);
+            return (sb.ToString(), placeholderValues);
         }
-        #endregion
     }
 }

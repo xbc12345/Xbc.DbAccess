@@ -122,12 +122,9 @@ namespace Examples
                         MaxPoolSize = 20
                     };
 
-                    // 追踪配置
-                    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-                    {
-                        Enabled = true,
-                        RecordStackTrace = true
-                    };
+                    // 追踪配置（EnableConnectionTracking 启用状态记录，RecordStackTrace 记录借出堆栈）
+                    options.EnableConnectionTracking = true;
+                    options.RecordStackTrace = true;
 
                     // 启用统计
                     options.EnableStatistics = true;

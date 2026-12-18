@@ -12,10 +12,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 执行非查询 SQL 语句，返回受影响的行数。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<int> ExecuteNonQueryAsync(this IDbAccess dbAccess, string sql, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -27,11 +23,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 执行非查询 SQL 语句或存储过程，返回受影响的行数。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句或存储过程名称。</param>
-        /// <param name="commandType">命令类型。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<int> ExecuteNonQueryAsync(this IDbAccess dbAccess, string sql, CommandType commandType, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -43,12 +34,8 @@ namespace Xbc.DbAccess
 
         #region ExecuteScalar
         /// <summary>
-        /// 执行查询 SQL 语句，返回结果集中第一行第一列的值。
+        /// 执行查询 SQL 语句，返回结果集中的第一行第一列。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<object> ExecuteScalarAsync(this IDbAccess dbAccess, string sql, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -58,13 +45,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行查询 SQL 语句或存储过程，返回结果集中第一行第一列的值。
+        /// 执行查询 SQL 语句或存储过程，返回结果集中的第一行第一列。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句或存储过程名称。</param>
-        /// <param name="commandType">命令类型。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<object> ExecuteScalarAsync(this IDbAccess dbAccess, string sql, CommandType commandType, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -74,13 +56,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 执行查询 SQL 语句，返回结果集中第一行第一列的值并转换为指定类型。
+        /// 执行查询 SQL 语句，返回结果集中的第一行第一列并转换为指定的类型。
         /// </summary>
-        /// <typeparam name="T">返回值类型。</typeparam>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static async Task<T> ExecuteScalarAsync<T>(this IDbAccess dbAccess,
             string sql,
             object param = null,
@@ -98,10 +75,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 执行查询 SQL 语句，返回 <see cref="DbDataReader"/>。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<DbDataReader> ExecuteReaderAsync(this IDbAccess dbAccess, string sql, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -113,11 +86,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 执行查询 SQL 语句或存储过程，返回 <see cref="DbDataReader"/>。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句或存储过程名称。</param>
-        /// <param name="commandType">命令类型。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<DbDataReader> ExecuteReaderAsync(this IDbAccess dbAccess, string sql, CommandType commandType, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -131,10 +99,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 执行查询 SQL 语句，返回 <see cref="DataSet"/>。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<DataSet> ExecuteDataSetAsync(this IDbAccess dbAccess, string sql, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -146,11 +110,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 执行查询 SQL 语句或存储过程，返回 <see cref="DataSet"/>。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="sql">SQL 语句或存储过程名称。</param>
-        /// <param name="commandType">命令类型。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
         public static Task<DataSet> ExecuteDataSetAsync(this IDbAccess dbAccess, string sql, CommandType commandType, object param = null, CancellationToken cancellationToken = default)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -162,9 +121,8 @@ namespace Xbc.DbAccess
 
         #region CreateParameters
         /// <summary>
-        /// 创建新的参数集合。
+        /// 创建参数集合。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
         public static DbParameterCollection NewParameters(this IDbAccess dbAccess)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -174,10 +132,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建参数。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="name">参数名。</param>
-        /// <param name="value">参数值。</param>
-        /// <param name="dbType">参数数据库类型。</param>
         public static DbParameter CreateParameter(this IDbAccess dbAccess, string name, object value, DbType? dbType = null)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -187,11 +141,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建参数。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="name">参数名。</param>
-        /// <param name="value">参数值。</param>
-        /// <param name="dbType">参数数据库类型。</param>
-        /// <param name="direction">参数方向。</param>
         public static DbParameter CreateParameter(this IDbAccess dbAccess, string name, object value, DbType? dbType, ParameterDirection direction)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
@@ -201,15 +150,10 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建输出参数。
         /// </summary>
-        /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="name">参数名。</param>
-        /// <param name="dbType">参数数据库类型。</param>
-        /// <param name="direction">参数方向，默认值为 <see cref="ParameterDirection.Output"/>。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的变长字符串/二进制参数使用方言默认长度，定长字符串类型使用 4000。</param>
-        public static DbParameter CreateOutputParameter(this IDbAccess dbAccess, string name, DbType? dbType, ParameterDirection direction = ParameterDirection.Output, int? size = null)
+        public static DbParameter CreateOutputParameter(this IDbAccess dbAccess, string name, DbType? dbType, int? size = null)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
-            return dbAccess.ProviderFactory.ParameterBuilder.CreateParameter(name, DBNull.Value, dbType, direction, size);
+            return dbAccess.ProviderFactory.ParameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.Output, size);
         }
         #endregion
     }

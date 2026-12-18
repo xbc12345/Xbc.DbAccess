@@ -35,7 +35,7 @@ namespace Xbc.DbAccess.UnitTests
         {
             await dbAccess.ExecuteNonQueryAsync("CREATE TABLE IF NOT EXISTS RebindProbe (a INTEGER, b INTEGER)");
 
-            var lease = ((DbAccess)dbAccess).CreateReusableCommand();
+            var lease = dbAccess.CreateReusableCommand();
             try
             {
                 // 作用域内连接恒定，命令对象复用（重绑热路径的前提）
@@ -73,7 +73,7 @@ namespace Xbc.DbAccess.UnitTests
         {
             await dbAccess.ExecuteNonQueryAsync("CREATE TABLE IF NOT EXISTS RebindProbe (a INTEGER, b INTEGER)");
 
-            var lease = ((DbAccess)dbAccess).CreateReusableCommand();
+            var lease = dbAccess.CreateReusableCommand();
             try
             {
                 // 作用域内连接恒定，命令对象复用（值重绑热路径生效前提）

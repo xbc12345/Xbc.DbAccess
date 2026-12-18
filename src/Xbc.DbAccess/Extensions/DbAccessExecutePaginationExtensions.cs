@@ -4,7 +4,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供分页查询扩展方法，返回 <see cref="DbDataReader"/> 或 <see cref="DataSet"/>。
+    /// 为 <see cref="IDbAccess"/> 提供分页查询扩展方法，返回 <see cref="DbDataReader"/> 或 <see cref="DataSet"/>，执行参数支持匿名对象、字典或 DbParameter 集合。
     /// </summary>
     public static class DbAccessExecutePaginationExtensions
     {
@@ -12,11 +12,11 @@ namespace Xbc.DbAccess
         /// 执行分页查询 SQL 语句，返回 <see cref="DbDataReader"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="querySql">查询 SQL 语句。</param>
-        /// <param name="pageIndex">页码（从 1 开始）。</param>
+        /// <param name="querySql">查询 SQL 语句，不得包含 ORDER BY，排序由 <paramref name="orderBy"/> 参数传入。</param>
+        /// <param name="pageIndex">页码，从 1 开始。</param>
         /// <param name="pageSize">每页记录数。</param>
-        /// <param name="orderBy">排序字段。直接拼接进 SQL，禁止拼接用户输入，防止 SQL 注入。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
+        /// <param name="orderBy">排序字段。</param>
+        /// <param name="param">参数。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         public static async Task<DbDataReader> ExecuteReaderWithPaginationAsync(this IDbAccess dbAccess,
             string querySql,
@@ -38,11 +38,11 @@ namespace Xbc.DbAccess
         /// 执行分页查询 SQL 语句，返回 <see cref="DataSet"/>。
         /// </summary>
         /// <param name="dbAccess">数据库访问接口。</param>
-        /// <param name="querySql">查询 SQL 语句。</param>
-        /// <param name="pageIndex">页码（从 1 开始）。</param>
+        /// <param name="querySql">查询 SQL 语句，不得包含 ORDER BY，排序由 <paramref name="orderBy"/> 参数传入。</param>
+        /// <param name="pageIndex">页码，从 1 开始。</param>
         /// <param name="pageSize">每页记录数。</param>
-        /// <param name="orderBy">排序字段。直接拼接进 SQL，禁止拼接用户输入，防止 SQL 注入。</param>
-        /// <param name="param">参数（匿名对象、字典或 DbParameter 集合等）。</param>
+        /// <param name="orderBy">排序字段。</param>
+        /// <param name="param">参数。</param>
         /// <param name="cancellationToken">取消令牌。</param>
         public static async Task<DataSet> ExecuteDataSetWithPaginationAsync(this IDbAccess dbAccess,
             string querySql,
@@ -61,7 +61,7 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 校验包裹前提与页码，换算为行窗口后交由 <see cref="IWindowSqlBuilder.BuildWindowSql"/> 构建分页 SQL。
+        /// 校验分页参数，换算行窗口后交由 <see cref="IWindowSqlBuilder.BuildWindowSql"/> 构建分页 SQL。
         /// </summary>
         private static async Task<string> BuildPageWindowSqlAsync(IDbAccess dbAccess,
             string querySql,
@@ -73,9 +73,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNegativeOrZero(pageSize, nameof(pageSize));
             Guard.ThrowIfNullOrWhiteSpace(orderBy, nameof(orderBy));
 
-            // 契约（裸 SQL 信任边界，调用者保证）：querySql 不得包含顶层 ORDER BY，排序由 orderBy 参数传入；
-            // 框架不做词法检测（引用/注释/窗口函数语境判定等同半套 SQL 词法分析）——
-            // 违约后果：SQL Server 报语法错误，MySQL/PostgreSQL/SQLite 静默错页（内层排序被优化器忽略）
+            // querySql 不得包含顶层 ORDER BY（调用者保证，框架不做词法检测），排序由 orderBy 参数传入
             querySql = SqlFormatter.TrimSql(querySql);
 
             // long 计算防 int 溢出生成负数 OFFSET；超出 int.MaxValue 属无效分页参数（SQL 窗口以 int 行计数），按越界抛出

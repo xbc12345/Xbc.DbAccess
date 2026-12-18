@@ -6,7 +6,7 @@ using Xunit;
 namespace Xbc.DbAccess.UnitTests.Diagnostics
 {
     /// <summary>
-    /// 连接泄漏查询（<see cref="DbAccessConnectionDiagnostics.GetLeakedConnections"/>）的判定与快照行为验证。
+    /// 连接泄漏查询（<see cref="DbAccessDiagnostics.GetLeakedConnections"/>）的判定与快照行为验证。
     /// <para>测试工厂启用追踪与统计后会注册到全局连接管理器注册表，与直接操作注册表的测试类串行执行。</para>
     /// </summary>
     [Collection("DbAccessMetricsRegistrySerial")]
@@ -39,7 +39,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         {
             var id = StartTrackedConnection();
 
-            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessDiagnostics.GetLeakedConnections();
 
             Assert.DoesNotContain(leaks, x => x.TrackingInfo.ConnectionId == id);
         }
@@ -86,7 +86,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             Thread.Sleep(40);
             tracker.EndTracking(id);
 
-            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessDiagnostics.GetLeakedConnections();
 
             Assert.DoesNotContain(leaks, x => x.TrackingInfo.ConnectionId == id);
         }
@@ -98,7 +98,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             tracker.MarkRecycled(id);
             Thread.Sleep(40);
 
-            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessDiagnostics.GetLeakedConnections();
 
             Assert.DoesNotContain(leaks, x => x.TrackingInfo.ConnectionId == id);
         }
@@ -133,23 +133,25 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         /// </summary>
         private static LeakedConnectionInfo FindLeak(Guid connectionId)
         {
-            var leak = DbAccessConnectionDiagnostics.GetLeakedConnections()
+            var leak = DbAccessDiagnostics.GetLeakedConnections()
                 .SingleOrDefault(x => x.TrackingInfo.ConnectionId == connectionId);
             Assert.NotNull(leak);
             return leak;
         }
 
         /// <summary>
-        /// 创建启用连接追踪与统计的 SQLite 工厂，泄漏判定阈值可自定义。
+        /// 创建启用连接追踪与统计的 SQLite 工厂，泄漏判定阈值经全局静态快照设置。
         /// </summary>
         private static IDbAccessFactory CreateFactory(TimeSpan possibleThreshold, TimeSpan criticalThreshold)
         {
+            DbAccessDiagnostics.Options.PossibleLeakHoldTimeThreshold = possibleThreshold;
+            DbAccessDiagnostics.Options.CriticalLeakHoldTimeThreshold = criticalThreshold;
             return new SqliteAccessFactory(new DbConnectionOptions
             {
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = true,
                 PoolOptions = { Enabled = false },
-                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true, PossibleLeakHoldTimeThreshold = possibleThreshold, CriticalLeakHoldTimeThreshold = criticalThreshold },
+                EnableConnectionTracking = true, RecordStackTrace = true,
             });
         }
 
@@ -174,7 +176,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                 // 空闲库存与归还连接均不得进入泄漏判定；池内全部连接应处于已回收待复用状态
                 Assert.Equal(3, statistics.IdleConnections);
                 Assert.Empty(manager.ConnectionTracker.FindAll(x => x.IsLeaked(possibleThreshold)));
-                Assert.Empty(DbAccessConnectionDiagnostics.GetLeakedConnections()
+                Assert.Empty(DbAccessDiagnostics.GetLeakedConnections()
                     .Where(x => x.TrackingInfo.ManagerId == managerId));
                 Assert.All(manager.ConnectionTracker.FindAll(),
                     x => Assert.Equal(DbConnectionTrackingState.Recycled, x.State));
@@ -186,10 +188,12 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         /// <summary>
-        /// 创建启用连接追踪与统计的池化 SQLite 工厂，泄漏判定阈值可自定义。
+        /// 创建启用连接追踪与统计的池化 SQLite 工厂，泄漏判定阈值经全局静态快照设置。
         /// </summary>
         private static IDbAccessFactory CreatePooledFactory(TimeSpan possibleThreshold, TimeSpan criticalThreshold)
         {
+            DbAccessDiagnostics.Options.PossibleLeakHoldTimeThreshold = possibleThreshold;
+            DbAccessDiagnostics.Options.CriticalLeakHoldTimeThreshold = criticalThreshold;
             return new SqliteAccessFactory(new DbConnectionOptions
             {
                 ConnectionString = "Data Source=:memory:",
@@ -202,7 +206,7 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
                     ConnectionWaitTimeout = TimeSpan.FromSeconds(5),
                     CleanupInterval = TimeSpan.FromMinutes(10),
                 },
-                ConnectionTrackingOptions = { Enabled = true, RecordStackTrace = true, PossibleLeakHoldTimeThreshold = possibleThreshold, CriticalLeakHoldTimeThreshold = criticalThreshold },
+                EnableConnectionTracking = true, RecordStackTrace = true,
             });
         }
     }

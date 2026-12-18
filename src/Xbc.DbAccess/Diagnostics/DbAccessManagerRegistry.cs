@@ -13,13 +13,9 @@ namespace Xbc.DbAccess.Diagnostics
             = new ConcurrentDictionary<Guid, RegisteredManager>();
 
         /// <summary>
-        /// 注册连接管理器，携带指标 tag 与泄漏判定阈值。
+        /// 注册连接管理器，携带指标 tag。
         /// </summary>
-        internal static void RegisterManager(
-            IInternalDbConnectionManager manager,
-            string provider,
-            TimeSpan possibleLeakHoldTimeThreshold,
-            TimeSpan criticalLeakHoldTimeThreshold)
+        internal static void RegisterManager(IInternalDbConnectionManager manager, string provider)
         {
             registeredManagers[manager.ManagerId] = new RegisteredManager
             {
@@ -30,8 +26,6 @@ namespace Xbc.DbAccess.Diagnostics
                 // 否则仪表样本 label 相同，导出层按同一条序列处理、后写覆盖先写
                 ManagerIdTag = new KeyValuePair<string, object>("manager.id", manager.ManagerId.ToString()),
                 ProviderName = provider ?? "unknown",
-                PossibleLeakHoldTimeThreshold = possibleLeakHoldTimeThreshold,
-                CriticalLeakHoldTimeThreshold = criticalLeakHoldTimeThreshold,
             };
         }
 
@@ -52,7 +46,7 @@ namespace Xbc.DbAccess.Diagnostics
         }
 
         /// <summary>
-        /// 注册的连接管理器，携带指标 tag 与泄漏判定阈值。
+        /// 注册的连接管理器，携带指标 tag。
         /// </summary>
         internal sealed class RegisteredManager
         {
@@ -66,23 +60,15 @@ namespace Xbc.DbAccess.Diagnostics
             /// </summary>
             public KeyValuePair<string, object> ProviderTag { get; set; }
 
-            /// <summary>管理器 ID 的指标 tag。</summary>
+            /// <summary>
+            /// 管理器 ID 的指标 tag。
+            /// </summary>
             public KeyValuePair<string, object> ManagerIdTag { get; set; }
 
             /// <summary>
             /// 提供程序名称。
             /// </summary>
             public string ProviderName { get; set; }
-
-            /// <summary>
-            /// 可能泄漏连接的持有时长阈值。
-            /// </summary>
-            public TimeSpan PossibleLeakHoldTimeThreshold { get; set; }
-
-            /// <summary>
-            /// 严重泄漏连接的持有时长阈值。
-            /// </summary>
-            public TimeSpan CriticalLeakHoldTimeThreshold { get; set; }
         }
     }
 }

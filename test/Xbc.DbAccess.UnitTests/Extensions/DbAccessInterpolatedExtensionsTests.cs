@@ -66,10 +66,10 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         #region 骨架解析核心
 
         [Fact]
-        public void BuildInterpolated_ReplacesHolesWithDialectPrefixedParameters()
+        public void ResolveInterpolatedSql_ReplacesHolesWithDialectPrefixedParameters()
         {
             var name = "张三";
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, $"SELECT * FROM T WHERE Age = {18} AND Name = {name}");
 
             Assert.Equal("SELECT * FROM T WHERE Age = @fs_0 AND Name = @fs_1", sql);
@@ -79,11 +79,11 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_UnescapesLiteralBraces_JsonLiteralNotMisjudged()
+        public void ResolveInterpolatedSql_UnescapesLiteralBraces_JsonLiteralNotMisjudged()
         {
             // 骨架级 {{ }} 转义与 SQL 引用无关：单引号字面量内的 JSON 花括号同样反转义（{{"a":1}} → {"a":1}），
             // 且引用内的 " 不切换引用态（同引号才闭合），后续占位符正常替换
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("SELECT '{{\"a\":1}}' AS J FROM T WHERE A = {0}", new object[] { 5 }));
 
             Assert.Equal("SELECT '{\"a\":1}' AS J FROM T WHERE A = @fs_0", sql);
@@ -91,21 +91,21 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_HoleInsideLiteral_Throws()
+        public void ResolveInterpolatedSql_HoleInsideLiteral_Throws()
         {
-            // '%{0}%' 替换为参数引用后是普通文本不会绑定值，显式拒绝，引导把含通配符的整个模式作为占位符值
+            // 占位符位于字面量内（'%{0}%'）不会绑定值，静默错数据不可接受，显式拒绝
             var ex = Assert.Throws<NotSupportedException>(
-                () => DbAccessInterpolatedExtensions.BuildInterpolated(
+                () => DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                     CreateDbAccessStub().Object, $"SELECT * FROM T WHERE Name LIKE '%{"%张%"}'"));
 
             Assert.Contains("字符串字面量", ex.Message);
         }
 
         [Fact]
-        public void BuildInterpolated_DuplicateHoleNumber_SharesSingleParameter()
+        public void ResolveInterpolatedSql_DuplicateHoleNumber_SharesSingleParameter()
         {
             // 手工构建骨架重复引用同一占位符编号：共享同一参数（编译器对源码重复表达式各发独立占位符，重复编号仅手工构建可达）
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("{0} | {0}", new object[] { 1.5m }));
 
             Assert.Equal("@fs_0 | @fs_0", sql);
@@ -114,10 +114,10 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_AlignmentFormatSpecifiers_SkippedInText()
+        public void ResolveInterpolatedSql_AlignmentFormatSpecifiers_SkippedInText()
         {
             // 对齐与格式说明符（{0,5:N2}）无参数化语义：占位符仅替换 {N} 本身，说明符不参与文本
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("{0,5:N2}", new object[] { 1.5m }));
 
             Assert.Equal("@fs_0", sql);
@@ -125,9 +125,9 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_NoHoles_ReturnsUnescapedTextWithNullParameters()
+        public void ResolveInterpolatedSql_NoHoles_ReturnsUnescapedTextWithNullParameters()
         {
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, $"SELECT '{{x}}' FROM T");
 
             Assert.Equal("SELECT '{x}' FROM T", sql);
@@ -135,11 +135,11 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_NoHolesPlain_TextUnescapedViaBclFormatSemantics()
+        public void ResolveInterpolatedSql_NoHolesPlain_TextUnescapedViaBclFormatSemantics()
         {
             // 无占位符形态委托 BCL：ToString = string.Format(Format)，{{ 与 }} 转义仍还原，0 参时文化无关
             FormattableString fs = $"SELECT 1 -- 123456";
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, fs);
 
             Assert.Equal(fs.ToString(), sql);
@@ -147,13 +147,13 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_NoHoles_ClosingBraceOnlyEscapes_Unescaped()
+        public void ResolveInterpolatedSql_NoHoles_ClosingBraceOnlyEscapes_Unescaped()
         {
             // 仅有闭花括号转义的骨架（快路径标记须含 }}）；连续转义单遍折叠（}}}} → }}，
             // 两趟顺序 Replace 会把上一趟输出再折叠一次，此处锁定单遍语义）
-            var (closingOnly, _) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (closingOnly, _) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, $"}}");
-            var (sequential, _) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sequential, _) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, $"}}}}");
 
             Assert.Equal("}", closingOnly);
@@ -161,21 +161,21 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_HoleNumberOutOfRange_Throws()
+        public void ResolveInterpolatedSql_HoleNumberOutOfRange_Throws()
         {
             // 手工构建骨架（占位符编号 3 但仅 1 个值）：骨架与值数组不一致显式失败
             var ex = Assert.Throws<ArgumentException>(
-                () => DbAccessInterpolatedExtensions.BuildInterpolated(
+                () => DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                     CreateDbAccessStub().Object, FormattableStringFactory.Create("{3}", new object[] { 1 })));
 
             Assert.Contains("超出提供的值个数", ex.Message);
         }
 
         [Fact]
-        public void BuildInterpolated_NonSequentialHoleNumbers_MapByNumber()
+        public void ResolveInterpolatedSql_NonSequentialHoleNumbers_MapByNumber()
         {
             // 手工构建骨架允许占位符编号乱序：按编号映射值（编译器产出的骨架恒为顺序编号，此处锁定解析语义）
-            var (sql, parameters) = DbAccessInterpolatedExtensions.BuildInterpolated(
+            var (sql, parameters) = DbAccessInterpolatedExtensions.ResolveInterpolatedSql(
                 CreateDbAccessStub().Object, FormattableStringFactory.Create("{1} = {0}", new object[] { "A", "B" }));
 
             Assert.Equal("@fs_1 = @fs_0", sql);
@@ -273,14 +273,14 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         }
 
         [Fact]
-        public void BuildInterpolated_OversizedHoleNumber_ThrowsFriendlyError()
+        public void ResolveInterpolatedSql_OversizedHoleNumber_ThrowsFriendlyError()
         {
             // 手工构建骨架的超长数字串：TryParse 拦截而非原始 OverflowException（先于范围检查执行）
             var dbAccess = CreateDbAccessStub();
             var skeleton = FormattableStringFactory.Create("{99999999999999}", new object[] { 1 });
 
             var exception = Assert.Throws<ArgumentException>(() =>
-                DbAccessInterpolatedExtensions.BuildInterpolated(dbAccess.Object, skeleton));
+                DbAccessInterpolatedExtensions.ResolveInterpolatedSql(dbAccess.Object, skeleton));
 
             Assert.Contains("插值占位符编号", exception.Message);
         }

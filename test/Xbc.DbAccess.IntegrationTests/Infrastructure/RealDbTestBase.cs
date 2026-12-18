@@ -41,7 +41,7 @@ namespace Xbc.DbAccess.IntegrationTests.Infrastructure
             {
                 ConnectionString = _connectionString,
                 EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true },
+                EnableConnectionTracking = true,
                 PoolOptions = { Enabled = true, MinPoolSize = minPoolSize, MaxPoolSize = maxPoolSize, ConnectionWaitTimeout = connectionWaitTimeout }
             };
             return Dialect switch

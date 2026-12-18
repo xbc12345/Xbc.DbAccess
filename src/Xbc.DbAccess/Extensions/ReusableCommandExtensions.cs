@@ -1,15 +1,25 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 为 <see cref="IDbAccess"/> 提供可复用命令租约的创建扩展，具体能力定义在 <see cref="DbAccess"/> 上。
+    /// 为 <see cref="IDbAccess"/> 提供可复用命令租约的创建扩展。
     /// </summary>
-    internal static class ReusableCommandExtensions
+    public static class ReusableCommandExtensions
     {
         /// <summary>
-        /// 创建可复用命令租约（内部 API，供实体层批量写入使用）。
-        /// <para>自定义 <see cref="IDbAccess"/> 实现（非 <see cref="DbAccess"/>）返回 null，调用方按无租约的独立执行路径处理。</para>
+        /// 创建可复用命令租约，供重复执行 SQL 时复用命令对象与参数组。
+        /// <para>注意：自定义 <see cref="IDbAccess"/> 实现无租约能力，返回 null，调用方可按无租约的独立执行路径处理。</para>
         /// </summary>
-        internal static ReusableCommand CreateReusableCommand(this IDbAccess dbAccess)
-            => (dbAccess as DbAccess)?.CreateReusableCommand();
+        public static ReusableCommand CreateReusableCommand(this IDbAccess dbAccess)
+        {
+            Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
+
+            if (dbAccess is not DbAccess concrete)
+                return null;
+
+            if (concrete.IsDisposed)
+                throw new ObjectDisposedException(nameof(DbAccess));
+
+            return new ReusableCommand(concrete);
+        }
     }
 }

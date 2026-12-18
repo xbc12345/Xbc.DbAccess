@@ -46,103 +46,80 @@ namespace Xbc.DbAccess.UnitTests
             Assert.IsType<DefaultDbConnectionManager>(factory.ConnectionManager);
         }
 
-        [Fact]
-        public void 构造工厂_追踪选项为null_构造成功()
-        {
-            var options = new DbConnectionOptions { ConnectionString = "Data Source=:memory:" };
-            options.ConnectionTrackingOptions = null;
-
-            using var factory = new SqliteAccessFactory(options);
-
-            Assert.NotNull(factory.ConnectionManager);
-        }
-
-        [Fact]
-        public void 构造工厂_追踪选项为null且启用统计_构造成功不抛空引用()
-        {
-            var options = new DbConnectionOptions
-            {
-                ConnectionString = "Data Source=:memory:",
-                EnableStatistics = true,
-            };
-            options.ConnectionTrackingOptions = null;
-
-            using var factory = new SqliteAccessFactory(options);
-
-            Assert.NotNull(factory.ConnectionManager);
-        }
-
         #endregion
 
-        #region 泄漏阈值校验
+        #region 泄漏阈值校验（DI 诊断选项，首次解析时应用并校验）
 
         [Fact]
-        public void 构造工厂_可能泄漏阈值为负_抛出ArgumentOutOfRangeException()
+        public void AddDbAccessDiagnostics_可能泄漏阈值为负_首次解析抛出ArgumentOutOfRangeException()
         {
-            var options = new DbConnectionOptions
-            {
-                ConnectionString = "Data Source=:memory:",
-                EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true, PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5) },
-            };
+            var services = new ServiceCollection()
+                .AddDbAccess(SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"))
+                .AddDbAccessDiagnostics(o => o.PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5));
+            using var provider = services.BuildServiceProvider();
 
-            var ex = Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteAccessFactory(options));
+            var ex = Assert.Throws<ArgumentOutOfRangeException>(() => provider.GetRequiredService<IDbAccessFactory>());
             Assert.Contains("PossibleLeakHoldTimeThreshold", ex.Message);
         }
 
         [Fact]
-        public void 构造工厂_严重泄漏阈值为零_抛出ArgumentOutOfRangeException()
+        public void AddDbAccessDiagnostics_慢查询阈值为零_首次解析抛出ArgumentOutOfRangeException()
         {
-            var options = new DbConnectionOptions
-            {
-                ConnectionString = "Data Source=:memory:",
-                EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true, CriticalLeakHoldTimeThreshold = TimeSpan.Zero },
-            };
+            var services = new ServiceCollection()
+                .AddDbAccess(SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"))
+                .AddDbAccessDiagnostics(o => o.SlowQueryThreshold = TimeSpan.Zero);
+            using var provider = services.BuildServiceProvider();
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteAccessFactory(options));
+            Assert.Throws<ArgumentOutOfRangeException>(() => provider.GetRequiredService<IDbAccessFactory>());
         }
 
         [Fact]
-        public void 构造工厂_严重阈值小于可能阈值_抛出ArgumentOutOfRangeException()
+        public void AddDbAccessDiagnostics_严重泄漏阈值为零_首次解析抛出ArgumentOutOfRangeException()
         {
-            var options = new DbConnectionOptions
-            {
-                ConnectionString = "Data Source=:memory:",
-                EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true, PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(10), CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(5) },
-            };
+            var services = new ServiceCollection()
+                .AddDbAccess(SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"))
+                .AddDbAccessDiagnostics(o => o.CriticalLeakHoldTimeThreshold = TimeSpan.Zero);
+            using var provider = services.BuildServiceProvider();
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => new SqliteAccessFactory(options));
+            Assert.Throws<ArgumentOutOfRangeException>(() => provider.GetRequiredService<IDbAccessFactory>());
         }
 
         [Fact]
-        public void 构造工厂_阈值非法但泄漏指标未启用_不阻断构造()
+        public void AddDbAccessDiagnostics_严重阈值小于可能阈值_首次解析抛出ArgumentOutOfRangeException()
         {
-            var options = new DbConnectionOptions
-            {
-                ConnectionString = "Data Source=:memory:",
-                EnableStatistics = false,
-                ConnectionTrackingOptions = { PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(-5) },
-            };
+            var services = new ServiceCollection()
+                .AddDbAccess(SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:"))
+                .AddDbAccessDiagnostics(o =>
+                {
+                    o.PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(10);
+                    o.CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(5);
+                });
+            using var provider = services.BuildServiceProvider();
 
-            using var factory = new SqliteAccessFactory(options);
+            Assert.Throws<ArgumentOutOfRangeException>(() => provider.GetRequiredService<IDbAccessFactory>());
+        }
+
+        [Fact]
+        public void AddDbAccess_未注册诊断选项_构造成功按默认阈值运行()
+        {
+            using var factory = SqliteAccessFactory.CreateSqliteFactory("Data Source=:memory:");
 
             Assert.NotNull(factory.ConnectionManager);
+            Assert.Empty(DbAccessDiagnostics.GetLeakedConnections());
         }
 
         [Fact]
-        public void 构造工厂_阈值合法且启用泄漏指标_注册生效()
+        public void 构造工厂_启用追踪_注册生效泄漏快照可用()
         {
             var options = new DbConnectionOptions
             {
                 ConnectionString = "Data Source=:memory:",
                 EnableStatistics = true,
-                ConnectionTrackingOptions = { Enabled = true },
+                EnableConnectionTracking = true,
             };
 
             using var factory = new SqliteAccessFactory(options);
-            var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+            var leaks = DbAccessDiagnostics.GetLeakedConnections();
 
             Assert.Empty(leaks);
         }

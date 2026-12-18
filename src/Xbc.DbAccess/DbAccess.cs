@@ -247,8 +247,9 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 创建并完成配置的命令，先按通用扩展方法装配 SQL、命令类型、参数与事务，再应用提供程序级配置（如 Oracle 的 BindByName）。
-        /// <para>配置失败时先解除参数归属并释放命令再抛出，调用方参数数组可再次提交。</para>
+        /// 创建并完成配置的命令：装配 SQL、命令类型、参数与事务（<c>NestedDbTransaction</c> 解包为内部事务），
+        /// 再应用提供程序级配置（如 Oracle 的 BindByName）与实例级命令超时。
+        /// <para>装配或配置中断时先解除参数归属并释放命令再抛出，调用方参数数组可再次提交。</para>
         /// </summary>
         /// <param name="connection">连接。</param>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
@@ -260,7 +261,22 @@ namespace Xbc.DbAccess
             DbCommand command = null;
             try
             {
-                command = connection.CreateCommand(sql, commandType, transaction, parameters);
+                command = connection.CreateCommand();
+                command.CommandText = sql;
+                command.CommandType = commandType;
+
+                if (parameters != null && parameters.Length > 0)
+                    command.Parameters.AddRange(parameters);
+
+                if (transaction != null)
+                {
+                    // 包装事务需解包为内部事务再绑定
+                    if (transaction is NestedDbTransaction transactionWrapper)
+                        command.Transaction = transactionWrapper.InnerTransaction;
+                    else
+                        command.Transaction = transaction;
+                }
+
                 ProviderFactory.ConfigureCommand(command);
 
                 // 应用实例级命令超时（null 时不覆盖驱动默认值）；池维护命令与 bulk 原生路径有各自的超时来源，不经此处
@@ -271,7 +287,7 @@ namespace Xbc.DbAccess
             }
             catch
             {
-                // 配置中断的命令已持有参数，先解除归属再释放，避免命令对象随异常失联导致归属永久卡死
+                // 装配或配置中断的命令已持有参数，先解除归属再释放，避免命令对象随异常失联导致归属永久卡死
                 DisposeCommand(command);
                 throw;
             }
@@ -282,22 +298,13 @@ namespace Xbc.DbAccess
         /// 参数已属其他集合时再 AddRange 会抛底层异常），清空后调用方持有的参数数组可再次提交执行。
         /// </summary>
         /// <param name="command">待释放的命令，可为 null。</param>
-        internal static void DisposeCommand(DbCommand command)
+        private void DisposeCommand(DbCommand command)
         {
             if (command == null)
                 return;
 
             command.Parameters.Clear();
             command.Dispose();
-        }
-
-        /// <summary>
-        /// 创建可复用命令租约。
-        /// </summary>
-        internal ReusableCommand CreateReusableCommand()
-        {
-            ThrowIfDisposed();
-            return new ReusableCommand(this);
         }
         #endregion
 
@@ -334,7 +341,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 经可复用命令租约执行非查询 SQL 语句，返回受影响的行数（内部 API，供批量写入的逐条路径使用）。
         /// </summary>
-        /// <param name="reusableCommand">可复用命令租约（经 <see cref="CreateReusableCommand"/> 创建）。</param>
+        /// <param name="reusableCommand">可复用命令租约（经 <see cref="ReusableCommandExtensions.CreateReusableCommand"/> 创建）。</param>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
@@ -446,7 +453,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 经可复用命令租约执行查询 SQL 语句，返回结果集中第一行第一列的值（内部 API，供批量写入的逐条路径使用）。
         /// </summary>
-        /// <param name="reusableCommand">可复用命令租约（经 <see cref="CreateReusableCommand"/> 创建）。</param>
+        /// <param name="reusableCommand">可复用命令租约（经 <see cref="ReusableCommandExtensions.CreateReusableCommand"/> 创建）。</param>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
         /// <param name="cancellationToken">取消令牌。</param>
@@ -758,7 +765,7 @@ namespace Xbc.DbAccess
                 duration.TotalSeconds);
 
             // 耗时达到慢查询阈值时经诊断日志输出 SQL 文本（阈值未设置时零操作）
-            DbAccessDiagnosticLog.WarnIfSlowQuery(operation, sql, duration);
+            DbAccessDiagnostics.WarnIfSlowQuery(operation, sql, duration);
         }
 
         /// <summary>

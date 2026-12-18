@@ -1,19 +1,14 @@
 namespace Xbc.DbAccess.Diagnostics
 {
     /// <summary>
-    /// 连接追踪选项。
+    /// DbAccess 诊断选项，经 <see cref="DbAccessServiceCollectionExtensions.AddDbAccessDiagnostics"/> 注册配置，首次解析 IDbAccess 或按名称获取工厂时应用并校验。
     /// </summary>
-    public sealed class DbConnectionTrackingOptions
+    public sealed class DbAccessDiagnosticsOptions
     {
         /// <summary>
-        /// 是否启用连接追踪，默认值为 false。
+        /// 慢查询告警阈值，null 表示禁用。
         /// </summary>
-        public bool Enabled { get; set; }
-
-        /// <summary>
-        /// 开启后记录借出连接时的调用方堆栈，供泄漏定位（有性能开销）。
-        /// </summary>
-        public bool RecordStackTrace { get; set; }
+        public TimeSpan? SlowQueryThreshold { get; set; }
 
         /// <summary>
         /// 可能泄漏连接的持有时长阈值，用于 OTel 泄漏指标（possible_leak）判定，默认值为 5 分钟。
@@ -31,6 +26,9 @@ namespace Xbc.DbAccess.Diagnostics
         /// </summary>
         public void Validate()
         {
+            if (SlowQueryThreshold != null && SlowQueryThreshold <= TimeSpan.Zero)
+                throw new ArgumentOutOfRangeException(nameof(SlowQueryThreshold), SlowQueryThreshold, "慢查询告警阈值不能小于等于 TimeSpan.Zero。");
+
             if (PossibleLeakHoldTimeThreshold <= TimeSpan.Zero)
                 throw new ArgumentOutOfRangeException(nameof(PossibleLeakHoldTimeThreshold), PossibleLeakHoldTimeThreshold, "可能连接泄漏的持有时长阈值不能小于等于 TimeSpan.Zero。");
 
@@ -38,7 +36,7 @@ namespace Xbc.DbAccess.Diagnostics
                 throw new ArgumentOutOfRangeException(nameof(CriticalLeakHoldTimeThreshold), CriticalLeakHoldTimeThreshold, "严重连接泄漏的持有时长阈值不能小于等于 TimeSpan.Zero。");
 
             if (CriticalLeakHoldTimeThreshold < PossibleLeakHoldTimeThreshold)
-                throw new ArgumentOutOfRangeException(nameof(CriticalLeakHoldTimeThreshold), CriticalLeakHoldTimeThreshold, $"严重泄漏阈值不能小于可能泄漏阈值，否则泄漏分级失效。");
+                throw new ArgumentOutOfRangeException(nameof(CriticalLeakHoldTimeThreshold), CriticalLeakHoldTimeThreshold, "严重泄漏阈值不能小于可能泄漏阈值，否则泄漏分级失效。");
         }
     }
 }

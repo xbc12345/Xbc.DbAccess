@@ -15,7 +15,7 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 池仪表经真实池统计的观测、慢查询阈值触发的 Warn 日志路由、连接追踪开启下泄漏查询的快照可用性。
     /// </summary>
     /// <remarks>
-    /// 诊断设施为全局静态（ActivitySource/Meter/SlowQueryThreshold/泄漏注册表），方言子类必须串行执行，
+    /// 诊断设施为全局静态（ActivitySource/Meter/慢查询阈值/泄漏注册表），方言子类必须串行执行，
     /// 避免并行实例互相覆盖全局配置或串台快照（DisableParallelization 集合，同单元层 DbAccessMetricsGaugeTests 先例）。
     /// </remarks>
     [Collection("DiagnosticsScenarioSerial")]
@@ -152,7 +152,7 @@ namespace Xbc.DbAccess.IntegrationTests
             var loggerFactory = new CollectingLoggerFactory(warnings);
             DbAccessDiagnosticLog.Configure(loggerFactory);
             // 阈值取零（duration >= 0 恒真）：真库本地执行耗时不稳定（可能 <1ms），保证触发路径可验证
-            DbAccessDiagnosticLog.SlowQueryThreshold = TimeSpan.Zero;
+            DbAccessDiagnostics.Options.SlowQueryThreshold = TimeSpan.Zero;
             try
             {
                 await DbAccess.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM {Qi("it_diag_probe")}");
@@ -160,7 +160,7 @@ namespace Xbc.DbAccess.IntegrationTests
             finally
             {
                 // 还原全局静态配置，避免影响其他测试
-                DbAccessDiagnosticLog.SlowQueryThreshold = null;
+                DbAccessDiagnostics.Options.SlowQueryThreshold = null;
                 DbAccessDiagnosticLog.Configure(null);
             }
 
@@ -182,12 +182,12 @@ namespace Xbc.DbAccess.IntegrationTests
             {
                 await new EntitySet<DiagProbe>(db).InsertAsync(new DiagProbe { Name = "tracked" });
                 // 连接借出未归还（事务占住）：泄漏快照查询不抛错（未达阈值不判泄漏）
-                var leaks = DbAccessConnectionDiagnostics.GetLeakedConnections();
+                var leaks = DbAccessDiagnostics.GetLeakedConnections();
                 Assert.NotNull(leaks);
                 await tran.CommitAsync();
             }
 
-            Assert.NotNull(DbAccessConnectionDiagnostics.GetLeakedConnections());
+            Assert.NotNull(DbAccessDiagnostics.GetLeakedConnections());
         }
 
         /// <summary>收集 Warning 及以上日志的最简工厂。</summary>

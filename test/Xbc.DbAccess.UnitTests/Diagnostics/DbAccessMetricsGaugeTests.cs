@@ -38,11 +38,13 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
         }
 
         /// <summary>
-        /// 注册管理器（辅助方法）。
+        /// 注册管理器（辅助方法），泄漏判定阈值经全局静态快照设置。
         /// </summary>
         private void RegisterManager(TimeSpan possibleLeakThreshold, TimeSpan criticalLeakThreshold)
         {
-            DbAccessManagerRegistry.RegisterManager(mockManager.Object, "SqliteClient", possibleLeakThreshold, criticalLeakThreshold);
+            DbAccessDiagnostics.Options.PossibleLeakHoldTimeThreshold = possibleLeakThreshold;
+            DbAccessDiagnostics.Options.CriticalLeakHoldTimeThreshold = criticalLeakThreshold;
+            DbAccessManagerRegistry.RegisterManager(mockManager.Object, "SqliteClient");
         }
 
         /// <summary>
@@ -168,8 +170,8 @@ namespace Xbc.DbAccess.UnitTests.Diagnostics
             mockB.Setup(m => m.ManagerId).Returns(managerIdB);
             mockB.Setup(m => m.ConnectionTracker).Returns(mockTracker.Object);
             mockB.Setup(m => m.GetStatistics()).Returns(new PoolingDbConnectionStatistics { ActiveConnections = 2, MaxPoolSize = 5 });
-            DbAccessManagerRegistry.RegisterManager(mockA.Object, "SqliteClient", TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
-            DbAccessManagerRegistry.RegisterManager(mockB.Object, "SqliteClient", TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10));
+            DbAccessManagerRegistry.RegisterManager(mockA.Object, "SqliteClient");
+            DbAccessManagerRegistry.RegisterManager(mockB.Object, "SqliteClient");
 
             try
             {

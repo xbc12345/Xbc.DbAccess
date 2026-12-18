@@ -46,9 +46,8 @@ namespace Xbc.DbAccess
             connectionOptions.Validate();
 
             // 追踪启用时记录状态转换，否则空实现
-            var trackingOptions = connectionOptions.ConnectionTrackingOptions ?? new DbConnectionTrackingOptions();
-            connectionTracker = trackingOptions.Enabled
-                ? new DefaultDbConnectionTracker(trackingOptions)
+            connectionTracker = connectionOptions.EnableConnectionTracking
+                ? new DefaultDbConnectionTracker(connectionOptions.RecordStackTrace)
                 : new NullDbConnectionTracker();
 
             // 池启用时入池复用，否则非池化管理器
@@ -57,12 +56,11 @@ namespace Xbc.DbAccess
                 : new DefaultDbConnectionManager(connectionOptions, ProviderFactory.DbProviderFactory, connectionTracker);
 
             // 任一可观测能力启用时注册到全局注册表：池仪表读活状态统计、泄漏仪表与泄漏快照读追踪数据，各自按启用能力产出
-            if (connectionOptions.EnableStatistics || trackingOptions.Enabled)
+            if (connectionOptions.EnableStatistics || connectionOptions.EnableConnectionTracking)
             {
-                DbAccessManagerRegistry.RegisterManager((IInternalDbConnectionManager)connectionManager,
-                    DbAccessMetrics.GetProviderName(ProviderFactory.DbProviderFactory),
-                    trackingOptions.PossibleLeakHoldTimeThreshold,
-                    trackingOptions.CriticalLeakHoldTimeThreshold);
+                DbAccessManagerRegistry.RegisterManager(
+                    (IInternalDbConnectionManager)connectionManager,
+                    DbAccessMetrics.GetProviderName(ProviderFactory.DbProviderFactory));
             }
         }
 
@@ -173,7 +171,7 @@ namespace Xbc.DbAccess
             if (disposing)
             {
                 // 注销连接管理器的指标采集注册，与构造时的注册条件对称
-                if (connectionOptions.EnableStatistics || connectionOptions.ConnectionTrackingOptions?.Enabled == true)
+                if (connectionOptions.EnableStatistics || connectionOptions.EnableConnectionTracking)
                     DbAccessManagerRegistry.UnregisterManager(connectionManager.ManagerId);
 
                 (connectionManager as IDisposable)?.Dispose();

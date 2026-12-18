@@ -9,15 +9,15 @@ namespace Xbc.DbAccess.Diagnostics
     /// </summary>
     internal sealed class DefaultDbConnectionTracker : IDbConnectionTracker
     {
-        private readonly DbConnectionTrackingOptions trackingOptions;
+        private readonly bool recordStackTrace;
 
         // 追踪连接字典：ConnectionId -> ConnectionInfo
         private readonly ConcurrentDictionary<Guid, DbConnectionTrackingInfo> trackedConnections
             = new ConcurrentDictionary<Guid, DbConnectionTrackingInfo>();
 
-        public DefaultDbConnectionTracker(DbConnectionTrackingOptions trackingOptions)
+        public DefaultDbConnectionTracker(bool recordStackTrace)
         {
-            this.trackingOptions = trackingOptions;
+            this.recordStackTrace = recordStackTrace;
         }
 
         /// <inheritdoc />
@@ -32,7 +32,7 @@ namespace Xbc.DbAccess.Diagnostics
                 AcquiredAt = DateTime.Now,
                 AcquiredTimestamp = StopwatchClock.ElapsedTicks,
                 State = DbConnectionTrackingState.Acquired,
-                AcquireStackTrace = trackingOptions.RecordStackTrace ? GetStackTrace() : null
+                AcquireStackTrace = recordStackTrace ? GetStackTrace() : null
             };
 
             if (!trackedConnections.TryAdd(connectionId, info))
@@ -79,7 +79,7 @@ namespace Xbc.DbAccess.Diagnostics
                 info.ReacquireCount++;
 
                 // 借出堆栈刷新为最近一次从池中取出的调用点（泄漏定位依据），否则停留在首次创建路径；未开启堆栈记录时置 null 防残留
-                info.AcquireStackTrace = trackingOptions.RecordStackTrace ? GetStackTrace() : null;
+                info.AcquireStackTrace = recordStackTrace ? GetStackTrace() : null;
 
                 // 新借用者尚未执行 SQL，清空上一借用者的残留语句，避免追踪快照误导排查
                 info.Sql = null;

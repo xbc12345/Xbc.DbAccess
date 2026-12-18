@@ -195,7 +195,8 @@ namespace Xbc.DbAccess.Diagnostics
         {
             foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
-                var leakCount = entry.Manager.ConnectionTracker.FindAll(x => x.IsLeaked(entry.PossibleLeakHoldTimeThreshold)).Count;
+                var tracker = entry.Manager.ConnectionTracker;
+                var leakCount = tracker.FindAll(x => x.IsLeaked(DbAccessDiagnostics.Options.PossibleLeakHoldTimeThreshold)).Count;
                 yield return new Measurement<int>(leakCount, entry.ProviderTag, entry.ManagerIdTag);
             }
         }
@@ -207,7 +208,8 @@ namespace Xbc.DbAccess.Diagnostics
         {
             foreach (var entry in DbAccessManagerRegistry.EnumerateManagers())
             {
-                var leakCount = entry.Manager.ConnectionTracker.FindAll(x => x.IsLeaked(entry.CriticalLeakHoldTimeThreshold)).Count;
+                var tracker = entry.Manager.ConnectionTracker;
+                var leakCount = tracker.FindAll(x => x.IsLeaked(DbAccessDiagnostics.Options.CriticalLeakHoldTimeThreshold)).Count;
                 yield return new Measurement<int>(leakCount, entry.ProviderTag, entry.ManagerIdTag);
             }
         }

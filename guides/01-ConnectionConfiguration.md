@@ -164,14 +164,9 @@ var factory = SqliteAccessFactory.CreateSqliteFactory(options =>
 {
     options.ConnectionString = "...";
 
-    // 启用连接追踪（含连接泄漏判定阈值，用于 OTel 泄漏指标判定，连接诊断通过 OpenTelemetry 指标暴露）
-    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-    {
-        Enabled = true,             // 启用连接追踪
-        RecordStackTrace = true,    // 记录堆栈信息（有性能开销）
-        PossibleLeakHoldTimeThreshold = TimeSpan.FromMinutes(5),   // 可能泄漏阈值（默认 5 分钟）
-        CriticalLeakHoldTimeThreshold = TimeSpan.FromMinutes(10)   // 严重泄漏阈值（默认 10 分钟）
-    };
+    // 启用连接追踪（内存中记录连接状态转换，供泄漏检测查询）
+    options.EnableConnectionTracking = true;
+    options.RecordStackTrace = true;    // 记录堆栈信息（有性能开销）
 
     // 启用统计
     options.EnableStatistics = true;

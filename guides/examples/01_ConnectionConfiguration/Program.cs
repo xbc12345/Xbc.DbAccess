@@ -132,11 +132,8 @@ namespace Examples
             var factory3 = SqliteAccessFactory.CreateSqliteFactory(options =>
             {
                 options.ConnectionString = "Data Source=:memory:";
-                options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-                {
-                    Enabled = true,
-                    RecordStackTrace = true,
-                };
+                options.EnableConnectionTracking = true;
+                options.RecordStackTrace = true;
                 options.EnableStatistics = true;
             });
 
@@ -175,11 +172,8 @@ namespace Examples
                     };
 
                     // 启用连接跟踪（开发环境建议启用）
-                    options.ConnectionTrackingOptions = new DbConnectionTrackingOptions
-                    {
-                        Enabled = true,
-                        RecordStackTrace = true
-                    };
+                    options.EnableConnectionTracking = true;
+                    options.RecordStackTrace = true;
 
                     // 启用连接统计
                     options.EnableStatistics = true;

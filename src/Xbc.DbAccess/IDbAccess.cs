@@ -60,7 +60,7 @@ namespace Xbc.DbAccess
         Task<int> ExecuteNonQueryAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 执行查询 SQL 语句，返回结果集中第一行第一列的值。
+        /// 执行查询 SQL 语句，返回结果集中的第一行第一列。
         /// <para>返回值遵循 ADO.NET 契约：结果集为空（零行）时返回 null，有行但第一列为 NULL 时返回 <see cref="DBNull.Value"/>。</para>
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
@@ -69,7 +69,7 @@ namespace Xbc.DbAccess
         Task<object> ExecuteScalarAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 执行查询 SQL 语句或存储过程，返回结果集中第一行第一列的值。
+        /// 执行查询 SQL 语句或存储过程，返回结果集中的第一行第一列。
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
@@ -78,7 +78,7 @@ namespace Xbc.DbAccess
         Task<object> ExecuteScalarAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 执行查询 SQL 语句。
+        /// 执行查询 SQL 语句，返回 <see cref="DbDataReader"/>。
         /// <para>连接生命周期由框架管理：存在事务或连接作用域时由对应管理器负责，否则连接在读取器释放时
         /// 自动释放或回收到连接池。返回的读取器必须先于所在的连接作用域或事务结束而释放，
         /// 否则作用域释放时连接被回收，读取器将不可用。</para>
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess
         Task<DbDataReader> ExecuteReaderAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 执行查询 SQL 语句或存储过程。
+        /// 执行查询 SQL 语句或存储过程，返回 <see cref="DbDataReader"/>。
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>
@@ -98,7 +98,7 @@ namespace Xbc.DbAccess
         Task<DbDataReader> ExecuteReaderAsync(string sql, CommandType commandType, DbParameter[] parameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 执行查询 SQL 语句。
+        /// 执行查询 SQL 语句，返回 <see cref="DataSet"/>。
         /// </summary>
         /// <param name="sql">SQL 语句。</param>
         /// <param name="parameters">参数数组。</param>
@@ -106,7 +106,7 @@ namespace Xbc.DbAccess
         Task<DataSet> ExecuteDataSetAsync(string sql, DbParameter[] parameters = null, CancellationToken cancellationToken = default);
 
         /// <summary>
-        /// 执行查询 SQL 语句或存储过程。
+        /// 执行查询 SQL 语句或存储过程，返回 <see cref="DataSet"/>。
         /// </summary>
         /// <param name="sql">SQL 语句或存储过程名称。</param>
         /// <param name="commandType">命令类型。</param>

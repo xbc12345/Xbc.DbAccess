@@ -12,7 +12,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void StartTracking_开始追踪_写入追踪记录()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
 
@@ -30,7 +30,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void StartTracking_重复追踪同一连接_不抛出异常()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
             tracker.StartTracking(connectionId, managerId);
@@ -44,7 +44,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkActive_标记连接活动_状态变为Active()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
             tracker.StartTracking(connectionId, managerId);
@@ -62,7 +62,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkActive_不存在的连接_不抛出异常()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
 
             // Act & Assert
@@ -74,7 +74,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkRecycled_标记连接回收_状态变为Recycled()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
             tracker.StartTracking(connectionId, managerId);
@@ -92,7 +92,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkRecycled_不存在的连接_不抛出异常()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
 
             // Act & Assert
@@ -104,7 +104,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkReacquired_标记连接重新获取_状态变为Acquired()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
             tracker.StartTracking(connectionId, managerId);
@@ -123,7 +123,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkReacquired_不存在的连接_不抛出异常()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
 
             // Act & Assert
@@ -135,7 +135,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void EndTracking_结束追踪_连接被移除()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             var managerId = Guid.NewGuid();
             tracker.StartTracking(connectionId, managerId);
@@ -154,7 +154,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void EndTracking_不存在的连接_不抛出异常()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
 
             // Act & Assert
@@ -166,7 +166,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void FindActive_获取活动连接列表_返回活动连接()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId1 = Guid.NewGuid();
             var connectionId2 = Guid.NewGuid();
             var managerId = Guid.NewGuid();
@@ -186,7 +186,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void FindActive_释放后_不再包含已释放连接()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId1 = Guid.NewGuid();
             var connectionId2 = Guid.NewGuid();
             var managerId = Guid.NewGuid();
@@ -208,7 +208,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         {
             // Arrange：池化复用场景下借出堆栈应更新为最近一次 MarkReacquired 的调用点，
             // 否则泄漏告警展示的堆栈停留在首次创建（预创建路径），无法定位真正泄漏的借用者
-            var tracker = new DefaultDbConnectionTracker(new DbConnectionTrackingOptions { RecordStackTrace = true });
+            var tracker = new DefaultDbConnectionTracker(recordStackTrace: true);
             var connectionId = Guid.NewGuid();
 
             // Act：经不同方法分别完成首次追踪与重新获取
@@ -234,7 +234,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void MarkReacquired_清空上一借用者残留的SQL()
         {
             // Arrange：上一借用者执行过 SQL，连接归还后重新借出，新借用者尚未执行任何 SQL
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var connectionId = Guid.NewGuid();
             tracker.StartTracking(connectionId, Guid.NewGuid());
             var info = tracker.FindAll().Single(x => x.ConnectionId == connectionId);
@@ -253,7 +253,7 @@ namespace Xbc.DbAccess.Diagnostics.Tests
         public void FindAll_获取所有追踪连接_返回所有连接()
         {
             // Arrange
-            var tracker = new DefaultDbConnectionTracker(null);
+            var tracker = new DefaultDbConnectionTracker(false);
             var managerId = Guid.NewGuid();
             var connectionId1 = Guid.NewGuid();
             var connectionId2 = Guid.NewGuid();

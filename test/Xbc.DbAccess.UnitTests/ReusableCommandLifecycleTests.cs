@@ -92,6 +92,19 @@ namespace Xbc.DbAccess.UnitTests
             Assert.Null(lease.CommandForTest);
         }
 
+        [Fact]
+        public async Task Execute_释放后复用租约_抛出ObjectDisposedException()
+        {
+            var lease = dbAccess.CreateReusableCommand();
+
+            lease.Dispose();
+            lease.Dispose();// 重复释放无操作
+
+            Assert.True(lease.IsDisposed);
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => dbAccess.ExecuteNonQueryAsync(lease, "SELECT 1"));
+            await Assert.ThrowsAsync<ObjectDisposedException>(() => dbAccess.ExecuteScalarAsync(lease, "SELECT 1"));
+        }
+
         public void Dispose()
         {
             if (disposed)
