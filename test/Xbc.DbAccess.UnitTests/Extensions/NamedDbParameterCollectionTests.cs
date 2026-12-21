@@ -1,14 +1,14 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 using Xunit;
 
 namespace Xbc.DbAccess.UnitTests.Extensions
 {
     /// <summary>
-    /// DbParameterCollection 的单元测试：添加/访问/移除、名称大小写不敏感与前缀统一、
+    /// NamedDbParameterCollection 的单元测试：添加/访问/移除、名称大小写不敏感与前缀统一、
     /// 重复名守卫、输出/返回值参数与 ICollection 实现（mock 构建器消除方言差异）。
     /// </summary>
-    public class DbParameterCollectionTests
+    public class NamedDbParameterCollectionTests
     {
         #region 测试替身
 
@@ -64,13 +64,13 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void Constructor_NullBuilder_ThrowsArgumentNullException()
         {
-            Assert.Throws<ArgumentNullException>(() => new DbParameterCollection(null));
+            Assert.Throws<ArgumentNullException>(() => new NamedDbParameterCollection(null));
         }
 
         [Fact]
         public void Add_NameValue_ExposesBuilderAndCaseInsensitiveAccess()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
 
             collection.Add("Name", "Tom");
 
@@ -89,7 +89,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void Add_DbParameter_WithoutPrefix_KeyNormalizedWithBuilder()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             var parameter = new MockParameter { ParameterName = "Age", Value = 20 };// 手工构造不带前缀
 
             collection.Add(parameter);
@@ -102,7 +102,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void Add_DuplicateName_ThrowsArgumentException()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Name", "Tom");
 
             Assert.Throws<ArgumentException>(() => collection.Add("name", "Jerry"));
@@ -111,7 +111,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void Add_WithDbTypeDirectionSize_CreatesParameter()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
 
             collection.Add("Age", 20, DbType.Int32);
             collection.Add("Score", 0, DbType.Int32, ParameterDirection.Output, 100);
@@ -125,7 +125,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void AddOutput_And_AddReturnValue_SetDirectionAndDefaultSize()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
 
             collection.AddOutput("OutVal", DbType.String);
             collection.AddReturnValue("RetVal", DbType.Int32);
@@ -139,7 +139,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void Add_NullOrWhitespaceParameterName_Throws()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
 
             // 空名统一由构建器守卫抛出（Guard 语义，null 为 ArgumentNullException，空白为 ArgumentException）
             Assert.Throws<ArgumentNullException>(() => collection.Add(new MockParameter()));
@@ -150,7 +150,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void GetValue_MissingOrNullName_Throws()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
 
             Assert.Throws<ArgumentException>(() => collection.GetValue("Missing"));
             Assert.Throws<ArgumentNullException>(() => collection.GetValue(null));
@@ -160,7 +160,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void TryGetValue_MissingOrNullName_ReturnsFalse()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Age", 20);
 
             Assert.False(collection.TryGetValue("Missing", out var value));
@@ -173,7 +173,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void TryGetValue_Generic_ConversionFailure_ReturnsFalse()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Name", "Tom");
 
             Assert.False(collection.TryGetValue<int>("Name", out _));
@@ -184,7 +184,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void GetValue_Generic_MissingName_ThrowsArgumentException()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Name", "Tom");
 
             // 泛型取值对不存在的参数名同样抛出带参数名的异常
@@ -196,7 +196,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void TryGetValue_ExistingParameter_ReturnsTrueAndValue()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Age", 20);
 
             // 非泛型 TryGetValue 命中：返回 true 且输出参数值（不区分大小写）
@@ -207,7 +207,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void TryGetValue_Generic_EmptyName_ReturnsFalseWithDefault()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Age", 20);
 
             // 泛型 TryGetValue 对空名返回 false，值保持类型默认
@@ -218,7 +218,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void NonGenericGetEnumerator_EnumeratesParameters()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             collection.Add("Name", "Tom");
             collection.Add("Age", 20);
 
@@ -235,7 +235,7 @@ namespace Xbc.DbAccess.UnitTests.Extensions
         [Fact]
         public void Contains_CopyTo_Remove_Clear_Enumerate()
         {
-            var collection = new DbParameterCollection(new MockParameterBuilder());
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
             var first = new MockParameter { ParameterName = "@Name", Value = "Tom" };
             var second = new MockParameter { ParameterName = "@Age", Value = 20 };
             collection.Add(first);
@@ -263,6 +263,17 @@ namespace Xbc.DbAccess.UnitTests.Extensions
 
             collection.Add("Name", "Tom");
             Assert.Single(collection, p => p.ParameterName == "@Name");
+        }
+
+        [Fact]
+        public void Indexer_ReadsValueByName_ThrowsWhenMissing()
+        {
+            var collection = new NamedDbParameterCollection(new MockParameterBuilder());
+            collection.Add("Name", "Tom");
+
+            Assert.Equal("Tom", collection["Name"]);
+            Assert.Equal("Tom", collection["name"]);
+            Assert.Throws<ArgumentException>(() => collection["Missing"]);
         }
     }
 }

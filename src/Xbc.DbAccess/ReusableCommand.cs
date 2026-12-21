@@ -108,7 +108,7 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 判定调用方可仅重绑参数值（false）或须全量重建参数集合（true）。
         /// </summary>
-        private static bool NeedsParameterRebuild(System.Data.Common.DbParameterCollection boundParameters, DbParameter[] parameters)
+        private static bool NeedsParameterRebuild(DbParameterCollection boundParameters, DbParameter[] parameters)
         {
             if (boundParameters.Count != parameters.Length)
                 return true;

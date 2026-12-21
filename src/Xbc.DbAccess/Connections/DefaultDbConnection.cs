@@ -14,9 +14,6 @@ namespace Xbc.DbAccess
         /// </summary>
         public override bool IsDisposed => disposableState.IsDisposed;
 
-        /// <summary>
-        /// 初始化非池化连接。
-        /// </summary>
         public DefaultDbConnection(DbConnection innerConnection) : base(innerConnection)
         {
         }

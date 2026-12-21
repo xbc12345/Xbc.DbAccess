@@ -9,9 +9,6 @@ namespace Xbc.DbAccess
     /// </summary>
     internal abstract class DbConnectionWrapper : DbConnection
     {
-        /// <summary>
-        /// 原生提供程序的连接。
-        /// </summary>
         protected readonly DbConnection innerConnection;
 
         /// <summary>
@@ -64,9 +61,6 @@ namespace Xbc.DbAccess
         /// <inheritdoc/>
         public override int ConnectionTimeout => innerConnection.ConnectionTimeout;
 
-        /// <summary>
-        /// 初始化连接包装器。
-        /// </summary>
         public DbConnectionWrapper(DbConnection innerConnection)
         {
             this.innerConnection = innerConnection ?? throw new ArgumentNullException(nameof(innerConnection));

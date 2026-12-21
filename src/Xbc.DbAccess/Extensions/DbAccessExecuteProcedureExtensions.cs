@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 
 namespace Xbc.DbAccess
@@ -23,12 +23,7 @@ namespace Xbc.DbAccess
             var parameters = dbAccess.ConvertToDbParameters(param, ref sql, CommandType.StoredProcedure);
             int rowsAffected = await dbAccess.ExecuteNonQueryAsync(procedureName, CommandType.StoredProcedure, parameters, cancellationToken).ConfigureAwait(false);
             var outputParameters = CreateOutputParameters(dbAccess, parameters);
-
-            return new ProcedureResult
-            {
-                RowsAffected = rowsAffected,
-                OutputParameters = outputParameters
-            };
+            return ProcedureResult.NonQueryResult(rowsAffected, outputParameters);
         }
 
         /// <summary>
@@ -46,20 +41,15 @@ namespace Xbc.DbAccess
             var parameters = dbAccess.ConvertToDbParameters(param, ref sql, CommandType.StoredProcedure);
             var dataSet = await dbAccess.ExecuteDataSetAsync(procedureName, CommandType.StoredProcedure, parameters, cancellationToken).ConfigureAwait(false);
             var outputParameters = CreateOutputParameters(dbAccess, parameters);
-
-            return new ProcedureResult
-            {
-                DataSet = dataSet,
-                OutputParameters = outputParameters
-            };
+            return ProcedureResult.QueryResult(dataSet, outputParameters);
         }
 
         /// <summary>
         /// 从参数数组中筛选出输出类参数（Output / InputOutput / ReturnValue）。
         /// </summary>
-        private static DbParameterCollection CreateOutputParameters(IDbAccess dbAccess, DbParameter[] parameters)
+        private static NamedDbParameterCollection CreateOutputParameters(IDbAccess dbAccess, DbParameter[] parameters)
         {
-            var outputParameters = new DbParameterCollection(dbAccess.ProviderFactory.ParameterBuilder);
+            var outputParameters = new NamedDbParameterCollection(dbAccess.ProviderFactory.ParameterBuilder);
             if (parameters != null)
             {
                 foreach (DbParameter parameter in parameters)

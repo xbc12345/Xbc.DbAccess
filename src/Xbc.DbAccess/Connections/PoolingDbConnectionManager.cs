@@ -30,9 +30,6 @@ namespace Xbc.DbAccess
         private readonly Timer cleanupTimer;// 清理定时器
         private readonly Statistics statistics;// 统计信息
 
-        /// <summary>
-        /// 初始化池化连接管理器。
-        /// </summary>
         public PoolingDbConnectionManager(
             DbConnectionOptions connectionOptions,
             DbProviderFactory providerFactory,

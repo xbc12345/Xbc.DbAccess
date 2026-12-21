@@ -39,9 +39,6 @@ namespace Xbc.DbAccess
             }
         }
 
-        /// <summary>
-        /// 初始化连接作用域管理器。
-        /// </summary>
         public DbConnectionScopeManager(IDbConnectionManager connectionManager)
         {
             this.connectionManager = connectionManager;

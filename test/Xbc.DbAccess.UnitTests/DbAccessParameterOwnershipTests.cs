@@ -463,8 +463,7 @@ namespace Xbc.DbAccess.UnitTests
 
         protected override DbConnection DbConnection { get; set; }
 
-        // 全限定 System.Data.Common 的参数集合类型，Xbc.DbAccess 命名空间下存在同名类型（框架自有 DbParameterCollection）
-        protected override System.Data.Common.DbParameterCollection DbParameterCollection => parameterCollection;
+        protected override DbParameterCollection DbParameterCollection => parameterCollection;
 
         protected override DbTransaction DbTransaction { get; set; }
 
@@ -486,7 +485,7 @@ namespace Xbc.DbAccess.UnitTests
         public static bool ThrowOnDispose { get; set; }
 
         /// <summary>置为非 null 时 ExecuteNonQuery 先执行该委托（模拟驱动执行完成后写回输出参数值），再返回受影响行数。</summary>
-        public static Action<System.Data.Common.DbParameterCollection> ExecuteNonQueryOutputWriter { get; set; }
+        public static Action<DbParameterCollection> ExecuteNonQueryOutputWriter { get; set; }
 
         public override int ExecuteNonQuery()
         {
@@ -526,7 +525,7 @@ namespace Xbc.DbAccess.UnitTests
     internal sealed class OwnershipFakeDbParameter : DbParameter
     {
         /// <summary>当前所属集合，从集合移除时置 null。</summary>
-        internal System.Data.Common.DbParameterCollection BoundCollection { get; set; }
+        internal DbParameterCollection BoundCollection { get; set; }
 
         public override DbType DbType { get; set; }
 
@@ -556,7 +555,7 @@ namespace Xbc.DbAccess.UnitTests
     /// 模拟参数集合：维护参数与集合的归属关系，参数已属其他集合时 Add 抛出；
     /// 可注入按参数名的添加失败（部分加入语义，先加入的参数照常记录归属）。
     /// </summary>
-    internal sealed class OwnershipFakeDbParameterCollection : System.Data.Common.DbParameterCollection
+    internal sealed class OwnershipFakeDbParameterCollection : DbParameterCollection
     {
         /// <summary>置为非 null 时，Add 该名称的参数抛出，模拟驱动拒绝绑定。</summary>
         public static string ThrowOnParameterName { get; set; }

@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 
 namespace Xbc.DbAccess
 {
@@ -192,7 +192,7 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(row, nameof(row));
             Guard.ThrowIfNullOrWhiteSpace(columnName, nameof(columnName));
 
-            // 与同文件其他 GetXxx、DbParameterCollection.GetValue、ExecuteScalarAsync 的转换语义一致，统一走引擎
+            // 与同文件其他 GetXxx、NamedDbParameterCollection.GetValue、ExecuteScalarAsync 的转换语义一致，统一走引擎
             return (T)DbValueConvert.ChangeType(row[columnName], typeof(T));
         }
     }

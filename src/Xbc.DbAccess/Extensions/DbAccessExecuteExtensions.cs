@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using System.Data.Common;
 
 namespace Xbc.DbAccess
@@ -123,10 +123,10 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 创建参数集合。
         /// </summary>
-        public static DbParameterCollection NewParameters(this IDbAccess dbAccess)
+        public static NamedDbParameterCollection NewParameters(this IDbAccess dbAccess)
         {
             Guard.ThrowIfNull(dbAccess, nameof(dbAccess));
-            return new DbParameterCollection(dbAccess.ProviderFactory.ParameterBuilder);
+            return new NamedDbParameterCollection(dbAccess.ProviderFactory.ParameterBuilder);
         }
 
         /// <summary>

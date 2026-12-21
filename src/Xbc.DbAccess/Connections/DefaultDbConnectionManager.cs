@@ -14,9 +14,6 @@ namespace Xbc.DbAccess
             = new ConcurrentDictionary<Guid, DefaultDbConnection>();
         private readonly Statistics statistics;
 
-        /// <summary>
-        /// 初始化非池化连接管理器。
-        /// </summary>
         public DefaultDbConnectionManager(DbConnectionOptions connectionOptions, DbProviderFactory providerFactory, IDbConnectionTracker connectionTracker)
             : base(connectionOptions, providerFactory, connectionTracker)
         {

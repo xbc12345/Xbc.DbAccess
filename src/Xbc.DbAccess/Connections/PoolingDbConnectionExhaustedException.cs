@@ -7,9 +7,6 @@ namespace Xbc.DbAccess
     /// </summary>
     public sealed class PoolingDbConnectionExhaustedException : DbException
     {
-        /// <summary>
-        /// 初始化连接池耗尽异常。
-        /// </summary>
         internal PoolingDbConnectionExhaustedException(int maxSize)
             : base($"连接池已耗尽，等待超时仍未获得连接（最大连接数 {maxSize}）。")
         {

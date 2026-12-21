@@ -7,9 +7,8 @@ namespace Xbc.DbAccess
     /// <summary>
     /// 参数集合，以不区分大小写的名称存储 <see cref="DbParameter"/>，支持添加、按名称取值与遍历。
     /// </summary>
-    public class DbParameterCollection : ICollection<DbParameter>
+    public class NamedDbParameterCollection : ICollection<DbParameter>
     {
-        // 使用不区分大小写的字典存储参数，方便按名称访问
         private readonly Dictionary<string, DbParameter> parameters
             = new Dictionary<string, DbParameter>(StringComparer.OrdinalIgnoreCase);
         private readonly IDbParameterBuilder parameterBuilder;
@@ -19,98 +18,68 @@ namespace Xbc.DbAccess
         /// </summary>
         public IDbParameterBuilder ParameterBuilder => parameterBuilder;
 
-        /// <summary>
-        /// 集合中参数的数量。
-        /// </summary>
+        /// <inheritdoc />
         public int Count => parameters.Count;
 
-        /// <summary>
-        /// 集合是否为只读。
-        /// </summary>
+        /// <inheritdoc />
         public bool IsReadOnly => false;
 
-        /// <summary>
-        /// 初始化 <see cref="DbParameterCollection"/> 类的新实例。
-        /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        public DbParameterCollection(IDbParameterBuilder parameterBuilder)
+        public NamedDbParameterCollection(IDbParameterBuilder parameterBuilder)
         {
             this.parameterBuilder = parameterBuilder ?? throw new ArgumentNullException(nameof(parameterBuilder));
         }
 
         #region 添加参数
         /// <summary>
-        /// 添加参数，重名时抛出包含参数名的异常。
-        /// </summary>
-        /// <param name="parameter">参数。</param>
-        /// <param name="key">统一后的存储键。</param>
-        private void AddParameter(DbParameter parameter, string key)
-        {
-            if (parameters.ContainsKey(key))
-                throw new ArgumentException($"参数集合中已存在同名的参数: {key}。");
-
-            parameters.Add(key, parameter);
-        }
-
-        /// <summary>
         /// 添加参数。
         /// </summary>
-        /// <param name="name">参数名。</param>
-        /// <param name="value">参数值。</param>
-        /// <param name="dbType">参数数据库类型。</param>
-        public DbParameterCollection Add(string name, object value, DbType? dbType = null)
+        public NamedDbParameterCollection Add(string name, object value, DbType? dbType = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, value, dbType);
-            AddParameter(parameter, parameter.ParameterName);
+            parameters.Add(parameter.ParameterName, parameter);
             return this;
         }
 
         /// <summary>
         /// 添加输出参数。
         /// </summary>
-        /// <param name="name">参数名。</param>
-        /// <param name="dbType">参数数据库类型。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对变长字符串/二进制类型使用方言默认长度，定长字符串类型使用 4000。</param>
-        public DbParameterCollection AddOutput(string name, DbType dbType, int? size = null)
+        public NamedDbParameterCollection AddOutput(string name, DbType dbType, int? size = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.Output, size);
-            AddParameter(parameter, parameter.ParameterName);
+            parameters.Add(parameter.ParameterName, parameter);
             return this;
         }
 
         /// <summary>
         /// 添加返回值参数。
         /// </summary>
-        /// <param name="name">参数名。</param>
-        /// <param name="dbType">参数数据库类型。</param>
-        public DbParameterCollection AddReturnValue(string name, DbType dbType)
+        public NamedDbParameterCollection AddReturnValue(string name, DbType dbType)
         {
             var parameter = parameterBuilder.CreateParameter(name, DBNull.Value, dbType, ParameterDirection.ReturnValue);
-            AddParameter(parameter, parameter.ParameterName);
+            parameters.Add(parameter.ParameterName, parameter);
             return this;
         }
 
         /// <summary>
         /// 添加参数。
         /// </summary>
-        /// <param name="name">参数名。</param>
-        /// <param name="value">参数值。</param>
-        /// <param name="dbType">参数数据库类型。</param>
-        /// <param name="direction">参数方向。</param>
-        /// <param name="size">参数长度（字符/字节数），null 时对输出类方向的变长字符串/二进制类型使用方言默认长度，定长字符串类型使用 4000。</param>
-        public DbParameterCollection Add(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
+        public NamedDbParameterCollection Add(string name, object value, DbType? dbType, ParameterDirection direction, int? size = null)
         {
             var parameter = parameterBuilder.CreateParameter(name, value, dbType, direction, size);
-            AddParameter(parameter, parameter.ParameterName);
+            parameters.Add(parameter.ParameterName, parameter);
             return this;
         }
         #endregion
 
         #region 获取参数值
         /// <summary>
-        /// 获取参数值。
+        /// 获取指定名称的参数值，参数不存在时抛出异常。
         /// </summary>
-        /// <param name="name">参数名。</param>
+        public object this[string name] => GetValue(name);
+
+        /// <summary>
+        /// 获取指定名称的参数值。
+        /// </summary>
         public object GetValue(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -123,10 +92,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取参数值并转换为指定类型。
+        /// 获取指定名称的参数值并经 <see cref="DbValueConvert"/> 转换为指定类型，转换失败抛出异常。
         /// </summary>
-        /// <typeparam name="T">目标类型。</typeparam>
-        /// <param name="name">参数名。</param>
         public T GetValue<T>(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -139,10 +106,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 尝试获取参数值。
+        /// 获取指定名称的参数值，参数时存在返回 true，不存在返回 false。
         /// </summary>
-        /// <param name="name">参数名。</param>
-        /// <param name="value">参数值。</param>
         public bool TryGetValue(string name, out object value)
         {
             value = DBNull.Value;
@@ -159,11 +124,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 尝试获取参数值并转换为指定类型。
+        /// 获取指定名称的参数值并经 <see cref="DbValueConvert"/> 转换为指定类型，参数存在且转换成功时返回 true，否则返回 false。
         /// </summary>
-        /// <typeparam name="T">目标类型。</typeparam>
-        /// <param name="name">参数名。</param>
-        /// <param name="value">转换后的值。</param>
         public bool TryGetValue<T>(string name, out T value)
         {
             value = default;
@@ -188,28 +150,20 @@ namespace Xbc.DbAccess
         #endregion
 
         #region ICollection<DbParameter> 实现
-        /// <summary>
-        /// 将参数添加到集合中。
-        /// </summary>
-        /// <param name="parameter">参数。</param>
+        /// <inheritdoc />
         public void Add(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
-            AddParameter(parameter, parameterBuilder.GetParameterName(parameter.ParameterName));
+            parameters.Add(parameterBuilder.GetParameterName(parameter.ParameterName), parameter);
         }
 
-        /// <summary>
-        /// 移除所有参数。
-        /// </summary>
+        /// <inheritdoc />
         public void Clear()
         {
             parameters.Clear();
         }
 
-        /// <summary>
-        /// 确定集合是否包含指定参数。
-        /// </summary>
-        /// <param name="parameter">参数。</param>
+        /// <inheritdoc />
         public bool Contains(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
@@ -219,7 +173,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 确定集合是否包含指定名称的参数。
         /// </summary>
-        /// <param name="name">参数名。</param>
         public bool Contains(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -228,20 +181,13 @@ namespace Xbc.DbAccess
             return parameters.ContainsKey(parameterName);
         }
 
-        /// <summary>
-        /// 将集合中的参数复制到兼容的一维数组中。
-        /// </summary>
-        /// <param name="array">目标数组。</param>
-        /// <param name="arrayIndex">目标数组的起始索引。</param>
+        /// <inheritdoc />
         public void CopyTo(DbParameter[] array, int arrayIndex)
         {
             parameters.Values.CopyTo(array, arrayIndex);
         }
 
-        /// <summary>
-        /// 从集合中移除指定参数。
-        /// </summary>
-        /// <param name="parameter">参数。</param>
+        /// <inheritdoc />
         public bool Remove(DbParameter parameter)
         {
             Guard.ThrowIfNull(parameter, nameof(parameter));
@@ -251,7 +197,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 从集合中移除指定名称的参数。
         /// </summary>
-        /// <param name="name">参数名。</param>
         public bool Remove(string name)
         {
             Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
@@ -260,17 +205,13 @@ namespace Xbc.DbAccess
             return parameters.Remove(parameterName);
         }
 
-        /// <summary>
-        /// 返回循环访问集合的枚举器。
-        /// </summary>
+        /// <inheritdoc />
         public IEnumerator<DbParameter> GetEnumerator()
         {
             return parameters.Values.GetEnumerator();
         }
 
-        /// <summary>
-        /// 返回循环访问集合的枚举器。
-        /// </summary>
+        /// <inheritdoc />
         IEnumerator IEnumerable.GetEnumerator()
         {
             return GetEnumerator();

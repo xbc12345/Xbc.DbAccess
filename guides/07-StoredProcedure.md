@@ -1,4 +1,4 @@
-# 使用存储过程
+﻿# 使用存储过程
 
 本文档介绍如何使用 Xbc.DbAccess 执行数据库存储过程。
 
@@ -85,7 +85,7 @@ var result = await db.ExecuteNonQueryProcedureAsync("sp_InsertUser", new
     Email = "zhangsan@example.com"
 });
 
-// 或者使用 DbParameterCollection
+// 或者使用 NamedDbParameterCollection
 var parameters = db.NewParameters()
     .Add("UserName", "张三")
     .Add("Email", "zhangsan@example.com");
@@ -149,7 +149,7 @@ foreach (DataRow row in userTable.Rows)
 | ------------------ | ----------------------------- | ---------------------------------------------- |
 | `RowsAffected`     | `int`                         | 受影响的行数（非查询存储过程使用）                              |
 | `DataSet`          | `DataSet`                     | 数据集（查询存储过程使用）                                  |
-| `OutputParameters` | `DbParameterCollection` | 输出参数集合（包含 Output、InputOutput 和 ReturnValue 参数） |
+| `OutputParameters` | `NamedDbParameterCollection` | 输出参数集合（包含 Output、InputOutput 和 ReturnValue 参数） |
 
 ## 3. 使用参数
 
@@ -170,7 +170,7 @@ var result = await db.ExecuteNonQueryProcedureAsync("sp_InsertUser", new
 });
 ```
 
-**方式二：使用 DbParameterCollection**
+**方式二：使用 NamedDbParameterCollection**
 
 ```csharp
 var parameters = db.NewParameters()
@@ -203,7 +203,7 @@ bool success = result.OutputParameters.TryGetValue("CreatedTime", out DateTime c
 object userIdObj = result.OutputParameters.GetValue("NewUserId");
 ```
 
-`DbParameterCollection` 提供了以下方法获取输出参数值：
+`NamedDbParameterCollection` 提供了以下方法获取输出参数值：
 
 | 方法 | 签名 | 返回值 | 参数不存在时 | 适用场景 |
 |------|------|--------|-------------|----------|
@@ -382,7 +382,7 @@ foreach (DataRow row in queryResult.DataSet.Tables[0].Rows)
     Console.WriteLine($"用户: {row["UserName"]}, 邮箱: {row["Email"]}");
 }
 
-// 3. 使用输出参数 - 需要使用 DbParameterCollection
+// 3. 使用输出参数 - 需要使用 NamedDbParameterCollection
 var outputParams = db.NewParameters()
     .Add("UserName", "李四")
     .AddOutput("NewUserId", DbType.Int32);

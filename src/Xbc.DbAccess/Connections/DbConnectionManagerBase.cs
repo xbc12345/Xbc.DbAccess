@@ -8,39 +8,19 @@ namespace Xbc.DbAccess
     /// </summary>
     internal abstract class DbConnectionManagerBase : DisposableBase, IDbConnectionManager, IInternalDbConnectionManager
     {
-        /// <summary>
-        /// 连接选项。
-        /// </summary>
         protected readonly DbConnectionOptions connectionOptions;
-
-        /// <summary>
-        /// 提供程序工厂。
-        /// </summary>
         protected readonly DbProviderFactory providerFactory;
-
-        /// <summary>
-        /// 连接追踪器。
-        /// </summary>
         protected readonly IDbConnectionTracker connectionTracker;
 
-        /// <summary>
-        /// 管理器唯一标识。
-        /// </summary>
+        /// <inheritdoc />
         public Guid ManagerId { get; } = Guid.NewGuid();
 
-        /// <summary>
-        /// 连接字符串。
-        /// </summary>
+        /// <inheritdoc />
         public string ConnectionString => connectionOptions.ConnectionString;
 
-        /// <summary>
-        /// 连接追踪器。
-        /// </summary>
+        /// <inheritdoc />
         public IDbConnectionTracker ConnectionTracker => connectionTracker;
 
-        /// <summary>
-        /// 初始化连接管理器基类实例。
-        /// </summary>
         public DbConnectionManagerBase(DbConnectionOptions connectionOptions, DbProviderFactory providerFactory, IDbConnectionTracker connectionTracker)
         {
             this.connectionOptions = connectionOptions ?? throw new ArgumentNullException(nameof(connectionOptions));
@@ -48,9 +28,7 @@ namespace Xbc.DbAccess
             this.connectionTracker = connectionTracker ?? throw new ArgumentNullException(nameof(connectionTracker));
         }
 
-        /// <summary>
-        /// 获取或创建连接。
-        /// </summary>
+        /// <inheritdoc />
         public abstract Task<DbConnection> GetOrCreateAsync(CancellationToken cancellationToken = default);
 
         /// <summary>
@@ -78,14 +56,10 @@ namespace Xbc.DbAccess
         /// </summary>
         protected abstract DbConnectionWrapper CreateDbConnectionWrapper();
 
-        /// <summary>
-        /// 释放指定的连接。
-        /// </summary>
+        /// <inheritdoc />
         public abstract void Release(DbConnection connection);
 
-        /// <summary>
-        /// 获取连接统计信息。
-        /// </summary>
+        /// <inheritdoc />
         public abstract IDbConnectionStatistics GetStatistics();
     }
 }

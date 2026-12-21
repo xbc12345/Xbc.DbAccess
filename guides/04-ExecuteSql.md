@@ -1,4 +1,4 @@
-# 使用 IDbAccess 执行 SQL
+﻿# 使用 IDbAccess 执行 SQL
 
 本文档介绍如何使用 IDbAccess 执行各种 SQL 操作。
 
@@ -7,7 +7,7 @@
 1. [使用参数化查询](#1-使用参数化查询)
    - [1.1 匿名对象（推荐）](#11-匿名对象推荐)
    - [1.2 字典类型](#12-字典类型)
-   - [1.3 DbParameterCollection、数组和集合](#13-dbparametercollection数组和集合)
+   - [1.3 NamedDbParameterCollection、数组和集合](#13-NamedDbParameterCollection数组和集合)
    - [1.4 集合展开（IN 子句）](#14-集合展开in-子句)
    - [1.5 插值字符串参数化（FormattableString）](#15-插值字符串参数化formattablestring)
 2. [使用 DbDataReader 执行查询](#2-使用-dbdatareader-执行查询)
@@ -96,16 +96,16 @@ var reader = await db.ExecuteReaderAsync(sql, parameters);
 - 条件动态变化的查询
 - 参数在运行时确定
 
-### 1.3 DbParameterCollection、数组和集合
+### 1.3 NamedDbParameterCollection、数组和集合
 
 需要精确控制参数属性时使用，如指定数据库类型、参数方向等。支持以下类型直接传入：
 
-- `DbParameterCollection` — 无需调用 `ToArray()`
+- `NamedDbParameterCollection` — 无需调用 `ToArray()`
 - `DbParameter[]` — 参数数组
 - `IEnumerable<DbParameter>` — 如 `List<DbParameter>` 等集合类型
 - 单个 `DbParameter` — 自动包装为数组
 
-**方式一：使用 DbParameterCollection（推荐）**
+**方式一：使用 NamedDbParameterCollection（推荐）**
 
 ```csharp
 // 创建参数集合
@@ -129,7 +129,7 @@ int newId = result.OutputParameters.GetValue<int>("NewId");
 
 **注意**：
 
-- `DbParameterCollection` 中的参数名是不区分大小写的，重复添加参数会抛出异常。
+- `NamedDbParameterCollection` 中的参数名是不区分大小写的，重复添加参数会抛出异常。
 - 保持 SQL 和代码中的参数名大小写一致，提高可读性并避免潜在的数据库兼容性问题。
 
 **方式二：使用 DbParameter 数组**
@@ -243,7 +243,7 @@ string userName = await db.ExecuteScalarInterpolatedAsync<string>(
 
 **三种方式的对比**：
 
-| 特性        | 匿名对象  | 字典   | DbParameterCollection/数组/集合 |
+| 特性        | 匿名对象  | 字典   | NamedDbParameterCollection/数组/集合 |
 | --------- | ----- | ---- | ------------------------ |
 | 语法        | 最简洁   | 简洁   | 链式调用/较繁琐                 |
 | 可读性       | 高     | 高    | 高                        |
@@ -598,7 +598,7 @@ var reader1 = await db.ExecuteReaderAsync(
     "SELECT * FROM Users WHERE Name = @Name AND Age > @Age",
     new { Name = "张三", Age = 25 });
 
-// 1.1 或者使用 DbParameterCollection
+// 1.1 或者使用 NamedDbParameterCollection
 var parameters = db.NewParameters()
     .Add("Name", "李四")
     .Add("Age", 30);

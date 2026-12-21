@@ -11,10 +11,6 @@ namespace Xbc.DbAccess.Entity
         private readonly DbDataReader reader;
         private bool consumed;// 是否已越过最后一个结果集（NextResult 返回 false）
 
-        /// <summary>
-        /// 初始化多结果集实体映射器的新实例。
-        /// </summary>
-        /// <param name="reader">数据读取器。</param>
         internal EntityMultiReader(DbDataReader reader)
         {
             this.reader = reader;

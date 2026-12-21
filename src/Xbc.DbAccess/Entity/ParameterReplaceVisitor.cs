@@ -10,11 +10,6 @@ namespace Xbc.DbAccess.Entity
         private readonly ParameterExpression source;
         private readonly ParameterExpression target;
 
-        /// <summary>
-        /// 初始化参数替换访问器。
-        /// </summary>
-        /// <param name="source">源参数。</param>
-        /// <param name="target">目标参数。</param>
         public ParameterReplaceVisitor(ParameterExpression source, ParameterExpression target)
         {
             this.source = source;
@@ -24,7 +19,6 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 访问参数表达式，若匹配源参数则替换为目标参数。
         /// </summary>
-        /// <param name="node">参数表达式。</param>
         protected override Expression VisitParameter(ParameterExpression node)
         {
             if (node == source)

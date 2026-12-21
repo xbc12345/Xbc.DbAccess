@@ -51,9 +51,6 @@ namespace Xbc.DbAccess
         /// <inheritdoc />
         public override bool IsDisposed => Volatile.Read(ref state) == State_Disposed;
 
-        /// <summary>
-        /// 初始化池化连接。
-        /// </summary>
         public PoolingDbConnection(DbConnection innerConnection) : base(innerConnection)
         {
         }

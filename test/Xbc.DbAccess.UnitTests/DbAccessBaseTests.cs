@@ -168,7 +168,7 @@ namespace Xbc.DbAccess.UnitTests
             var db = (DbAccess)Factory.Create();
 
             // 流 1 创建上下文：AsyncLocal 记录在该流的 ExecutionContext 上，随流结束失去强引用
-            await Task.Run(() => db.EnsureDbAccessContext());
+            await Task.Run(() => db.EnsureDbAccessContextForTest());
 
             // 主流排空：流 1 的上下文被统一释放
             db.Dispose();
@@ -176,7 +176,7 @@ namespace Xbc.DbAccess.UnitTests
             // Act：模拟排空完成后才有新异步流首次执行——
             // 与真实竞态（入口守卫通过后、上下文入袋前排空才结束）等价的状态：
             // IsDisposed 已置位且本流的 AsyncLocal 值为 null，上下文会新建并入袋
-            var exception = await Record.ExceptionAsync(() => Task.Run(() => db.EnsureDbAccessContext()));
+            var exception = await Record.ExceptionAsync(() => Task.Run(() => db.EnsureDbAccessContextForTest()));
 
             // Assert：入袋后的释放状态复查必须拦截逃逸上下文，实例释放后不允许静默执行
             Assert.IsType<ObjectDisposedException>(exception);
@@ -191,7 +191,7 @@ namespace Xbc.DbAccess.UnitTests
             var db = (DbAccess)Factory.Create();
 
             for (int i = 0; i < 127; i++)
-                await Task.Run(() => db.EnsureDbAccessContext());
+                await Task.Run(() => db.EnsureDbAccessContextForTest());
 
             // 强制回收已结束流的上下文，使其登记项成为死引用
             GC.Collect();
@@ -199,7 +199,7 @@ namespace Xbc.DbAccess.UnitTests
             GC.Collect();
 
             // Act：第 128 次登记触发惰性清扫，死引用被移除，仅当前流的存活上下文保留
-            await Task.Run(() => db.EnsureDbAccessContext());
+            await Task.Run(() => db.EnsureDbAccessContextForTest());
 
             var registry = (System.Collections.IDictionary)typeof(DbAccess)
                 .GetField("allContexts", BindingFlags.NonPublic | BindingFlags.Instance)

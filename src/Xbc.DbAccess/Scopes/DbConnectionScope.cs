@@ -7,9 +7,9 @@ namespace Xbc.DbAccess
     /// </summary>
     public sealed class DbConnectionScope : DisposableBase
     {
-        private readonly bool manageConnection;
         private readonly DbConnection connection;
         private readonly DbConnectionScope parentScope;
+        private readonly bool manageConnection;
 
         /// <summary>
         /// 作用域唯一标识。

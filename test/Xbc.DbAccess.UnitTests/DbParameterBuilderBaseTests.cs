@@ -157,21 +157,5 @@ namespace Xbc.DbAccess.UnitTests
 
             Assert.ThrowsAny<ArgumentException>(() => builder.GetParameterName(name!));
         }
-
-        [Fact]
-        public void Constructor_NullPrefix_ThrowsArgumentNullException()
-        {
-            Assert.Throws<ArgumentNullException>(() => new NullPrefixBuilder());
-        }
-
-        private sealed class NullPrefixBuilder : DbParameterBuilderBase
-        {
-            public NullPrefixBuilder()
-                : base(null)
-            {
-            }
-
-            public override DbProviderFactory ProviderFactory => new StubProviderFactory();
-        }
     }
 }

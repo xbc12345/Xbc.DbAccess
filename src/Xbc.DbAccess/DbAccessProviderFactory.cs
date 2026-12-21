@@ -3,8 +3,7 @@ using System.Data.Common;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库方言组件集，集中提供特定数据库的差异组件（提供程序工厂、参数命名、SQL 构建器与方言、原生批量写入、命令配置钩子），
-    /// 由数据库访问工厂组装调用，新增方言继承本类并提供各组件实现。
+    /// 数据库方言组件集，提供特定数据库的差异组件，新增方言继承本类并提供各组件实现。
     /// </summary>
     public abstract class DbAccessProviderFactory
     {
@@ -19,7 +18,7 @@ namespace Xbc.DbAccess
         public abstract IDbParameterBuilder ParameterBuilder { get; }
 
         /// <summary>
-        /// SQL 构建器（SELECT 与窗口语句组装；INSERT/Upsert 组装子协议经 <see cref="ISqlBuilder.InsertUpsert"/> 挂载）。
+        /// SQL 构建器。
         /// </summary>
         public abstract ISqlBuilder SqlBuilder { get; }
 
@@ -30,17 +29,12 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 原生批量插入器。
-        /// <para>基类默认返回 null（方言无原生批量写入 API），null 时实体层的批量插入（BulkInsertAsync）回退多值 INSERT。</para>
-        /// <para>支持原生批量写入的方言覆写返回各自实现（如 SQL Server 的 SqlBulkCopy、PostgreSQL 的 COPY、Oracle 的 ArrayBind）。</para>
         /// </summary>
         public virtual IDbBulkInserter BulkInserter => null;
 
         /// <summary>
-        /// 对刚创建的命令执行提供程序级配置；基类默认无操作。
-        /// <para>需在命令执行前设置提供程序特定属性的方言可覆写
-        /// （如 ODP.NET 的 <c>BindByName</c>，未显式开启时按占位符出现顺序绑定，与命名参数语义不符）。</para>
+        /// 对指定的命令执行提供程序级配置。
         /// </summary>
-        /// <param name="command">命令。</param>
         public virtual void ConfigureCommand(DbCommand command)
         {
         }

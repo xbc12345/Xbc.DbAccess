@@ -41,9 +41,6 @@ namespace Xbc.DbAccess
             }
         }
 
-        /// <summary>
-        /// 初始化嵌套事务管理器。
-        /// </summary>
         public NestedDbTransactionManager(IDbConnectionManager connectionManager, ISavepointSqlDialect savepointSqlDialect)
         {
             this.connectionManager = connectionManager;

@@ -20,13 +20,12 @@ namespace Xbc.DbAccess
             if (services.Any(d => d.ServiceType == typeof(IDbAccessFactory)))
                 throw new InvalidOperationException("已注册默认数据库访问工厂，多数据库场景请使用命名注册 AddDbAccess(name, factory)。");
 
-            // 首次解析工厂时从容器自动应用诊断配置（日志接入与慢查询阈值，幂等，显式配置优先）
             services.TryAddSingleton(sp =>
             {
+                // 首次解析工厂时从容器应用诊断配置（日志接入与慢查询阈值，幂等，显式配置优先）
                 DbAccessDiagnostics.ApplyFromContainer(sp);
                 return factory;
             });
-
             services.TryAddScoped(sp => sp.GetRequiredService<IDbAccessFactory>().Create());
             return services;
         }
@@ -71,7 +70,7 @@ namespace Xbc.DbAccess
 
             services.TryAddSingleton<IDbAccessFactoryRegistry>(sp =>
             {
-                // 首次解析工厂提供程序时从容器自动应用诊断配置（日志接入与慢查询阈值，幂等，显式配置优先）
+                // 首次解析注册表时从容器应用诊断配置（幂等，显式配置优先）
                 DbAccessDiagnostics.ApplyFromContainer(sp);
                 return new DbAccessFactoryRegistry(sp.GetServices<NamedDbAccessFactoryRegistration>());
             });
@@ -111,6 +110,19 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
 
             return services.AddDbAccess(name, options => options.ConnectionString = connectionString, factoryCreator);
+        }
+
+        /// <summary>
+        /// 获取指定名称的数据库访问实例，经命名注册表解析工厂创建，实例未注册时抛出异常。
+        /// </summary>
+        public static IDbAccess GetDbAccess(this IServiceProvider serviceProvider, string name)
+        {
+            Guard.ThrowIfNull(serviceProvider, nameof(serviceProvider));
+            Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
+
+            return serviceProvider.GetRequiredService<IDbAccessFactoryRegistry>()
+                .GetFactory(name)
+                .Create();
         }
 
         /// <summary>

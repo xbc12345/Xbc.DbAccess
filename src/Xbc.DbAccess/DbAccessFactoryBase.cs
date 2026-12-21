@@ -4,40 +4,22 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// 数据库访问工厂基类，提供 <see cref="IDbAccess"/> 实例的创建和连接管理。
+    /// 数据库访问工厂基类，创建 <see cref="IDbAccess"/> 实例并缓存数据库服务器信息。
     /// </summary>
     public abstract class DbAccessFactoryBase : DisposableBase, IDbAccessFactory
     {
         private readonly object serverInfoLock = new object();
         private Task<DbServerInfo> cachedServerInfoTask;
-
-        /// <summary>
-        /// 连接选项。
-        /// </summary>
         protected readonly DbConnectionOptions connectionOptions;
-
-        /// <summary>
-        /// 连接管理器，生命周期跟随工厂实例。
-        /// </summary>
         protected readonly IDbConnectionManager connectionManager;
-
-        // private protected：连接追踪器为程序集内部类型，不得出现在 public 工厂的 protected API 面上
         private protected readonly IDbConnectionTracker connectionTracker;
 
-        /// <summary>
-        /// 数据库方言组件集。
-        /// </summary>
+        /// <inheritdoc />
         public abstract DbAccessProviderFactory ProviderFactory { get; }
 
-        /// <summary>
-        /// 连接管理器。
-        /// </summary>
+        /// <inheritdoc />
         public IDbConnectionManager ConnectionManager => connectionManager;
 
-        /// <summary>
-        /// 初始化数据库访问工厂基类。
-        /// </summary>
-        /// <param name="connectionOptions">连接选项。</param>
         protected DbAccessFactoryBase(DbConnectionOptions connectionOptions)
         {
             this.connectionOptions = connectionOptions ?? throw new ArgumentNullException(nameof(connectionOptions));
@@ -64,16 +46,13 @@ namespace Xbc.DbAccess
             }
         }
 
-        /// <summary>
-        /// 获取数据库服务器信息，首次调用时获取并缓存，失败与已取消的任务不缓存，下次调用重新探测。
-        /// </summary>
+        /// <inheritdoc />
         public Task<DbServerInfo> GetServerInfoAsync()
         {
             lock (serverInfoLock)
             {
-                // 探测任务以 CancellationToken.None 启动，缓存任务由多个调用者共享，
-                // 绑定首个调用者的令牌会导致其取消波及其他调用者；
-                // 失败与已取消的任务均不缓存（暂时性故障不应固化为永久失败），下次调用时重新探测
+                // 探测任务以 CancellationToken.None 启动：缓存任务被多个调用者共享，绑定首个调用者的令牌会波及他人取消；
+                // 失败与已取消的任务不缓存（暂时性故障不固化），下次调用重新探测
                 if (cachedServerInfoTask == null || cachedServerInfoTask.IsFaulted || cachedServerInfoTask.IsCanceled)
                     cachedServerInfoTask = GetDbServerInfoAsync(CancellationToken.None);
 
@@ -82,9 +61,8 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 获取数据库服务器信息，子类可重写以自定义实现。
+        /// 获取数据库服务器信息。
         /// </summary>
-        /// <param name="cancellationToken">取消令牌。</param>
         protected virtual async Task<DbServerInfo> GetDbServerInfoAsync(CancellationToken cancellationToken = default)
         {
             var connection = await connectionManager.GetOrCreateAsync(cancellationToken).ConfigureAwait(false);
@@ -119,10 +97,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 尝试从版本字符串解析版本号，格式为 major.minor.revision 或 major.minor。
         /// </summary>
-        /// <param name="versionString">版本字符串。</param>
-        /// <param name="major">主版本号。</param>
-        /// <param name="minor">次版本号。</param>
-        /// <param name="revision">修订版本号。</param>
         protected virtual bool TryParseServerVersion(string versionString, out int major, out int minor, out int revision)
         {
             major = 0;
@@ -153,19 +127,14 @@ namespace Xbc.DbAccess
             return false;
         }
 
-        /// <summary>
-        /// 创建数据库访问实例（访问实现无方言分支，方言差异由 <see cref="ProviderFactory"/> 承载）。
-        /// </summary>
+        /// <inheritdoc />
         public IDbAccess Create()
         {
             ThrowIfDisposed();
             return new DbAccess(this, connectionTracker);
         }
 
-        /// <summary>
-        /// 释放资源，注销指标采集注册并释放连接管理器。
-        /// </summary>
-        /// <param name="disposing">是否释放托管资源。</param>
+        /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
             if (disposing)

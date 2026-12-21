@@ -21,7 +21,7 @@ namespace Xbc.DbAccess.UnitTests.Common
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => dbAccess.ExecuteNonQueryAsync("UPDATE T SET A = :p0", parameters));
 
-            Assert.Contains("超出当前方言上限", exception.Message);
+            Assert.Contains("超出方言上限", exception.Message);
             Assert.Contains("1001", exception.Message);
         }
 
@@ -35,7 +35,7 @@ namespace Xbc.DbAccess.UnitTests.Common
             var exception = await Assert.ThrowsAsync<InvalidOperationException>(
                 () => dbAccess.ExecuteReaderAsync("SELECT * FROM T WHERE A = :p0", parameters));
 
-            Assert.Contains("超出当前方言上限", exception.Message);
+            Assert.Contains("超出方言上限", exception.Message);
         }
 
         // null 参数短路分支无需专门测试：全部不传参数的既有测试（千余个）都在走该路径

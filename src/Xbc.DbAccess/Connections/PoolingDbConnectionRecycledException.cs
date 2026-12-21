@@ -12,9 +12,6 @@ namespace Xbc.DbAccess
         /// </summary>
         public Guid ConnectionId { get; }
 
-        /// <summary>
-        /// 初始化连接池回收异常。
-        /// </summary>
         internal PoolingDbConnectionRecycledException(Guid connectionId, string message) : base(message)
         {
             ConnectionId = connectionId;
