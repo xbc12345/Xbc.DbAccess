@@ -86,19 +86,8 @@ namespace EntityMapperExample
                     Console.WriteLine($"   全部用户: {allUsers.Count} 个");
                 }
 
-                // 示例 5: 非泛型读取（EntityMultiReader.ReadAsync(Type)，返回 List<object>）
-                Console.WriteLine("\n5. 非泛型版本:");
-                using (var multiResult = await db.ExecuteMultipleAsync("SELECT * FROM Users"))
-                {
-                    List<object> userObjs = await multiResult.ReadAsync(typeof(User));
-                    foreach (var userObj in userObjs.Cast<User>())
-                    {
-                        Console.WriteLine($"   非泛型读取: {userObj.UserName}");
-                    }
-                }
-
-                // 示例 6: 手动 Reader 读取（了解 EntityMapper 自动完成的动作）
-                Console.WriteLine("\n6. 手动 Reader 读取:");
+                // 示例 5: 手动 Reader 读取（了解 EntityMapper 自动完成的动作）
+                Console.WriteLine("\n5. 手动 Reader 读取:");
                 await using (var reader = await db.ExecuteReaderAsync("SELECT user_name, email FROM Users"))
                 {
                     while (await reader.ReadAsync())

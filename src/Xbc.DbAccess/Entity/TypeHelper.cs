@@ -8,8 +8,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 各类型判定方法的共用步骤，<c>includeNullable</c> 为 true 时返回可空类型的底层类型，否则原样返回。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         private static Type GetUnderlyingType(Type type, bool includeNullable)
         {
             return includeNullable ? Nullable.GetUnderlyingType(type) ?? type : type;
@@ -18,8 +16,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为整数类型。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsInteger(Type type, bool includeNullable = true)
         {
             var underlyingType = GetUnderlyingType(type, includeNullable);
@@ -36,8 +32,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为浮点数类型。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsFloating(Type type, bool includeNullable = true)
         {
             var underlyingType = GetUnderlyingType(type, includeNullable);
@@ -47,8 +41,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为 decimal 类型。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsDecimal(Type type, bool includeNullable = true)
         {
             var underlyingType = GetUnderlyingType(type, includeNullable);
@@ -58,8 +50,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为数值类型（整数、浮点数或 decimal）。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsNumeric(Type type, bool includeNullable = true)
         {
             return IsInteger(type, includeNullable) ||
@@ -70,8 +60,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为日期时间相关类型（DateTime、DateTimeOffset 或 TimeSpan）。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsDateTime(Type type, bool includeNullable = true)
         {
             var underlyingType = GetUnderlyingType(type, includeNullable);
@@ -83,8 +71,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为 Guid 类型。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="includeNullable">是否包含可空类型。</param>
         public static bool IsGuid(Type type, bool includeNullable = true)
         {
             var underlyingType = GetUnderlyingType(type, includeNullable);
@@ -94,11 +80,9 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为泛型可枚举类型（排除 <see cref="string"/>）。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
-        /// <param name="elementType">泛型元素类型，未命中时为 null。</param>
         public static bool IsGenericEnumerable(Type type, out Type elementType)
         {
-            // string 实现了 IEnumerable<char>，但不是集合类型
+            // string 实现了 IEnumerable<char>，但不是本框架要处理的集合类型
             if (type == typeof(string))
             {
                 elementType = null;
@@ -128,17 +112,14 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 检查类型是否为匿名类型（编译器生成的类型）。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
         public static bool IsAnonymousType(Type type)
         {
             return type.Name.StartsWith("<>f__AnonymousType", StringComparison.Ordinal);
         }
 
         /// <summary>
-        /// 检查类型是否为 System.ValueTuple 元组类型（1~8 元的泛型形态均算，8 元时第 8 泛型参数为嵌套 ValueTuple）。
-        /// <para>以泛型定义精确比较判定，按类型名前缀或 struct 判定均不可靠；非泛型的 0 元 ValueTuple 不视为元组。</para>
+        /// 检查类型是否为 System.ValueTuple 元组类型（1~8 元的泛型形态都算，8 元时第 8 泛型参数为嵌套 ValueTuple）。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
         public static bool IsValueTuple(Type type)
         {
             if (!type.IsValueType || !type.IsGenericType)
@@ -156,26 +137,25 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 检查类型是否为 8 元 ValueTuple（TRest 嵌套形态），按列位置装配时构造函数第 8 参是嵌套元组而非第 8 个元素，无法支持。
+        /// 检查类型是否为 8 元 ValueTuple（第 8 泛型参数为嵌套 ValueTuple，无法按列位置装配）。
         /// </summary>
-        /// <param name="type">要检查的类型。</param>
         public static bool IsOverLengthValueTuple(Type type)
         {
-            return IsValueTuple(type) && type.GetGenericArguments().Length == 8;
+            return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTuple<,,,,,,,>);
         }
 
         /// <summary>
-        /// 获取类型在异常消息中的显示名：可空类型显示为 "基础类型?"（如 "Int32?"），
-        /// 避免 <see cref="Type"/> 的 <c>Name</c> 显示内部名称（如 "Nullable`1"）。
+        /// 获取类型在异常消息中的显示名，可空类型显示为 "基础类型?" 而非 "Nullable`1" 内部名。
         /// </summary>
-        /// <param name="type">要显示的类型。</param>
         public static string GetDisplayName(Type type)
         {
             var underlyingType = Nullable.GetUnderlyingType(type);
             return underlyingType != null ? underlyingType.Name + "?" : type.Name;
         }
 
-        // 整数类型位宽与符号表（Key 位宽字节数，Value 是否有符号），无损宽化判定的依据
+        /// <summary>
+        /// 整数类型位宽与符号表（Key 为位宽字节数，Value 为是否有符号），无损宽化判定的依据。
+        /// </summary>
         private static readonly Dictionary<Type, KeyValuePair<int, bool>> IntegralRanks = new Dictionary<Type, KeyValuePair<int, bool>>
         {
             [typeof(sbyte)] = new KeyValuePair<int, bool>(1, true),
@@ -189,13 +169,8 @@ namespace Xbc.DbAccess
         };
 
         /// <summary>
-        /// 判断源整数类型的值是否都能无损装进目标整数类型（true 表示可直接转换，不会溢出或丢值）。
-        /// <para>两边同为有符号或同为无符号时，目标字节数不少于源就安全（如 int → long 安全，long → int 不安全）。</para>
-        /// <para>有符号源进无符号目标不安全，负数装不下；无符号源进有符号目标，目标要比源更大才装得下
-        ///（如 uint → int 装不下 30 亿以上的值，uint → long 才安全）。</para>
+        /// 判断源整数类型的值是否能无损装进目标整数类型（true 表示可直接转换，不会溢出或丢值）。
         /// </summary>
-        /// <param name="source">源整数类型（非可空基础类型）。</param>
-        /// <param name="target">目标整数类型（非可空基础类型）。</param>
         public static bool IsLosslessIntegralWidening(Type source, Type target)
         {
             var s = IntegralRanks[source];
@@ -217,7 +192,6 @@ namespace Xbc.DbAccess
         /// <summary>
         /// 判断泛型数值是否带非零小数部分，仅 double/float/decimal 参与判定，整数源恒为 false。
         /// </summary>
-        /// <param name="value">数值。</param>
         public static bool HasNonZeroFraction<TSource>(TSource value)
             where TSource : struct
         {

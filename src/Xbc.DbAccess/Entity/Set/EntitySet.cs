@@ -30,7 +30,6 @@ namespace Xbc.DbAccess.Entity
         public EntitySet(IDbAccess dbAccess)
         {
             this.dbAccess = dbAccess;
-
             parameterBuilder = dbAccess.ProviderFactory.ParameterBuilder;
             sqlBuilder = dbAccess.ProviderFactory.SqlBuilder;
             sqlDialect = dbAccess.ProviderFactory.SqlDialect;

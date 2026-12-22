@@ -19,8 +19,6 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 读取当前结果集并映射为指定类型的实例列表。
         /// </summary>
-        /// <typeparam name="T">实体类型。</typeparam>
-        /// <param name="cancellationToken">取消令牌。</param>
         public async Task<List<T>> ReadAsync<T>(CancellationToken cancellationToken = default) where T : class
         {
             ThrowIfDisposed();
@@ -32,27 +30,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 读取当前结果集并映射为指定类型的实例列表。
-        /// </summary>
-        /// <param name="entityType">实体类型。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        public async Task<List<object>> ReadAsync(Type entityType, CancellationToken cancellationToken = default)
-        {
-            Guard.ThrowIfNull(entityType, nameof(entityType));
-
-            ThrowIfDisposed();
-            ThrowIfConsumed();
-
-            var result = await EntityMapper.MapListAsync(entityType, reader, cancellationToken).ConfigureAwait(false);
-            await MoveNextResultAsync(cancellationToken).ConfigureAwait(false);
-            return result;
-        }
-
-        /// <summary>
         /// 读取当前结果集的第一条数据并映射为指定类型的实例。
         /// </summary>
-        /// <typeparam name="T">实体类型。</typeparam>
-        /// <param name="cancellationToken">取消令牌。</param>
         public async Task<T> ReadFirstAsync<T>(CancellationToken cancellationToken = default) where T : class
         {
             ThrowIfDisposed();
@@ -64,26 +43,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 读取当前结果集的第一条数据并映射为指定类型的实例。
+        /// 移动到下一个结果集，若当前已是最后一个结果集则抛出异常。
         /// </summary>
-        /// <param name="entityType">实体类型。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        public async Task<object> ReadFirstAsync(Type entityType, CancellationToken cancellationToken = default)
-        {
-            Guard.ThrowIfNull(entityType, nameof(entityType));
-
-            ThrowIfDisposed();
-            ThrowIfConsumed();
-
-            var result = await EntityMapper.MapAsync(entityType, reader, cancellationToken).ConfigureAwait(false);
-            await MoveNextResultAsync(cancellationToken).ConfigureAwait(false);
-            return result;
-        }
-
-        /// <summary>
-        /// 移动到下一个结果集；若当前已是最后一个结果集则标记为已耗尽。
-        /// </summary>
-        /// <param name="cancellationToken">取消令牌。</param>
         private async Task MoveNextResultAsync(CancellationToken cancellationToken)
         {
             try
@@ -105,12 +66,10 @@ namespace Xbc.DbAccess.Entity
         private void ThrowIfConsumed()
         {
             if (consumed)
-                throw new InvalidOperationException("多结果集已全部读取完毕，没有更多的结果集可供读取，请检查 SQL 返回的结果集数量与读取次数是否匹配。");
+                throw new InvalidOperationException("多结果集已全部读取完毕，没有更多的结果集可供读取。");
         }
 
-        /// <summary>
-        /// 释放资源。
-        /// </summary>
+        /// <inheritdoc />
         protected override void Dispose(bool disposing)
         {
             reader?.Dispose();

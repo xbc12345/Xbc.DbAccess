@@ -5,14 +5,13 @@ using System.Runtime.ExceptionServices;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 表达式扩展与工具，WHERE/HAVING/SET 翻译的共享基础设施；求值子树由调用方编译求值并参数化，闭包值永不内联进 SQL。
+    /// 表达式树处理工具，转换剥离、闭包求值与逻辑合并。
     /// </summary>
     internal static class ExpressionExtensions
     {
         /// <summary>
         /// 剥离表达式外层的类型转换节点（Convert/ConvertChecked/TypeAs），枚举比较、可空值类型装箱等场景会产生包裹。
         /// </summary>
-        /// <param name="expression">待剥离表达式。</param>
         public static Expression StripConversions(this Expression expression)
         {
             var current = expression;
@@ -27,10 +26,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 尝试剥离可空值类型的 .Value 访问（x.Score.Value → x.Score），经 Nullable 声明类型过滤自定义同名成员，非 .Value 形态不解包。
+        /// 尝试剥离可空值类型的 .Value 访问（x.Score.Value → x.Score），未命中时返回 false、表达式原样带出。
         /// </summary>
-        /// <param name="expression">待解包表达式（已剥离转换节点）。</param>
-        /// <param name="unwrapped">解包结果，命中时为内层表达式，未命中时为原表达式。</param>
         public static bool TryUnwrapNullableValue(this Expression expression, out Expression unwrapped)
         {
             if (expression is MemberExpression member
@@ -46,9 +43,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 编译求值表达式（调用方须先行确认子树不引用 lambda 参数，否则 Compile 抛"变量未定义"的模糊异常）。
+        /// 编译求值表达式，子树须不引用 lambda 参数（否则 Compile 抛变量未定义的模糊异常）。
         /// </summary>
-        /// <param name="expression">待求值表达式。</param>
         public static object Evaluate(this Expression expression)
         {
             // DynamicInvoke 在 .NET Framework 上会把用户代码抛出的异常包装为 TargetInvocationException，解包还原原始异常
@@ -59,7 +55,7 @@ namespace Xbc.DbAccess.Entity
             catch (TargetInvocationException ex)
             {
                 ExceptionDispatchInfo.Capture(ex.InnerException ?? ex).Throw();
-                throw;// 不可达，保持方法有返回路径
+                throw;
             }
         }
 
@@ -86,7 +82,6 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 构建逻辑 Not 表达式。
         /// </summary>
-        /// <param name="predicate">原表达式。</param>
         public static Expression<Func<T, bool>> Not<T>(this Expression<Func<T, bool>> predicate)
         {
             var body = Expression.Not(predicate.Body);

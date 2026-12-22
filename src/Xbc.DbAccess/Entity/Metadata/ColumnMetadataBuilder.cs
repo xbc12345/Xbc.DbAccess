@@ -231,19 +231,16 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         private static DbNullHandling ResolveDbNullHandling(DbNullHandling dbNullHandling, Type underlyingType, Type propertyType)
         {
-            // 能持有 null：可空值类型（UnderlyingType 非 null）或引用类型
-            //（引用类型无运行时可空标记，NRT 标注仅编译器层，一律视为可空，数据库 NULL 装进引用属性完全合法）
-            var canHoldNull = underlyingType != null || !propertyType.IsValueType;
-
-            // Default：按属性类型自动选择；非可空值类型直接读取不检查 NULL（对齐 Dapper/EF Core），
-            // 需要 NULL 保持初始值的列应显式声明 SkipAssignment
+            // Default：按属性类型自动选择。能持有 null（可空值类型或引用类型；引用类型无运行时可空标记，
+            // NRT 标注仅编译器层，一律视为可空）的属性跳过赋值，需要 NULL 保持初始值的列应显式声明 SkipAssignment；
+            // 非可空值类型直接读取不检查 NULL（对齐 Dapper/EF Core）
             if (dbNullHandling == DbNullHandling.Default)
-                return canHoldNull ? DbNullHandling.SkipAssignment : DbNullHandling.ProviderException;
+                return underlyingType != null || !propertyType.IsValueType
+                    ? DbNullHandling.SkipAssignment
+                    : DbNullHandling.ProviderException;
 
-            // ProviderException 遇能持有 null 的属性退化为 SkipAssignment（NULL 是其合法值，不能跳过检查）
-            if (dbNullHandling == DbNullHandling.ProviderException && canHoldNull)
-                return DbNullHandling.SkipAssignment;
-
+            // 显式声明的策略原样保留（ProviderException 对任意属性类型生效）：NULL 处置由读取通道决定，
+            // 转换器列的 NULL 到达 ConvertFrom 由实现处置（哨兵映射/业务异常），与转换器契约贯通
             return dbNullHandling;
         }
 

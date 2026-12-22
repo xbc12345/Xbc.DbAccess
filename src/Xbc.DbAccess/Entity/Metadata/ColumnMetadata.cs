@@ -58,7 +58,7 @@ namespace Xbc.DbAccess.Entity
         /// 实际生效的 DBNull 处理策略（构建期解析后的值，声明值由 <see cref="ColumnAttribute.DbNullHandling"/> 承载）。
         /// <para>声明 <see cref="DbNullHandling.Default"/> 时按属性类型自动选择：可空类型与引用类型为 <see cref="DbNullHandling.SkipAssignment"/>，
         /// 非可空值类型为 <see cref="DbNullHandling.ProviderException"/>（不调用 IsDBNull 省去逐行预检，NULL 失败形态由读取通道决定）；</para>
-        /// <para>声明 <see cref="DbNullHandling.ProviderException"/> 但属性能持有 null（NULL 是其合法值）时退化为 <see cref="DbNullHandling.SkipAssignment"/>。</para>
+        /// <para>声明 <see cref="DbNullHandling.ProviderException"/> 原样保留，对任意属性类型生效。</para>
         /// </summary>
         public DbNullHandling DbNullHandling { get; }
 

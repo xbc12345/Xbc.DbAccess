@@ -140,7 +140,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [InlineData(DbNullHandling.Default, DbNullHandling.SkipAssignment)]// 可空属性 Default 解析为跳过赋值
         [InlineData(DbNullHandling.ThrowException, DbNullHandling.ThrowException)]// 声明抛异常原样保留
         [InlineData(DbNullHandling.SkipAssignment, DbNullHandling.SkipAssignment)]// 声明跳过赋值原样保留
-        [InlineData(DbNullHandling.ProviderException, DbNullHandling.SkipAssignment)]// 可空属性声明 ProviderException 退化为跳过赋值
+        [InlineData(DbNullHandling.ProviderException, DbNullHandling.ProviderException)]// 声明 ProviderException 原样保留
         public void DbNullHandling_按属性类型解析为实际策略(DbNullHandling declared, DbNullHandling resolved)
         {
             var metadata = BuildMetadata("Name", b => b.DbNullHandling = declared);
