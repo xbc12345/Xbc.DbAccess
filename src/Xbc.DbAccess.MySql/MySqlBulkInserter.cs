@@ -4,14 +4,13 @@ using System.Data.Common;
 namespace Xbc.DbAccess.MySql
 {
     /// <summary>
-    /// MySQL 原生批量插入器，基于 MySqlConnector 的 <see cref="MySqlBulkCopy"/> 实现。
-    /// <para>行数据在执行前经 <see cref="BulkInsertContext.BuildDataTable"/> 全量物化到内存（MySqlBulkCopy 以 DataTable 为数据源）；
-    /// 不支持分批，<see cref="BulkInsertOptions.BatchSize"/> 被静默忽略。</para>
+    /// MySQL 原生批量插入器。
+    /// <para>基于 <see cref="MySqlBulkCopy"/>，<see cref="BulkInsertOptions"/> 的 BatchSize 被静默忽略、CommandTimeout 映射为 BulkCopyTimeout，行数据全量物化到内存。</para>
     /// </summary>
     public sealed class MySqlBulkInserter : IDbBulkInserter
     {
         /// <summary>
-        /// MySQL 原生批量插入器实例（无状态，全局复用）。
+        /// MySQL 原生批量插入器实例。
         /// </summary>
         public static readonly MySqlBulkInserter Instance = new MySqlBulkInserter();
 
@@ -19,15 +18,7 @@ namespace Xbc.DbAccess.MySql
         {
         }
 
-        /// <summary>
-        /// 使用 <see cref="MySqlBulkCopy"/> 执行批量插入。
-        /// </summary>
-        /// <param name="connection">连接（<see cref="MySqlConnection"/>，已打开）。</param>
-        /// <param name="transaction">事务（<see cref="MySqlTransaction"/>），参与调用方事务时非 null。</param>
-        /// <param name="context">批量插入上下文。</param>
-        /// <param name="options">批量插入选项，null 时使用默认值。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>已写入的行数。</returns>
+        /// <inheritdoc />
         public async Task<long> InsertAsync(
             DbConnection connection,
             DbTransaction transaction,
@@ -50,6 +41,7 @@ namespace Xbc.DbAccess.MySql
             if (options != null && options.CommandTimeout != null)
                 bulkCopy.BulkCopyTimeout = options.CommandTimeout.Value;
 
+            context = context.WithRowLengthValidation();
             bulkCopy.DestinationTableName = MySqlDialect.Instance.QuoteTableName(context.Schema, context.TableName);
 
             for (int i = 0; i < context.Columns.Count; i++)

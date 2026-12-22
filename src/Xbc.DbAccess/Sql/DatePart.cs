@@ -5,25 +5,39 @@ namespace Xbc.DbAccess
     /// </summary>
     public enum DatePart
     {
-        /// <summary>年份部分。</summary>
+        /// <summary>
+        /// 年份部分。
+        /// </summary>
         Year = 0,
 
-        /// <summary>月份部分（1-12）。</summary>
+        /// <summary>
+        /// 月份部分（1-12）。
+        /// </summary>
         Month = 1,
 
-        /// <summary>日部分（1-31）。</summary>
+        /// <summary>
+        /// 日部分（1-31）。
+        /// </summary>
         Day = 2,
 
-        /// <summary>日期截断（截断到零时刻），与 .NET 的 <c>DateTime.Date</c> 语义一致。</summary>
+        /// <summary>
+        /// 日期截断（截断到零时刻），与 .NET 的 <c>DateTime.Date</c> 语义一致。
+        /// </summary>
         Date = 3,
 
-        /// <summary>小时部分（0-23）。</summary>
+        /// <summary>
+        /// 小时部分（0-23）。
+        /// </summary>
         Hour = 4,
 
-        /// <summary>分钟部分（0-59）。</summary>
+        /// <summary>
+        /// 分钟部分（0-59）。
+        /// </summary>
         Minute = 5,
 
-        /// <summary>秒部分（0-59）。</summary>
+        /// <summary>
+        /// 秒部分（0-59）。
+        /// </summary>
         Second = 6
     }
 }

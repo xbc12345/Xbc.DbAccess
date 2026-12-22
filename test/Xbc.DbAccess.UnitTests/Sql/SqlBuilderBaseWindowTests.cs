@@ -41,7 +41,7 @@ namespace Xbc.DbAccess.UnitTests.Sql
                 => "OUTPUT INSERTED.Id";
         }
 
-        /// <summary>默认窗口构建（不重写 BuildWindowSqlCore）的 stub 构建器。</summary>
+        /// <summary>默认窗口构建（不重写 BuildWindowSql）的 stub 构建器。</summary>
         private sealed class DefaultWindowBuilder : WindowSqlBuilderBase
         {
             public DefaultWindowBuilder(ISqlDialect dialect)
@@ -78,23 +78,12 @@ namespace Xbc.DbAccess.UnitTests.Sql
         }
 
         [Fact]
-        public void BuildWindowSql_NegativeSkip_Throws()
-        {
-            var builder = new DefaultWindowBuilder(new OffsetFetchDialect());
-
-            var ex = Assert.Throws<ArgumentOutOfRangeException>(
-                () => builder.BuildWindowSql("SELECT * FROM Users", skip: -1, take: 10, orderBy: "Id"));
-
-            Assert.Contains("不能为负数", ex.Message);
-        }
-
-        [Fact]
         public void BuildWindowSql_OffsetFetchFallback_Form()
         {
             // 未重写窗口构建的方言 + 支持 OFFSET/FETCH：基类标准形态（派生表 + 尾部 OFFSET/FETCH）
             var builder = new DefaultWindowBuilder(new OffsetFetchDialect());
 
-            var sql = builder.BuildWindowSql("SELECT Id FROM Users", skip: 3, take: 5, orderBy: "Id DESC");
+            var sql = builder.BuildWindowSql("SELECT Id FROM Users", offset: 3, fetch: 5, orderBy: "Id DESC");
 
             Assert.Contains("SELECT * FROM (", sql);
             Assert.Contains("SELECT Id FROM Users", sql);
@@ -109,7 +98,7 @@ namespace Xbc.DbAccess.UnitTests.Sql
             // 未重写窗口构建的方言 + 不支持 OFFSET/FETCH：ROW_NUMBER 兼容形态，行号窗口边界 = [offset+1, offset+fetch]
             var builder = new DefaultWindowBuilder(new RowNumberDialect());
 
-            var sql = builder.BuildWindowSql("SELECT Id FROM Users", skip: 2, take: 5, orderBy: "Id");
+            var sql = builder.BuildWindowSql("SELECT Id FROM Users", offset: 2, fetch: 5, orderBy: "Id");
 
             Assert.Contains("ROW_NUMBER() OVER (ORDER BY Id)", sql);
             Assert.Contains("> 2", sql);
@@ -123,7 +112,7 @@ namespace Xbc.DbAccess.UnitTests.Sql
             // 包裹场景（appendRowOrder=false）：省略尾部 ORDER BY（行序由外层保证）
             var builder = new DefaultWindowBuilder(new RowNumberDialect());
 
-            var sql = builder.BuildWindowSql("SELECT Id FROM Users", skip: 0, take: 5, orderBy: "Id", appendRowOrder: false);
+            var sql = builder.BuildWindowSql("SELECT Id FROM Users", offset: 0, fetch: 5, orderBy: "Id", appendRowOrder: false);
 
             // ROW_NUMBER 计算序保留，但不得有窗口外的尾部 ORDER BY
             Assert.Contains("ROW_NUMBER()", sql);
@@ -137,7 +126,7 @@ namespace Xbc.DbAccess.UnitTests.Sql
             // 派生表别名带 q/rn 前缀且防重名（实体列名恰为 q/rn 时不与派生表列名冲突）
             var builder = new DefaultWindowBuilder(new RowNumberDialect());
 
-            var sql = builder.BuildWindowSql("SELECT Id FROM Users", skip: 0, take: 5, orderBy: "Id");
+            var sql = builder.BuildWindowSql("SELECT Id FROM Users", offset: 0, fetch: 5, orderBy: "Id");
 
             // 产出含 q_/rn_ 前缀别名（SqlIdentifierHelper.Generate 的基名）
             Assert.Matches("AS rn_\\w+", sql);

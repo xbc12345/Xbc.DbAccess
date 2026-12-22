@@ -100,10 +100,10 @@ namespace Xbc.DbAccess.Entity
 
         /// <summary>
         /// 直连组装基础 SELECT：SELECT [DISTINCT] [选择表达式|映射列清单] FROM 表 [WHERE 合并片段] [ORDER BY]，
-        /// 经 SqlBuilder 协议产出（门面无方言分支）。实体原样组装形态与构建点 BuildSelectSql 产物完全一致，
+        /// 经 SqlBuilder 产出（门面无方言分支）。实体原样组装形态与构建点 BuildSelectSql 产物完全一致，
         /// 仅组合时机从构建点移到终结点；DISTINCT 为直连前缀（无派生表包裹）。
         /// </summary>
-        /// <param name="sqlBuilder">SQL 构建器（SELECT 组装协议）。</param>
+        /// <param name="sqlBuilder">SQL 构建器。</param>
         /// <param name="distinct">是否加 DISTINCT 前缀（实体 DISTINCT 直连升级的传递形态）。</param>
         /// <param name="selectExpression">替代映射列清单的单一选择表达式（如 COUNT(*)、聚合表达式、EXISTS 的 SELECT 1）；null 按映射列清单组装。</param>
         /// <param name="orderBy">ORDER BY 子句（经排序子句构建产出，列名经方言引用）；null 不追加。</param>

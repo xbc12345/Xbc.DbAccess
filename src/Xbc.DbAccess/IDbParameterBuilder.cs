@@ -19,7 +19,7 @@ namespace Xbc.DbAccess
         string GetParameterName(string name);
 
         /// <summary>
-        /// 参数值归一化，方言对特定值类型做存储形态转换。
+        /// 参数值归一化。
         /// </summary>
         object NormalizeDbValue(object value);
 

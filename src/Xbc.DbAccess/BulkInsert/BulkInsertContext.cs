@@ -47,6 +47,30 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
+        /// 返回行数据经惰性行长度校验包装的新上下文，枚举到哪行校验哪行（不预先全量扫描），异常消息携带行号。
+        /// </summary>
+        public BulkInsertContext WithRowLengthValidation()
+        {
+            return new BulkInsertContext(Schema, TableName, Columns, ValidateRowLength(Rows, Columns.Count));
+        }
+
+        /// <summary>
+        /// 以惰性枚举逐行校验行数组长度与目标列数一致。
+        /// </summary>
+        private static IEnumerable<object[]> ValidateRowLength(IEnumerable<object[]> rows, int columnCount)
+        {
+            int rowIndex = 0;
+            foreach (var row in rows)
+            {
+                if (row.Length != columnCount)
+                    throw new InvalidOperationException($"批量插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {columnCount} 不一致。");
+
+                rowIndex++;
+                yield return row;
+            }
+        }
+
+        /// <summary>
         /// 将列集与行数据构建为 <see cref="DataTable"/>，供以 DataTable 为数据源的原生 bulk API 使用。调用本方法时才真正枚举行数据。
         /// </summary>
         public DataTable BuildDataTable()

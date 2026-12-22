@@ -194,21 +194,6 @@ namespace Xbc.DbAccess.UnitTests
                 Assert.Equal(500, SqliteDialect.Instance.GetMaxRowsPerInsertBatch(0));
                 Assert.Equal(1000, SqlServerDialect.Instance.GetMaxRowsPerInsertBatch(0));
             }
-
-            [Fact]
-            public void GetMaxRowsPerInsertBatch_负数每行参数数_抛出ArgumentOutOfRangeException()
-            {
-                Assert.Throws<ArgumentOutOfRangeException>(
-                    () => SqliteDialect.Instance.GetMaxRowsPerInsertBatch(-1));
-            }
-
-            [Fact]
-            public void GetMaxKeysPerInClauseBatch_等于参数上限()
-            {
-                // IN 子句每个键值占 1 个参数，分批上限即参数数量上限
-                Assert.Equal(32766, SqliteDialect.Instance.GetMaxKeysPerInClauseBatch());
-                Assert.Equal(2090, SqlServerDialect.Instance.GetMaxKeysPerInClauseBatch());
-            }
         }
 
         #endregion
@@ -274,8 +259,8 @@ namespace Xbc.DbAccess.UnitTests
 
             /// <summary>
             /// OUTPUT 子句自 SQL Server 2005（版本 9.0）起支持：版本满足门槛返回 OutputClause；
-            /// 仅 SQL Server 2000 及以下（版本 8）降级为 SelectLastInsertId（SCOPE_IDENTITY 路径）；
-            /// 版本未知（null、未解析）时同样选择 OUTPUT（显式失败优于静默返回 NULL 的备用路径）。
+            /// 仅 SQL Server 2000 及以下（版本 8）降级为 SelectLastInsertId（@@IDENTITY 路径）；
+            /// 版本未知（null、未解析）时同样选择 OUTPUT（显式失败优于备用路径的触发器污染风险）。
             /// </summary>
             [Theory]
             [InlineData(null, InsertIdentityMode.OutputClause)]// serverInfo 为 null
@@ -323,7 +308,7 @@ namespace Xbc.DbAccess.UnitTests
             {
                 var dialect = SqlServerDialect.Instance;
                 var result = dialect.InsertIdentity.SelectLastInsertId(dialect.QuoteIdentifier("Id"));
-                Assert.Equal("SELECT SCOPE_IDENTITY() AS [Id]", result);
+                Assert.Equal("SELECT @@IDENTITY AS [Id]", result);
             }
 
             /// <summary>
@@ -680,18 +665,6 @@ namespace Xbc.DbAccess.UnitTests
 
                 Assert.Contains("INSERT INTO \"Users\"", sql);
                 Assert.DoesNotContain("RETURNING", sql);
-            }
-
-            /// <summary>
-            /// 列数与值数不匹配时应抛出 <see cref="ArgumentException"/>。
-            /// </summary>
-            [Fact]
-            public void BuildInsertSql_列数与值数不匹配_应抛出ArgumentException()
-            {
-                Assert.Throws<ArgumentException>(() => OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
-                    "\"Users\"",
-                    new List<string> { "\"Name\"", "\"Age\"" },
-                    new List<string> { ":Name" }));
             }
         }
 

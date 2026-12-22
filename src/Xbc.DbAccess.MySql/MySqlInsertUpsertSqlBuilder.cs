@@ -3,33 +3,27 @@ using System.Text;
 namespace Xbc.DbAccess.MySql
 {
     /// <summary>
-    /// MySQL INSERT/Upsert 语句组装方言（无状态单例，经 <see cref="MySqlSqlBuilder.InsertUpsert"/> 挂载）。
+    /// MySQL INSERT/Upsert 语句组装方言。
     /// </summary>
     internal sealed class MySqlInsertUpsertSqlBuilder : InsertUpsertSqlBuilderBase
     {
-        /// <summary>
-        /// MySQL INSERT/Upsert 语句组装方言实例。
-        /// </summary>
         public static readonly MySqlInsertUpsertSqlBuilder Instance = new MySqlInsertUpsertSqlBuilder();
 
         private MySqlInsertUpsertSqlBuilder()
         {
         }
 
-        /// <summary>
-        /// 构建 Upsert 语句：ON DUPLICATE KEY UPDATE，键冲突时更新，不存在则插入。
-        /// <para>MySQL 的冲突判定覆盖所有唯一键（不只主键），任何唯一键冲突都会触发更新路径；更新路径的受影响行数按 MySQL 语义返回 2。</para>
-        /// <para>自增主键为默认值的 Upsert 由调用方直接走插入路径取回（不传自增列名），本方言不生成取回子句。</para>
-        /// </summary>
-        /// <param name="tableName">表名。</param>
-        /// <param name="insertColumns">插入列名列表（含主键；自增列为默认值时排除、带显式值时包含）。</param>
-        /// <param name="insertValues">插入值列表（参数占位符，与 insertColumns 平行）。</param>
-        /// <param name="conflictKey">冲突键列名（主键列名）。</param>
-        /// <param name="updateColumns">更新列名列表（由入口统一推导传入）。</param>
-        /// <param name="identityColumn">自增列名，null 表示无自增列参与取回。</param>
-        protected override string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, string identityColumn = null)
+        /// <inheritdoc />
+        /// <remarks>任意唯一键冲突即触发更新，受影响行数按 MySQL 语义返回 2；语句不生成自增 ID 取回子句，identityColumn 被忽略。</remarks>
+        protected override string BuildUpsertSqlCore(
+            string tableName,
+            List<string> insertColumns,
+            List<string> insertValues,
+            string conflictKey,
+            List<string> updateColumns,
+            string identityColumn = null)
         {
-            // 更新赋值清单：列 = VALUES(列)，string.Join 单行拼接（与 EntitySet 的 SET 风格一致）
+            // 更新赋值清单：列 = VALUES(列)
             var assignments = new List<string>(updateColumns.Count);
             foreach (var column in updateColumns)
             {

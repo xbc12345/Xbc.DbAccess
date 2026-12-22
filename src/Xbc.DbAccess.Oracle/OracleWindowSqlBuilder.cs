@@ -3,34 +3,22 @@ using System.Text;
 namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
-    /// Oracle 窗口查询语句组装方言（无状态单例，经 <see cref="OracleSqlBuilder.Window"/> 挂载）。
+    /// Oracle 窗口查询语句组装方言，12c+ 用 OFFSET/FETCH，11g 及以下用 ROWNUM 兼容语法。
     /// </summary>
     internal sealed class OracleWindowSqlBuilder : WindowSqlBuilderBase
     {
-        /// <summary>
-        /// Oracle 窗口查询语句组装方言实例。
-        /// </summary>
         public static readonly OracleWindowSqlBuilder Instance = new OracleWindowSqlBuilder();
 
         private OracleWindowSqlBuilder() : base(OracleDialect.Instance)
         {
         }
 
-        /// <summary>
-        /// 构建方言特定的窗口查询语句（分页与 Skip/Take 共享的核心）：
-        /// Oracle 12c+ 用 OFFSET/FETCH，11g 及以下用 ROWNUM 兼容语法。
-        /// </summary>
-        /// <param name="querySql">原始查询 SQL 语句，不能包含 ORDER BY。</param>
-        /// <param name="offset">跳过的行数。</param>
-        /// <param name="fetch">取回的行数。</param>
-        /// <param name="orderBy">ORDER BY 子句。</param>
-        /// <param name="appendRowOrder">是否保证输出行序。</param>
-        /// <param name="serverInfo">服务器信息。</param>
-        protected override string BuildWindowSqlCore(string querySql,
+        /// <inheritdoc />
+        public override string BuildWindowSql(string querySql,
             int offset,
             int fetch,
             string orderBy,
-            bool appendRowOrder,
+            bool appendRowOrder = true,
             DbServerInfo serverInfo = null)
         {
             if (IsOffsetAndFetchSupported(serverInfo))
@@ -75,9 +63,8 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// Oracle 12c（版本 12.0）起支持 OFFSET/FETCH；版本信息缺失时返回 false，降级为 ROWNUM 兼容语法。
+        /// Oracle 12c 起支持 OFFSET/FETCH，版本未知时降级为 ROWNUM 兼容语法。
         /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息。</param>
         private bool IsOffsetAndFetchSupported(DbServerInfo serverInfo)
         {
             if (serverInfo == null)

@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess
 {
     /// <summary>
-    /// <see cref="ISqlDialect"/> 的内部计算扩展，承载多值 INSERT 与 IN 条件的分批决策。
+    /// <see cref="ISqlDialect"/> 的内部计算扩展，承载多值 INSERT 的分批决策。
     /// </summary>
     internal static class SqlDialectExtensions
     {
@@ -9,12 +9,9 @@ namespace Xbc.DbAccess
         /// 计算多值插入每批最大行数，取参数数量上限除以每行参数数的商与单语句 VALUES 行数上限的较小值，至少为 1。
         /// </summary>
         /// <param name="sqlDialect">SQL 方言。</param>
-        /// <param name="parameterCountPerRow">每行参数数（多值插入的列数）。</param>
+        /// <param name="parameterCountPerRow">每行参数数（即插入列数）。</param>
         internal static int GetMaxRowsPerInsertBatch(this ISqlDialect sqlDialect, int parameterCountPerRow)
         {
-            if (parameterCountPerRow < 0)
-                throw new ArgumentOutOfRangeException(nameof(parameterCountPerRow), parameterCountPerRow, "每行参数数不能为负数。");
-
             int maxRowsPerBatch = parameterCountPerRow > 0
                 ? sqlDialect.MaxParameterCount / parameterCountPerRow
                 : int.MaxValue;
@@ -24,16 +21,6 @@ namespace Xbc.DbAccess
                 maxRowsPerBatch = sqlDialect.MaxRowsPerInsertValues;
 
             return Math.Max(1, maxRowsPerBatch);
-        }
-
-        /// <summary>
-        /// 计算 IN 子句（每个键值占一个参数）每批可容纳的最大键数，即参数数量上限，至少为 1。
-        /// </summary>
-        /// <param name="sqlDialect">SQL 方言。</param>
-        internal static int GetMaxKeysPerInClauseBatch(this ISqlDialect sqlDialect)
-        {
-            // 钳制到至少 1，方言实现错误（上限为 0）时保证分批仍能推进
-            return Math.Max(1, sqlDialect.MaxParameterCount);
         }
     }
 }

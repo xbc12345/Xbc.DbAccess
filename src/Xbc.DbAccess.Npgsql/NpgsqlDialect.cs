@@ -1,57 +1,37 @@
 namespace Xbc.DbAccess.Npgsql
 {
     /// <summary>
-    /// PostgreSQL 方言实现。
-    /// <para>标识符引用（双引号）、架构支持、OFFSET/FETCH 能力探测、批量插入策略、纯量 SELECT FROM 子句、
-    /// AVG 聚合表达式与空串语义等成员与基类默认实现一致，直接继承。</para>
-    /// <para>分页子句为 LIMIT 家族语法（仅 offset 分支为不带 FETCH 的 OFFSET，与 SQLite/MySQL 的占位写法不同），须重写。</para>
+    /// PostgreSQL 方言。
     /// </summary>
     internal sealed class NpgsqlDialect : SqlDialectBase
     {
-        /// <summary>
-        /// 获取 PostgreSQL 方言实例。
-        /// </summary>
         public static readonly NpgsqlDialect Instance = new NpgsqlDialect();
 
         private NpgsqlDialect()
         {
         }
 
-        /// <summary>
-        /// 保存点 SQL 方言（无状态单例）。
-        /// </summary>
+        /// <inheritdoc />
         public override ISavepointSqlDialect Savepoint => NpgsqlSavepointSqlDialect.Instance;
 
-        /// <summary>
-        /// 自增取回方言（无状态单例）。
-        /// </summary>
+        /// <inheritdoc />
         public override IInsertIdentityDialect InsertIdentity => NpgsqlInsertIdentityDialect.Instance;
 
-        /// <summary>
-        /// 单条 SQL 语句允许的最大参数数量。Npgsql 驱动受 wire 协议 Bind 消息中 Int16 编码限制，实际最大参数数量为 32767。
-        /// </summary>
+        /// <inheritdoc />
+        /// <remarks>Npgsql 驱动受 Bind 消息中 Int16 编码限制，实际最大参数数量为 32767。</remarks>
         public override int MaxParameterCount => 32767;
 
-        /// <summary>
-        /// 会话状态重置命令序列：回池时执行 <c>DISCARD ALL</c>，一次性复位会话变量（RESET ALL）、
-        /// 关闭游标、释放临时表与准备语句、取消 NOTIFY 监听、重置会话授权。
-        /// </summary>
+        /// <inheritdoc />
+        /// <remarks>回池时执行 <c>DISCARD ALL</c>，一次性复位会话变量、游标、临时表、准备语句、NOTIFY 监听与会话授权。</remarks>
         public override string SessionStateResetCommand => "DISCARD ALL";
 
-        /// <summary>
-        /// 单条多值 INSERT 语句允许的最大行数。PostgreSQL 无行数硬限制。
-        /// </summary>
+        /// <inheritdoc />
+        /// <remarks>PostgreSQL 对单条多值 INSERT 的行数无硬性限制。</remarks>
         public override int MaxRowsPerInsertValues => int.MaxValue;
 
-        /// <summary>
-        /// 生成日期部分提取表达式：年/月/日/时/分/秒使用标准的 EXTRACT(YEAR FROM col) 等，日期截断使用 CAST(col AS date)。
-        /// <para>EXTRACT 在 PostgreSQL 中返回 numeric 类型，与整数参数比较时由引擎隐式转换。</para>
-        /// <para>Second 部分的 EXTRACT(SECOND FROM col) 返回含小数秒的 numeric（如 30.5），
-        /// 与 C# <see cref="DateTime.Second"/> 的整秒语义分裂（含小数秒的行会命中错误的整秒值），
-        /// 包裹 <c>FLOOR(...)</c> 截断为整秒，保持与 SQL Server DATEPART(SECOND)/MySQL SECOND()/SQLite strftime('%S') 的整秒语义一致。</para>
-        /// </summary>
-        /// <param name="quotedColumn">列名。</param>
-        /// <param name="part">日期部分种类。</param>
+        /// <inheritdoc />
+        /// <remarks>EXTRACT 返回 numeric，与整数参数比较时由引擎隐式转换；Second 部分返回含小数秒的 numeric（如 30.5），
+        /// 与 C# <see cref="DateTime.Second"/> 的整秒语义分裂，包裹 <c>FLOOR</c> 截断为整秒，保持各方言整秒语义一致。</remarks>
         public override string GetDatePartFunction(string quotedColumn, DatePart part)
         {
             switch (part)

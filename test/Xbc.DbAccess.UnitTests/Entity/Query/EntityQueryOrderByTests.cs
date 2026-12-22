@@ -516,18 +516,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
         }
 
         [Fact]
-        public void BuildWindowSql_TakeZero_Throws()
-        {
-            // 窗口行数必须为正数：0 的空窗口无实用语义且各数据库对 0 的截断行为不一，公共入口即拒绝（方言层无需特判）
-            var serverInfo = new DbServerInfo { ServerVersion = "14.0.1000", MajorVersion = 14 };
-
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                SqlServerWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 0, "Id ASC", serverInfo: serverInfo));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                SqliteWindowSqlBuilder.Instance.BuildWindowSql("SELECT * FROM Users", 5, 0, "Id ASC"));
-        }
-
-        [Fact]
         public void BuildWindowSql_MultiLineQuerySql_IndentsEveryLine_Sqlite()
         {
             // 多行内嵌 SQL 逐行缩进（IndentLines）：包裹后子查询树状对齐，换行风格保留

@@ -7,8 +7,8 @@ namespace Xbc.DbAccess.IntegrationTests
     /// 原生 SqlClient 提交路径与 SCOPE_IDENTITY 作用域回归（绕开框架管道）：
     /// 无参数命令经顶层 SQL 批提交，作用域跨命令保留；参数化命令经 sp_executesql 子作用域提交，每次调用独立，
     /// SCOPE_IDENTITY 仅见当前作用域，任一方向跨命令均取不到；事务与该行为无关。
-    /// <para>EntitySet 的 SELECT IDENTITY 备用路径 INSERT 恒为参数化（列值均走参数），跨命令取回必返 NULL，
-    /// 本组用例钉死该前提，见 SqlServerInsertIdentityDialect 备用路径说明与第四轮评审 P2。</para>
+    /// <para>EntitySet 的 SELECT IDENTITY 备用路径 INSERT 恒为参数化（列值均走参数），取回 SQL 故用会话级 @@IDENTITY（跨命令可取）；
+    /// 作用域矩阵（SCOPE_IDENTITY 必返 NULL、@@IDENTITY 可取）由本组与 IdentityScopeProbeTests 钉死。</para>
     /// </summary>
     public class RawIdentityProbeTests
     {

@@ -1,20 +1,17 @@
 using Oracle.ManagedDataAccess.Client;
 using System.Data;
 using System.Data.Common;
-using System.Text;
 
 namespace Xbc.DbAccess.Oracle
 {
     /// <summary>
-    /// Oracle 原生批量插入器，基于 ODP.NET 的数组绑定（ArrayBind）实现：单条 INSERT 语句绑定每列的值数组，一次往返写入全部行。
-    /// <para>ArrayBind 为单次写入语义，不支持分批，<see cref="BulkInsertOptions.BatchSize"/> 被静默忽略；
-    /// <see cref="BulkInsertOptions.CommandTimeout"/> 映射为命令超时。</para>
-    /// <para>行数据在执行前物化为按列的值数组（ArrayBind 的绑定方式）；空集合无插入语句执行、直接返回 0，但扩展层的事务包裹仍会产生 Begin/Commit 往返。</para>
+    /// Oracle 原生批量插入器。
+    /// <para>基于 ODP.NET 数组绑定（ArrayBind），<see cref="BulkInsertOptions"/> 的 BatchSize 被静默忽略、CommandTimeout 映射为命令超时，单次写入全部行。</para>
     /// </summary>
     public sealed class OracleBulkInserter : IDbBulkInserter
     {
         /// <summary>
-        /// Oracle 原生批量插入器实例（无状态，全局复用）。
+        /// Oracle 原生批量插入器实例。
         /// </summary>
         public static readonly OracleBulkInserter Instance = new OracleBulkInserter();
 
@@ -22,15 +19,7 @@ namespace Xbc.DbAccess.Oracle
         {
         }
 
-        /// <summary>
-        /// 使用数组绑定执行批量插入。
-        /// </summary>
-        /// <param name="connection">连接（<see cref="OracleConnection"/>，已打开）。</param>
-        /// <param name="transaction">事务（<see cref="OracleTransaction"/>），参与调用方事务时非 null。</param>
-        /// <param name="context">批量插入上下文。</param>
-        /// <param name="options">批量插入选项，null 时使用默认值（BatchSize 不适用，静默忽略）。</param>
-        /// <param name="cancellationToken">取消令牌。</param>
-        /// <returns>已写入的行数。</returns>
+        /// <inheritdoc />
         public async Task<long> InsertAsync(
             DbConnection connection,
             DbTransaction transaction,
@@ -49,20 +38,14 @@ namespace Xbc.DbAccess.Oracle
             if (transaction != null && oracleTransaction == null)
                 throw new ArgumentException($"批量插入需要 Oracle 事务，实际类型为 '{transaction.GetType()}'。", nameof(transaction));
 
+            context = context.WithRowLengthValidation();
             var rows = new List<object[]>(context.Rows);
             if (rows.Count == 0)
                 return 0;
 
-            // 行数组长度与目标列数一一对应是上下文的文档契约，物化后校验给出明确异常优于数组绑定取值时索引越界的隐晦错误
-            for (int r = 0; r < rows.Count; r++)
-            {
-                if (rows[r].Length != context.Columns.Count)
-                    throw new ArgumentException($"批量插入的第 {r} 行数据包含 {rows[r].Length} 个值，与目标列数 {context.Columns.Count} 不一致。", nameof(context));
-            }
-
             using (var command = oracleConnection.CreateCommand())
             {
-                command.CommandText = BuildInsertSql(context.Schema, context.TableName, context.Columns);
+                command.CommandText = BuildInsertSql(context);
                 command.Transaction = oracleTransaction;
                 command.ArrayBindCount = rows.Count;
 
@@ -72,34 +55,25 @@ namespace Xbc.DbAccess.Oracle
                 for (int i = 0; i < context.Columns.Count; i++)
                 {
                     var columnValues = new object[rows.Count];
+                    object firstValue = null;
                     for (int r = 0; r < rows.Count; r++)
                     {
                         // 经 NormalizeDbValue 归一化（bool/Guid 等类型 ODP.NET 无法直接绑定）
-                        columnValues[r] = OracleParameterBuilder.Instance.NormalizeDbValue(rows[r][i]);
+                        var value = OracleParameterBuilder.Instance.NormalizeDbValue(rows[r][i]);
+                        columnValues[r] = value;
+
+                        if (firstValue == null && value != null && value != DBNull.Value)
+                            firstValue = value;
                     }
 
                     // 参数名用序号（p0、p1…），与列名解耦以规避特殊字符
                     var parameter = command.CreateParameter();
                     parameter.ParameterName = "p" + i;
 
-                    // 数组绑定按首个非空元素的运行时类型显式指定 DbType；
-                    // ODP.NET 对未指定 DbType 的数组绑定按首元素推断，string 等类型会抛 ArgumentException，需显式声明；
-                    // DbType 必须先于 Value 赋值：set_Value 需要 DbType 提供的元素类型信息才能接受 object[] 数组绑定。
-                    var firstValue = columnValues.FirstOrDefault(x => x != null && x != DBNull.Value);
-                    parameter.DbType = firstValue switch
-                    {
-                        string => DbType.String,
-                        decimal => DbType.Decimal,
-                        int => DbType.Int32,
-                        long => DbType.Int64,
-                        short => DbType.Int16,
-                        byte => DbType.Byte,
-                        double => DbType.Double,
-                        float => DbType.Single,
-                        DateTime => DbType.DateTime,
-                        byte[] => DbType.Binary,
-                        _ => parameter.DbType
-                    };
+                    // 数组绑定需显式 DbType 且必须先于 Value 赋值（未指定时按首元素推断，string 等类型会抛 ArgumentException）；
+                    // 推断顺序：列声明类型优先，运行时首个非空值兜底，均未映射时保持参数默认
+                    parameter.DbType = GetDeclaredDbType(context.Columns[i].ClrType)
+                        ?? GetRuntimeDbType(firstValue, parameter.DbType);
 
                     parameter.Value = columnValues;
                     command.Parameters.Add(parameter);
@@ -110,30 +84,83 @@ namespace Xbc.DbAccess.Oracle
         }
 
         /// <summary>
-        /// 构建数组绑定的 INSERT 语句（表名、列清单缩进、VALUES、占位符缩进各占一行，与 SQL 构建器的 INSERT 格式一致），
-        /// 表名与列名经 Oracle 方言引用。
+        /// 构建数组绑定的 INSERT 语句，语句组装复用 OracleInsertUpsertSqlBuilder，占位符为 :p0、:p1…。
         /// </summary>
-        /// <param name="schema">架构名，null 或空时只引用表名。</param>
-        /// <param name="tableName">表名。</param>
-        /// <param name="columns">列集。</param>
-        internal static string BuildInsertSql(string schema, string tableName, IReadOnlyList<BulkInsertColumn> columns)
+        internal static string BuildInsertSql(BulkInsertContext context)
         {
             var dialect = OracleDialect.Instance;
-            var quotedColumns = new string[columns.Count];
-            var parameterPlaceholders = new string[columns.Count];
+            var quotedColumns = new List<string>(context.Columns.Count);
+            var valueSlots = new List<string>(context.Columns.Count);
 
-            for (int i = 0; i < columns.Count; i++)
+            for (int i = 0; i < context.Columns.Count; i++)
             {
-                quotedColumns[i] = dialect.QuoteIdentifier(columns[i].ColumnName);
-                parameterPlaceholders[i] = ":p" + i;
+                quotedColumns.Add(dialect.QuoteIdentifier(context.Columns[i].ColumnName));
+                valueSlots.Add(":p" + i);
             }
 
-            var sb = new StringBuilder();
-            sb.AppendLine("INSERT INTO " + dialect.QuoteTableName(schema, tableName));
-            sb.AppendLine($"    ({string.Join(", ", quotedColumns)})");
-            sb.AppendLine("VALUES");
-            sb.AppendLine($"    ({string.Join(", ", parameterPlaceholders)})");
-            return sb.ToString();
+            return OracleInsertUpsertSqlBuilder.Instance.BuildInsertSql(
+                dialect.QuoteTableName(context.Schema, context.TableName),
+                quotedColumns,
+                valueSlots);
+        }
+
+        /// <summary>
+        /// 列声明类型到 DbType 的映射，bool/Guid 按归一化后的绑定类型映射，未映射返回 null。
+        /// </summary>
+        private static DbType? GetDeclaredDbType(Type clrType)
+        {
+            if (clrType == typeof(string))
+                return DbType.String;
+
+            if (clrType == typeof(decimal) || clrType == typeof(bool))
+                return DbType.Decimal;
+
+            if (clrType == typeof(int))
+                return DbType.Int32;
+
+            if (clrType == typeof(long))
+                return DbType.Int64;
+
+            if (clrType == typeof(short))
+                return DbType.Int16;
+
+            if (clrType == typeof(byte))
+                return DbType.Byte;
+
+            if (clrType == typeof(double))
+                return DbType.Double;
+
+            if (clrType == typeof(float))
+                return DbType.Single;
+
+            if (clrType == typeof(DateTime))
+                return DbType.DateTime;
+
+            if (clrType == typeof(byte[]) || clrType == typeof(Guid))
+                return DbType.Binary;
+
+            return null;
+        }
+
+        /// <summary>
+        /// 首个非空绑定值的运行时类型到 DbType 的映射，未映射或无值时返回 fallback。
+        /// </summary>
+        private static DbType GetRuntimeDbType(object firstValue, DbType fallback)
+        {
+            return firstValue switch
+            {
+                string => DbType.String,
+                decimal => DbType.Decimal,
+                int => DbType.Int32,
+                long => DbType.Int64,
+                short => DbType.Int16,
+                byte => DbType.Byte,
+                double => DbType.Double,
+                float => DbType.Single,
+                DateTime => DbType.DateTime,
+                byte[] => DbType.Binary,
+                _ => fallback
+            };
         }
     }
 }

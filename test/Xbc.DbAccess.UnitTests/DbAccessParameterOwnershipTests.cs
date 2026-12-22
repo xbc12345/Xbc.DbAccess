@@ -330,9 +330,9 @@ namespace Xbc.DbAccess.UnitTests
         public override IDbParameterBuilder ParameterBuilder => OwnershipFakeParameterBuilder.Instance;
 
         // 方言与 SQL 构建器沿用真实 SQLite 单例，执行核心依赖的参数上限与保存点行为与真库一致
-        public override ISqlBuilder SqlBuilder => SqliteSqlBuilder.Instance;
+        internal override ISqlBuilder SqlBuilder => SqliteSqlBuilder.Instance;
 
-        public override ISqlDialect SqlDialect => SqliteDialect.Instance;
+        internal override ISqlDialect SqlDialect => SqliteDialect.Instance;
 
         public override void ConfigureCommand(DbCommand command)
         {

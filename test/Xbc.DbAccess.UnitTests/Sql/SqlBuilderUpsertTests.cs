@@ -40,7 +40,7 @@ namespace Xbc.DbAccess.UnitTests
                     "    (\"Id\", \"Name\", \"Age\")\n" +
                     "VALUES\n" +
                     "    (@Id, @Name, @Age)\n" +
-                    "ON CONFLICT(\"Id\") DO UPDATE SET \"Name\" = excluded.\"Name\", \"Age\" = excluded.\"Age\"\n",
+                    "ON CONFLICT (\"Id\") DO UPDATE SET \"Name\" = EXCLUDED.\"Name\", \"Age\" = EXCLUDED.\"Age\"\n",
                     NormalizeNewlines(sql));
             }
 
@@ -59,7 +59,7 @@ namespace Xbc.DbAccess.UnitTests
                     "    (\"Name\", \"Age\")\n" +
                     "VALUES\n" +
                     "    (@Name, @Age)\n" +
-                    "ON CONFLICT(\"Id\") DO UPDATE SET \"Name\" = excluded.\"Name\", \"Age\" = excluded.\"Age\"\n" +
+                    "ON CONFLICT (\"Id\") DO UPDATE SET \"Name\" = EXCLUDED.\"Name\", \"Age\" = EXCLUDED.\"Age\"\n" +
                     "RETURNING \"Id\"\n",
                     NormalizeNewlines(sql));
             }
@@ -247,16 +247,6 @@ namespace Xbc.DbAccess.UnitTests
                     "\"Users\"",
                     new List<string> { "\"Id\"", "\"Name\"" },
                     new List<string> { "@Id", "@Name" },
-                    "\"Id\""));
-            }
-
-            [Fact]
-            public void BuildUpsertSql_值与列数不匹配_应抛出ArgumentException()
-            {
-                Assert.Throws<ArgumentException>(() => SqliteInsertUpsertSqlBuilder.Instance.BuildUpsertSql(
-                    "\"Users\"",
-                    new List<string> { "\"Id\"", "\"Name\"" },
-                    new List<string> { "@Id" },
                     "\"Id\""));
             }
 

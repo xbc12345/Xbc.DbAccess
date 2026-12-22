@@ -45,7 +45,7 @@ namespace Xbc.DbAccess.UnitTests
                 new BulkInsertColumn("Age", typeof(int))
             };
 
-            var copySql = NpgsqlBulkInserter.BuildCopySql("myschema", "Users", columns);
+            var copySql = NpgsqlBulkInserter.BuildCopySql(new BulkInsertContext("myschema", "Users", columns, Array.Empty<object[]>()));
 
             Assert.Equal("COPY \"myschema\".\"Users\"" + Environment.NewLine
                  + "    (\"Name\", \"Age\")" + Environment.NewLine
@@ -57,7 +57,7 @@ namespace Xbc.DbAccess.UnitTests
         {
             var columns = new List<BulkInsertColumn> { new BulkInsertColumn("Name", typeof(string)) };
 
-            var copySql = NpgsqlBulkInserter.BuildCopySql(null, "Users", columns);
+            var copySql = NpgsqlBulkInserter.BuildCopySql(new BulkInsertContext(null, "Users", columns, Array.Empty<object[]>()));
 
             Assert.Equal("COPY \"Users\"" + Environment.NewLine
                  + "    (\"Name\")" + Environment.NewLine
@@ -73,7 +73,7 @@ namespace Xbc.DbAccess.UnitTests
                 new BulkInsertColumn("Age", typeof(int))
             };
 
-            var insertSql = OracleBulkInserter.BuildInsertSql("myschema", "Users", columns);
+            var insertSql = OracleBulkInserter.BuildInsertSql(new BulkInsertContext("myschema", "Users", columns, Array.Empty<object[]>()));
 
             Assert.Equal("INSERT INTO \"myschema\".\"Users\"" + Environment.NewLine
                  + "    (\"Name\", \"Age\")" + Environment.NewLine
@@ -86,7 +86,7 @@ namespace Xbc.DbAccess.UnitTests
         {
             var columns = new List<BulkInsertColumn> { new BulkInsertColumn("Name", typeof(string)) };
 
-            var insertSql = OracleBulkInserter.BuildInsertSql(null, "Users", columns);
+            var insertSql = OracleBulkInserter.BuildInsertSql(new BulkInsertContext(null, "Users", columns, Array.Empty<object[]>()));
 
             Assert.Equal("INSERT INTO \"Users\"" + Environment.NewLine
                  + "    (\"Name\")" + Environment.NewLine

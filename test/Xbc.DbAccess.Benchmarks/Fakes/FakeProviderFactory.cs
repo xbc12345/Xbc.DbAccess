@@ -23,10 +23,10 @@ namespace Xbc.DbAccess.Benchmarks.Fakes
         public override IDbParameterBuilder ParameterBuilder => FakeParameterBuilder.Instance;
 
         /// <inheritdoc />
-        public override ISqlBuilder SqlBuilder => FakeSqlBuilder.Instance;
+        internal override ISqlBuilder SqlBuilder => FakeSqlBuilder.Instance;
 
         /// <inheritdoc />
-        public override ISqlDialect SqlDialect => FakeSqlDialect.Instance;
+        internal override ISqlDialect SqlDialect => FakeSqlDialect.Instance;
 
     }
 }

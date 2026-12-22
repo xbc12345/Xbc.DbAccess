@@ -190,7 +190,7 @@ namespace Xbc.DbAccess.Entity
                 return;
 
             // IN 查询每个键值占一个参数，按提供程序参数上限分批
-            var maxKeysPerBatch = sqlDialect.GetMaxKeysPerInClauseBatch();
+            var maxKeysPerBatch = sqlDialect.MaxParameterCount;
 
             // 包裹与批次无关，循环外构建一次；对方键列：1:N 为对方外键，1:1 为对方主键
             var targetTable = sqlDialect.QuoteTableName(nav.TargetEntityMetadata.Schema, nav.TargetEntityMetadata.TableName);

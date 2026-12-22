@@ -20,12 +20,12 @@ namespace Xbc.DbAccess
         /// <summary>
         /// SQL 构建器。
         /// </summary>
-        public abstract ISqlBuilder SqlBuilder { get; }
+        internal abstract ISqlBuilder SqlBuilder { get; }
 
         /// <summary>
         /// SQL 方言。
         /// </summary>
-        public abstract ISqlDialect SqlDialect { get; }
+        internal abstract ISqlDialect SqlDialect { get; }
 
         /// <summary>
         /// 原生批量插入器。

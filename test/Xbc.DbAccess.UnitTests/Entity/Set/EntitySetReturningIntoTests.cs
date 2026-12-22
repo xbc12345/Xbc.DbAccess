@@ -424,10 +424,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public override IDbParameterBuilder ParameterBuilder => OracleParameterBuilder.Instance;
 
         /// <inheritdoc />
-        public override ISqlBuilder SqlBuilder => OracleSqlBuilder.Instance;
+        internal override ISqlBuilder SqlBuilder => OracleSqlBuilder.Instance;
 
         /// <inheritdoc />
-        public override ISqlDialect SqlDialect => OracleDialect.Instance;
+        internal override ISqlDialect SqlDialect => OracleDialect.Instance;
 
     }
 

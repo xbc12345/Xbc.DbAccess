@@ -27,12 +27,8 @@ namespace Xbc.DbAccess
             Guard.ThrowIfNull(context, nameof(context));
             ValidateBulkInsertOptions(options);
 
-            // 创建上下文，延迟到遍历数据行时才校验数据行与目标列的长度是否一致
-            context = new BulkInsertContext(
-                context.Schema,
-                context.TableName,
-                context.Columns,
-                WithRowLengthValidation(context.Rows, context.Columns.Count));
+            // 行长度校验随行数据惰性执行（方言路径在 InsertAsync 内也会包装，此处同时覆盖回退路径）
+            context = context.WithRowLengthValidation();
 
             var inserter = dbAccess.ProviderFactory.BulkInserter;
             if (inserter != null)
@@ -59,22 +55,6 @@ namespace Xbc.DbAccess
 
             if (options.CommandTimeout != null && options.CommandTimeout.Value < 0)
                 throw new ArgumentException("参数 options.CommandTimeout 不能为负数。", nameof(options));
-        }
-
-        /// <summary>
-        /// 以惰性枚举逐行校验行数组长度与目标列数是否一致，异常消息携带行号（延迟枚举不破坏流式写入）。
-        /// </summary>
-        private static IEnumerable<object[]> WithRowLengthValidation(IEnumerable<object[]> rows, int columnCount)
-        {
-            int rowIndex = 0;
-            foreach (var row in rows)
-            {
-                if (row.Length != columnCount)
-                    throw new InvalidOperationException($"批量插入的第 {rowIndex} 行数据包含 {row.Length} 个值，与目标列数 {columnCount} 不一致。");
-
-                rowIndex++;
-                yield return row;
-            }
         }
 
         /// <summary>

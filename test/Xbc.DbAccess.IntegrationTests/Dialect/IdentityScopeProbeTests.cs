@@ -8,8 +8,8 @@ namespace Xbc.DbAccess.IntegrationTests
 {
     /// <summary>
     /// 框架管道下的自增取回作用域回归（SQL Server）：EntitySet 的 SELECT IDENTITY 备用路径
-    /// 以两条独立命令执行 INSERT 与取回，INSERT 恒为参数化（经 sp_executesql 子作用域），
-    /// 跨命令取回必返 NULL 并抛异常回滚（loud 失败），同批拼接与会话级 @@IDENTITY 不受此限制。
+    /// 以两条独立命令执行 INSERT 与取回，INSERT 恒为参数化（经 sp_executesql 子作用域）；
+    /// 取回 SQL 为会话级 @@IDENTITY（跨命令可取），若误用作用域级 SCOPE_IDENTITY 则跨命令必返 NULL（loud 失败）。
     /// <para>背景见 SqlServerInsertIdentityDialect 备用路径说明与第四轮评审 P2；
     /// 驱动层提交路径与作用域矩阵见 RawIdentityProbeTests。</para>
     /// </summary>
@@ -116,7 +116,7 @@ namespace Xbc.DbAccess.IntegrationTests
                 {
                     await db.ExecuteNonQueryAsync($"INSERT INTO [{TableName}] ([Name]) VALUES (@Name);", CreateInsertParameters("C"));
 
-                    // @@IDENTITY 为会话级：sp_executesql 子作用域内的插入也可取到（但会被触发器等旁路插入污染，非本框架取回路径）
+                    // @@IDENTITY 为会话级：sp_executesql 子作用域内的插入也可取到（备用路径的取回函数；已知取舍：会被触发器等旁路插入污染）
                     id = await db.ExecuteScalarAsync("SELECT CAST(@@IDENTITY AS INT);");
                     tran.Commit();
                 }

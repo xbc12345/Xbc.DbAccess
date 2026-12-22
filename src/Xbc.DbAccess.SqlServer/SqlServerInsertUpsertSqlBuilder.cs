@@ -3,43 +3,28 @@ using System.Text;
 namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
-    /// SQL Server INSERT/Upsert 语句组装方言（无状态单例，经 <see cref="SqlServerSqlBuilder.InsertUpsert"/> 挂载）。
+    /// SQL Server INSERT/Upsert 语句组装方言。
     /// </summary>
     internal sealed class SqlServerInsertUpsertSqlBuilder : InsertUpsertSqlBuilderBase
     {
-        /// <summary>
-        /// SQL Server INSERT/Upsert 语句组装方言实例。
-        /// </summary>
         public static readonly SqlServerInsertUpsertSqlBuilder Instance = new SqlServerInsertUpsertSqlBuilder();
 
         private SqlServerInsertUpsertSqlBuilder()
         {
         }
 
-        /// <summary>
-        /// 构建位于列清单与 VALUES 之间的自增 ID 输出子句：OUTPUT INSERTED，以结果集方式返回（由调用方以 ExecuteScalar 读取）。
-        /// </summary>
-        /// <param name="identityColumn">自增列名。</param>
+        /// <inheritdoc />
+        /// <remarks>生成 OUTPUT INSERTED 子句，位于列清单与 VALUES 之间，以结果集方式返回；目标表存在启用的 DML 触发器时被 SQL Server 拒绝执行。</remarks>
         protected override string BuildInsertOutputClauseBeforeValues(string identityColumn)
         {
-            // 已知限制：目标表存在启用的触发器时，不带 INTO 的 OUTPUT 子句会被 SQL Server 拒绝执行，
-            // 此类表需移除触发器或在实体映射上改用数据库端默认值方案
             return $"OUTPUT INSERTED.{identityColumn}";
         }
 
-        /// <summary>
-        /// 构建 Upsert 语句：MERGE 主键匹配时更新，不匹配时插入（要求 SQL Server 2008+）。
-        /// <para>已知限制：目标表存在启用的触发器时，OUTPUT 子句会被 SQL Server 拒绝执行（与 INSERT 的 OUTPUT 一致）。</para>
-        /// </summary>
-        /// <param name="tableName">表名。</param>
-        /// <param name="insertColumns">插入列名列表（含主键；自增列为默认值时排除、带显式值时包含）。</param>
-        /// <param name="insertValues">插入值列表（参数占位符，与 insertColumns 平行）。</param>
-        /// <param name="conflictKey">冲突键列名（主键列名）。</param>
-        /// <param name="updateColumns">更新列名列表（由入口统一推导传入）。</param>
-        /// <param name="identityColumn">自增列名，null 表示无自增列参与取回。</param>
+        /// <inheritdoc />
+        /// <remarks>MERGE 主键匹配时更新、不匹配时插入（要求 SQL Server 2008+）；目标表存在启用的 DML 触发器时 OUTPUT 子句被拒绝执行（与 INSERT 路径一致）；自增 ID 以尾部 OUTPUT INSERTED 取回。</remarks>
         protected override string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, string identityColumn = null)
         {
-            // 更新赋值清单：目标列 = 源表列，string.Join 单行拼接（与 EntitySet 的 SET 风格一致）
+            // 更新赋值清单：目标列 = 源表列
             var updateAssignments = new List<string>(updateColumns.Count);
             foreach (var column in updateColumns)
             {
@@ -56,7 +41,6 @@ namespace Xbc.DbAccess.SqlServer
             if (!insertColumns.Contains(conflictKey))
                 sourceColumns.Add($"NULL AS {conflictKey}");
 
-            // INSERT 子句的值清单引用源表列
             var sourceValueColumns = new List<string>(insertColumns.Count);
             foreach (var column in insertColumns)
             {
@@ -75,7 +59,6 @@ namespace Xbc.DbAccess.SqlServer
             sqlBuilder.AppendLine($"    INSERT ({string.Join(", ", insertColumns)})");
             sqlBuilder.AppendLine($"    VALUES ({string.Join(", ", sourceValueColumns)})");
 
-            // 自增 ID 取回：OUTPUT INSERTED 以结果集方式返回
             if (identityColumn != null)
                 sqlBuilder.AppendLine($"OUTPUT INSERTED.{identityColumn};");
             else

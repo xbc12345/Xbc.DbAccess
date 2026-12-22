@@ -3,34 +3,22 @@ using System.Text;
 namespace Xbc.DbAccess.SqlServer
 {
     /// <summary>
-    /// SQL Server 窗口查询语句组装方言（无状态单例，经 <see cref="SqlServerSqlBuilder.Window"/> 挂载）。
+    /// SQL Server 窗口查询语句组装方言，2012+ 用 OFFSET/FETCH，2008 及以下用 ROW_NUMBER 兼容语法。
     /// </summary>
     internal sealed class SqlServerWindowSqlBuilder : WindowSqlBuilderBase
     {
-        /// <summary>
-        /// SQL Server 窗口查询语句组装方言实例。
-        /// </summary>
         public static readonly SqlServerWindowSqlBuilder Instance = new SqlServerWindowSqlBuilder();
 
         private SqlServerWindowSqlBuilder() : base(SqlServerDialect.Instance)
         {
         }
 
-        /// <summary>
-        /// 构建方言特定的窗口查询语句（分页与 Skip/Take 共享的核心）：
-        /// SQL Server 2012+ 用 OFFSET/FETCH，2008 及以下用 ROW_NUMBER 兼容语法。
-        /// </summary>
-        /// <param name="querySql">原始查询 SQL 语句，不能包含 ORDER BY。</param>
-        /// <param name="offset">跳过的行数。</param>
-        /// <param name="fetch">取回的行数。</param>
-        /// <param name="orderBy">ORDER BY 子句。</param>
-        /// <param name="appendRowOrder">是否保证输出行序。</param>
-        /// <param name="serverInfo">服务器信息。</param>
-        protected override string BuildWindowSqlCore(string querySql,
+        /// <inheritdoc />
+        public override string BuildWindowSql(string querySql,
             int offset,
             int fetch,
             string orderBy,
-            bool appendRowOrder,
+            bool appendRowOrder = true,
             DbServerInfo serverInfo = null)
         {
             if (IsOffsetAndFetchSupported(serverInfo))
@@ -40,7 +28,7 @@ namespace Xbc.DbAccess.SqlServer
                 var sqlBuilder = new StringBuilder();
                 sqlBuilder.AppendLine($"SELECT * FROM (");
                 sqlBuilder.AppendLine(SqlFormatter.IndentLines(querySql));
-                sqlBuilder.AppendLine($") AS {subqueryAlias}");
+                sqlBuilder.AppendLine($") {subqueryAlias}");
                 sqlBuilder.AppendLine($"ORDER BY {orderBy}");
                 sqlBuilder.AppendLine($"OFFSET {offset} ROWS");
                 sqlBuilder.AppendLine($"FETCH NEXT {fetch} ROWS ONLY");
@@ -62,7 +50,7 @@ namespace Xbc.DbAccess.SqlServer
                 rowNumberBuilder.AppendLine($"    SELECT {innerAlias}.*, ROW_NUMBER() OVER (ORDER BY {orderBy}) AS {rowNumberAlias}");
                 rowNumberBuilder.AppendLine($"    FROM (");
                 rowNumberBuilder.AppendLine(SqlFormatter.IndentLines(querySql, 2));
-                rowNumberBuilder.AppendLine($"    ) AS {innerAlias}");
+                rowNumberBuilder.AppendLine($"    ) {innerAlias}");
                 rowNumberBuilder.AppendLine($") {outerAlias}");
                 rowNumberBuilder.AppendLine($"WHERE {rowNumberAlias} > {offset} AND {rowNumberAlias} <= {endRow}");
 
@@ -76,9 +64,8 @@ namespace Xbc.DbAccess.SqlServer
         }
 
         /// <summary>
-        /// SQL Server 2012（版本 11.0）起支持 OFFSET/FETCH；版本信息缺失时返回 false，降级为 ROW_NUMBER 兼容语法。
+        /// SQL Server 2012 起支持 OFFSET/FETCH，版本未知时降级为 ROW_NUMBER 兼容语法。
         /// </summary>
-        /// <param name="serverInfo">数据库服务器版本信息。</param>
         private static bool IsOffsetAndFetchSupported(DbServerInfo serverInfo)
         {
             if (serverInfo == null)

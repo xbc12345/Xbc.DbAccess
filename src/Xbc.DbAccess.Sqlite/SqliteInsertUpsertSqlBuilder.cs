@@ -3,47 +3,32 @@ using System.Text;
 namespace Xbc.DbAccess.Sqlite
 {
     /// <summary>
-    /// SQLite INSERT/Upsert 语句组装方言（无状态单例，经 <see cref="SqliteSqlBuilder.InsertUpsert"/> 挂载）。
+    /// SQLite INSERT/Upsert 语句组装方言。
     /// </summary>
     internal sealed class SqliteInsertUpsertSqlBuilder : InsertUpsertSqlBuilderBase
     {
-        /// <summary>
-        /// SQLite INSERT/Upsert 语句组装方言实例。
-        /// </summary>
         public static readonly SqliteInsertUpsertSqlBuilder Instance = new SqliteInsertUpsertSqlBuilder();
 
         private SqliteInsertUpsertSqlBuilder()
         {
         }
 
-        /// <summary>
-        /// 构建自增 ID 输出子句：RETURNING，以结果集方式返回（由调用方以 ExecuteScalar 读取），位于语句尾部。
-        /// <para>引擎版本门槛由 <see cref="SqliteInsertIdentityDialect.GetInsertIdentityMode"/> 判定，仅 SQLite 3.35.0+ 会走到此路径。</para>
-        /// </summary>
-        /// <param name="identityColumn">自增列名。</param>
-        /// <param name="identityParameterName">自增 ID 输出参数名（含前缀）。</param>
+        /// <inheritdoc />
+        /// <remarks>生成 RETURNING 自增列子句，以结果集方式返回，位于语句尾部；仅 SQLite 3.35.0+ 走到该路径（版本门槛由 InsertIdentityDialect 判定）。</remarks>
         protected override string BuildInsertOutputClauseAfterValues(string identityColumn, string identityParameterName)
         {
             return $"RETURNING {identityColumn}";
         }
 
-        /// <summary>
-        /// 构建 Upsert 语句：ON CONFLICT 主键冲突时更新，不存在则插入（要求 SQLite 3.24.0+）。
-        /// <para>严格主键冲突：其他唯一索引冲突不触发更新，直接抛出约束异常。</para>
-        /// </summary>
-        /// <param name="tableName">表名。</param>
-        /// <param name="insertColumns">插入列名列表（含主键；自增列为默认值时排除、带显式值时包含）。</param>
-        /// <param name="insertValues">插入值列表（参数占位符，与 insertColumns 平行）。</param>
-        /// <param name="conflictKey">冲突键列名（主键列名）。</param>
-        /// <param name="updateColumns">更新列名列表（由入口统一推导传入）。</param>
-        /// <param name="identityColumn">自增列名，null 表示无自增列参与取回。</param>
+        /// <inheritdoc />
+        /// <remarks>仅主键冲突触发更新，其他唯一索引冲突直接抛出约束异常（要求 SQLite 3.24.0+）；自增 ID 以 RETURNING 子句在语句尾部取回。</remarks>
         protected override string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, string identityColumn = null)
         {
-            // 更新赋值清单：列 = excluded.列，string.Join 单行拼接（与 EntitySet 的 SET 风格一致）
+            // 更新赋值清单：列 = EXCLUDED.列
             var updateAssignments = new List<string>(updateColumns.Count);
             foreach (var column in updateColumns)
             {
-                updateAssignments.Add($"{column} = excluded.{column}");
+                updateAssignments.Add($"{column} = EXCLUDED.{column}");
             }
 
             var sqlBuilder = new StringBuilder();
@@ -51,9 +36,8 @@ namespace Xbc.DbAccess.Sqlite
             sqlBuilder.AppendLine($"    ({string.Join(", ", insertColumns)})");
             sqlBuilder.AppendLine("VALUES");
             sqlBuilder.AppendLine($"    ({string.Join(", ", insertValues)})");
-            sqlBuilder.AppendLine($"ON CONFLICT({conflictKey}) DO UPDATE SET {string.Join(", ", updateAssignments)}");
+            sqlBuilder.AppendLine($"ON CONFLICT ({conflictKey}) DO UPDATE SET {string.Join(", ", updateAssignments)}");
 
-            // RETURNING 以结果集取回自增 ID（仅 SQLite 3.35.0+ 走到该路径）
             if (identityColumn != null)
                 sqlBuilder.AppendLine($"RETURNING {identityColumn}");
 

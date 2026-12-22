@@ -43,7 +43,7 @@ namespace Xbc.DbAccess.Entity
             // 列集合随实体类型恒定，构造时固化引用名清单，查询按方言复用（列随实体类型不变、方言随实例不变）
             quotedColumnNames = entityMetadata.GetQuotedColumnNames(sqlDialect);
             maxRowsPerInsertBatch = sqlDialect.GetMaxRowsPerInsertBatch(entityMetadata.Columns.Count(c => !c.IsIdentity));
-            maxKeysPerInClauseBatch = sqlDialect.GetMaxKeysPerInClauseBatch();
+            maxKeysPerInClauseBatch = sqlDialect.MaxParameterCount;
         }
 
         #region 通用方法

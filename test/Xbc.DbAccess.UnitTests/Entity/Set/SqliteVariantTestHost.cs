@@ -86,9 +86,9 @@ namespace Xbc.DbAccess.UnitTests.Entity.Set
 
         public override IDbParameterBuilder ParameterBuilder => SqliteParameterBuilder.Instance;
 
-        public override ISqlBuilder SqlBuilder => SqliteSqlBuilder.Instance;
+        internal override ISqlBuilder SqlBuilder => SqliteSqlBuilder.Instance;
 
-        public override ISqlDialect SqlDialect => dialect;
+        internal override ISqlDialect SqlDialect => dialect;
     }
 
     /// <summary>

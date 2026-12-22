@@ -67,7 +67,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="flipDescending">是否翻转全部键方向（keyset Before 方向按翻转序取页，取回后内存反转为正向）。</param>
         internal static string BuildOrderClause(List<(ColumnMetadata Column, bool Descending)> orderings, ISqlDialect sqlDialect, bool flipDescending = false)
         {
-            // 空链静默返回空串会下游漂移（窗口入口的 orderBy 守卫以费解的消息拦截、纯排序路径拼出悬空的 "ORDER BY"）；
+            // 空链静默返回空串会下游漂移（纯排序路径拼出悬空的 "ORDER BY"）；
             // 当前调用点均有前置保证（窗口态经 ValidateWindowState 强制排序、纯排序分支以 Count > 0 进入），此为共享构建器的自防御
             if (orderings == null || orderings.Count == 0)
                 throw new ArgumentException("排序链为空，无法构建 ORDER BY 子句。", nameof(orderings));

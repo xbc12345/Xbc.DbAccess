@@ -31,35 +31,6 @@ namespace Xbc.DbAccess
         }
 
         /// <summary>
-        /// 注册默认 <see cref="IDbAccess"/>，以连接选项配置委托创建工厂，注册行为与 <see cref="AddDbAccess(IServiceCollection,IDbAccessFactory)"/> 一致。
-        /// </summary>
-        public static IServiceCollection AddDbAccess(
-            this IServiceCollection services,
-            Action<DbConnectionOptions> configure,
-            Func<Action<DbConnectionOptions>, IDbAccessFactory> factoryCreator)
-        {
-            Guard.ThrowIfNull(services, nameof(services));
-            Guard.ThrowIfNull(configure, nameof(configure));
-            Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
-
-            return services.AddDbAccess(factoryCreator(configure));
-        }
-
-        /// <summary>
-        /// 注册默认 <see cref="IDbAccess"/>，以连接字符串创建工厂，注册行为与 <see cref="AddDbAccess(IServiceCollection,IDbAccessFactory)"/> 一致。
-        /// </summary>
-        public static IServiceCollection AddDbAccess(
-            this IServiceCollection services,
-            string connectionString,
-            Func<Action<DbConnectionOptions>, IDbAccessFactory> factoryCreator)
-        {
-            Guard.ThrowIfNull(services, nameof(services));
-            Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
-
-            return services.AddDbAccess(options => options.ConnectionString = connectionString, factoryCreator);
-        }
-
-        /// <summary>
         /// 注册命名 <see cref="IDbAccess"/>，由 <see cref="IDbAccessFactoryRegistry"/> 按名称解析。
         /// </summary>
         public static IServiceCollection AddDbAccess(this IServiceCollection services, string name, IDbAccessFactory factory)
@@ -77,39 +48,6 @@ namespace Xbc.DbAccess
 
             services.AddSingleton(new NamedDbAccessFactoryRegistration(name, factory));
             return services;
-        }
-
-        /// <summary>
-        /// 注册命名 <see cref="IDbAccess"/>，由 <see cref="IDbAccessFactoryRegistry"/> 按名称解析。
-        /// </summary>
-        public static IServiceCollection AddDbAccess(
-            this IServiceCollection services,
-            string name,
-            Action<DbConnectionOptions> configure,
-            Func<Action<DbConnectionOptions>, IDbAccessFactory> factoryCreator)
-        {
-            Guard.ThrowIfNull(services, nameof(services));
-            Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
-            Guard.ThrowIfNull(configure, nameof(configure));
-            Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
-
-            return services.AddDbAccess(name, factoryCreator(configure));
-        }
-
-        /// <summary>
-        /// 注册命名 <see cref="IDbAccess"/>，由 <see cref="IDbAccessFactoryRegistry"/> 按名称解析。
-        /// </summary>
-        public static IServiceCollection AddDbAccess(
-            this IServiceCollection services,
-            string name,
-            string connectionString,
-            Func<Action<DbConnectionOptions>, IDbAccessFactory> factoryCreator)
-        {
-            Guard.ThrowIfNull(services, nameof(services));
-            Guard.ThrowIfNullOrWhiteSpace(name, nameof(name));
-            Guard.ThrowIfNull(factoryCreator, nameof(factoryCreator));
-
-            return services.AddDbAccess(name, options => options.ConnectionString = connectionString, factoryCreator);
         }
 
         /// <summary>
