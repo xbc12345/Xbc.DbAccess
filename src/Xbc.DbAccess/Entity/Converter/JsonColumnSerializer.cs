@@ -3,9 +3,8 @@ using System.Text.Json;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// JSON 列的序列化实现，写路径按属性声明类型将属性值序列化为 JSON 文本，读路径按属性类型将 JSON 文本反序列化为属性值。
-    /// <para>序列化选项为 System.Text.Json 默认设置（PascalCase 属性名、不缩进）；反序列化对属性名大小写不敏感，
-    /// 兼容外部系统按 camelCase 等惯例写入的 JSON 文本（大小写敏感时会静默映射为 null 属性）。</para>
+    /// JSON 列的序列化实现，按属性声明类型在属性值与 JSON 文本间双向转换。
+    /// <para>写入为 System.Text.Json 默认设置（PascalCase 属性名、不缩进）；读取对属性名大小写不敏感，兼容外部系统按 camelCase 等惯例写入的文本。</para>
     /// </summary>
     internal static class JsonColumnSerializer
     {

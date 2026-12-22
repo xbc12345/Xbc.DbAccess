@@ -6,8 +6,7 @@ using System.Reflection;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体属性与数据库列的映射单元，承载列配置（列名、主键/自增列、<c>DbType</c>、DBNull 处理）
-    /// 与属性行为（编译的读写委托、初始值、转换器链、自增 ID 回填）。
+    /// 实体属性与数据库列的映射单元，承载列配置与属性行为（编译读写委托、转换器链、自增 ID 回填）。
     /// </summary>
     internal sealed class ColumnMetadata
     {
@@ -55,10 +54,7 @@ namespace Xbc.DbAccess.Entity
         public bool IsConcurrencyToken { get; }
 
         /// <summary>
-        /// 实际生效的 DBNull 处理策略（构建期解析后的值，声明值由 <see cref="ColumnAttribute.DbNullHandling"/> 承载）。
-        /// <para>声明 <see cref="DbNullHandling.Default"/> 时按属性类型自动选择：可空类型与引用类型为 <see cref="DbNullHandling.SkipAssignment"/>，
-        /// 非可空值类型为 <see cref="DbNullHandling.ProviderException"/>（不调用 IsDBNull 省去逐行预检，NULL 失败形态由读取通道决定）；</para>
-        /// <para>声明 <see cref="DbNullHandling.ProviderException"/> 原样保留，对任意属性类型生效。</para>
+        /// 实际生效的 DBNull 处理策略。
         /// </summary>
         public DbNullHandling DbNullHandling { get; }
 
@@ -68,17 +64,17 @@ namespace Xbc.DbAccess.Entity
         public object InitialValue { get; }
 
         /// <summary>
-        /// 数据库列类型（参数绑定时沿用的 <c>DbType</c> 声明）；未指定时由提供程序按绑定值推断。
+        /// 数据库列类型。
         /// </summary>
         public DbType? DbType { get; }
 
         /// <summary>
-        /// 自定义类型转换器类型，配置契约与谓词语义见 <see cref="ColumnAttribute.ConverterType"/>。
+        /// 属性值与数据库存储值之间的双向转换器类型。
         /// </summary>
         public Type ConverterType { get; }
 
         /// <summary>
-        /// 自定义类型转换器实例（构建元数据时创建，读写路径共用）。
+        /// 自定义类型转换器实例。
         /// </summary>
         public object ConverterInstance { get; }
 
@@ -88,17 +84,17 @@ namespace Xbc.DbAccess.Entity
         public MethodInfo ConvertFromMethod { get; }
 
         /// <summary>
-        /// 编译的转换器写入调用委托，替代反射 Invoke；未配置列级转换器时为 null。
+        /// 编译的转换器写入调用委托，替代反射 Invoke。
         /// </summary>
         public Func<object, object> ConvertToFunc { get; }
 
         /// <summary>
-        /// 枚举列是否以名称字符串存储（写入 <see cref="Enum.ToString()"/>，读取时按名称解析）。
+        /// 枚举列以名称字符串存储。
         /// </summary>
         public bool EnumAsString { get; }
 
         /// <summary>
-        /// 列是否以 JSON 文本存储复杂类型属性（写入时序列化字符串，读取时按属性类型反序列化）。
+        /// 列以 JSON 文本存储复杂类型属性。
         /// </summary>
         public bool IsJson { get; }
 
@@ -108,9 +104,6 @@ namespace Xbc.DbAccess.Entity
         public bool HasConverterTransform => ConverterType != null
             || DbValueConverterRegistry.GetToDbValueConverter(UnderlyingType ?? PropertyType) != null;
 
-        /// <summary>
-        /// 全量装配构造，全部依赖在构造前备齐（出生即完整）。
-        /// </summary>
         internal ColumnMetadata(PropertyInfo propertyInfo,
             Type underlyingType,
             string columnName,
@@ -150,28 +143,24 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 读取属性的 .NET 原值。
+        /// 读取属性原值。
         /// </summary>
-        /// <param name="entity">实体实例。</param>
         public object GetValue(object entity)
         {
             return getValueFunc(entity);
         }
 
         /// <summary>
-        /// 将 .NET 原值直接设置到属性。
+        /// 将原值直接设置到属性。
         /// </summary>
-        /// <param name="entity">实体实例。</param>
-        /// <param name="value">要设置的值。</param>
         public void SetValue(object entity, object value)
         {
             setValueFunc(entity, value);
         }
 
         /// <summary>
-        /// 判断实体上本列的属性值是否为该列类型的默认值（int 的 0、int? 的 0 与 null、引用类型的 null 等）。
+        /// 判断本列属性值是否为该列类型的默认值（int 的 0、int? 的 0 与 null、引用类型的 null 等）。
         /// </summary>
-        /// <param name="entity">实体实例。</param>
         public bool IsDefaultValue(object entity)
         {
             var value = getValueFunc(entity);
@@ -186,27 +175,24 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 回填插入后的自增 ID 到实体，仅在数值类型间做兼容转换后直接赋值，不走转换器链。
+        /// 将自增 ID 回填到实体，数值类型间兼容转换后直接赋值，不走转换器链。
         /// </summary>
-        /// <param name="entity">实体实例。</param>
-        /// <param name="dbValue">数据库返回的自增 ID，为 null 或 DBNull 时抛出异常。</param>
-        public void BackfillIdentity(object entity, object dbValue)
+        public void BackfillIdentity(object entity, object initialValue)
         {
-            // 取回结果为空属于取回失败（正常路径下插入失败会直接抛异常），显式失败避免把 null 写入实体
-            if (dbValue == null || dbValue == DBNull.Value)
+            // 取回失败显式抛出，避免 null 写入实体
+            if (initialValue == null || initialValue == DBNull.Value)
                 throw new InvalidOperationException($"自增列 '{ColumnName}' 的取回结果为空，无法回填自增 ID。");
 
-            // 部分提供程序的自增 ID 读取结果与属性类型不一致（如 SQLite LAST_INSERT_ROWID() 恒返回 Int64），需在数值类型间做兼容转换后再赋值
-            if (!PropertyType.IsInstanceOfType(dbValue) && dbValue is IConvertible)
-                dbValue = Convert.ChangeType(dbValue, UnderlyingType ?? PropertyType);
+            // 自增 ID 读取类型与属性类型可能不一致（如 SQLite 恒返回 Int64），数值间兼容转换后赋值
+            if (!PropertyType.IsInstanceOfType(initialValue) && initialValue is IConvertible)
+                initialValue = Convert.ChangeType(initialValue, UnderlyingType ?? PropertyType);
 
-            setValueFunc(entity, dbValue);
+            setValueFunc(entity, initialValue);
         }
 
         /// <summary>
-        /// 读取实体属性值并经 <see cref="ConvertToDb"/> 转换为数据库值。
+        /// 读取属性值并经 <see cref="ConvertToDb"/> 转换为数据库值。
         /// </summary>
-        /// <param name="entity">实体实例。</param>
         public object GetValueForDb(object entity)
         {
             var propertyValue = getValueFunc(entity);
@@ -214,19 +200,15 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 将属性值转换为数据库值；主键/自增/并发令牌列的值由框架直接读写、非 null 原样返回，
-        /// 非主键列依次应用列级存储开关（EnumAsString/IsJson，与 ConverterType 三者互斥）、转换器（列级显式优先于全局注册）与标准类型对齐。
-        /// <para>以 internal 开放仅是供谓词翻译的 LIKE 通路取转换中间产物继续加工；参数化消费统一经 <see cref="CreateParameterForProperty(IDbParameterBuilder, string, object)"/>。</para>
+        /// 将属性值转换为数据库值，主键/自增/并发令牌列原样返回（框架托管），非主键列依次应用列级存储开关、转换器（列级优先于全局注册）与标准类型对齐。
         /// </summary>
-        /// <param name="propertyValue">属性值。</param>
         internal object ConvertToDb(object propertyValue)
         {
             // null 统一转 DBNull
             if (propertyValue == null)
                 return DBNull.Value;
 
-            // 主键/自增/并发令牌列由框架直接读写（主键流转、令牌生成、自增回填），跳过转换链；
-            // 构建期虽禁配列级转换器，全局注册仍可能按类型误命中（整数自增列、byte[] 令牌列）
+            // 主键/自增/并发令牌列由框架直接读写，跳过转换链；构建期虽禁配列级转换器，全局注册仍可能按类型误命中
             if (IsPrimaryKey || IsIdentity || IsConcurrencyToken)
                 return propertyValue;
 
@@ -234,8 +216,6 @@ namespace Xbc.DbAccess.Entity
             if (EnumAsString)
             {
                 var enumType = UnderlyingType ?? PropertyType;
-
-                // 枚举实例（常规写入、谓词枚举常量）直接走名称输出
                 var enumValue = propertyValue as Enum;
                 if (enumValue == null)
                 {
@@ -248,7 +228,7 @@ namespace Xbc.DbAccess.Entity
                         }
                         catch (ArgumentException ex)
                         {
-                            throw new ArgumentException($"值 '{enumName}' 不是枚举类型 '{enumType.Name}' 的有效成员名称，无法按名称解析。", ex);
+                            throw new ArgumentException($"值 '{enumName}' 不是枚举类型 '{enumType}' 的有效成员名称，无法按名称解析。", ex);
                         }
                     }
                     else
@@ -281,9 +261,6 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 将属性域值经列转换链（<see cref="ConvertToDb"/>）转换后参数化，参数名以列名为基名经分配器分配。
         /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="allocator">参数名分配器。</param>
-        /// <param name="propertyValue">属性值。</param>
         public DbParameter CreateParameterForProperty(IDbParameterBuilder parameterBuilder, ParameterNameAllocator allocator, object propertyValue)
         {
             return CreateParameterForDbValue(parameterBuilder, allocator.Allocate(ColumnName), ConvertToDb(propertyValue));
@@ -292,9 +269,6 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 将属性域值经列转换链（<see cref="ConvertToDb"/>）转换后参数化，参数名由调用方给定。
         /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="parameterName">参数名。</param>
-        /// <param name="propertyValue">属性值。</param>
         public DbParameter CreateParameterForProperty(IDbParameterBuilder parameterBuilder, string parameterName, object propertyValue)
         {
             return CreateParameterForDbValue(parameterBuilder, parameterName, ConvertToDb(propertyValue));
@@ -303,9 +277,6 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 从实体参数化本列，读属性值（<see cref="GetValue"/>）经列转换链（<see cref="ConvertToDb"/>）转换后参数化，参数名以列名为基名经分配器分配。
         /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="allocator">参数名分配器。</param>
-        /// <param name="entity">实体实例。</param>
         public DbParameter CreateParameterForEntity(IDbParameterBuilder parameterBuilder, ParameterNameAllocator allocator, object entity)
         {
             return CreateParameterForDbValue(parameterBuilder, allocator.Allocate(ColumnName), GetValueForDb(entity));
@@ -314,35 +285,25 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 从实体参数化本列，读属性值（<see cref="GetValue"/>）经列转换链（<see cref="ConvertToDb"/>）转换后参数化，参数名由调用方给定。
         /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="parameterName">参数名。</param>
-        /// <param name="entity">实体实例。</param>
         public DbParameter CreateParameterForEntity(IDbParameterBuilder parameterBuilder, string parameterName, object entity)
         {
             return CreateParameterForDbValue(parameterBuilder, parameterName, GetValueForDb(entity));
         }
 
         /// <summary>
-        /// 将数据库域值直接参数化（跳过转换链，仅保留 DbType 判定），参数名以列名为基名经分配器分配。
+        /// 将数据库域值直接参数化（不经转换链），参数名以列名为基名经分配器分配。
         /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="allocator">参数名分配器。</param>
-        /// <param name="dbValue">数据库域值。</param>
         internal DbParameter CreateParameterForDbValue(IDbParameterBuilder parameterBuilder, ParameterNameAllocator allocator, object dbValue)
         {
             return CreateParameterForDbValue(parameterBuilder, allocator.Allocate(ColumnName), dbValue);
         }
 
         /// <summary>
-        /// 将数据库域值直接参数化（跳过转换链，仅保留 DbType 判定），参数名由调用方给定。
+        /// 将数据库域值直接参数化（不经转换链），参数名由调用方给定。
         /// </summary>
-        /// <param name="parameterBuilder">参数构建器。</param>
-        /// <param name="parameterName">参数名。</param>
-        /// <param name="dbValue">数据库域值。</param>
         internal DbParameter CreateParameterForDbValue(IDbParameterBuilder parameterBuilder, string parameterName, object dbValue)
         {
-            // 入参为转换链产物或框架托管列原样值；DbType 判定按绑定值运行时类型与列声明类型（可空列取底层类型）是否一致分流，
-            // 一致沿用列 DbType，变形/域外值置 null 交提供程序按值推断（声明 DbType 描述存储列类型，须基于实际绑定值判定）
+            // DbType 判定按绑定值与列声明类型是否一致分流，一致沿用列 DbType，否则置 null 交提供程序推断
             var useDeclaredDbType = dbValue == null
                 || dbValue is DBNull
                 || dbValue.GetType() == (UnderlyingType ?? PropertyType);

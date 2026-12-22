@@ -3,7 +3,7 @@ namespace Xbc.DbAccess.Entity
     /// <summary>
     /// 数据库值转换器接口，用于自定义数据库值与实体属性类型之间的双向转换。
     /// <para>实现须为与属性类型匹配的闭式 IDbValueConverter&lt;T&gt; 并具有无参构造函数（可空属性兼容 T 为基础类型），未满足时在构建实体元数据时抛出异常。</para>
-    /// <para>实现以单例形式被多线程共享调用，须无状态或自行保证线程安全。</para>
+    /// <para>实现以单例形式被多线程共享调用，须保证无状态或线程安全。</para>
     /// </summary>
     /// <typeparam name="T">属性类型。</typeparam>
     public interface IDbValueConverter<T>

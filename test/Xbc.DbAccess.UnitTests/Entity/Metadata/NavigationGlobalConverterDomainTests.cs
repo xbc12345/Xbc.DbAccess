@@ -117,7 +117,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public NavigationGlobalConverterDomainTests()
         {
             // 串行集合内先行重置（清空并解冻），避免前序测试残留
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
         }
 
         protected override void Dispose(bool disposing)
@@ -125,7 +125,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             base.Dispose(disposing);
 
             // 兜底重置，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
         }
 
         protected override async Task InitializeDatabaseAsync()
@@ -162,7 +162,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Reset();
+                DbValueConverterRegistry.ResetForTest();
             }
         }
 
@@ -183,7 +183,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Reset();
+                DbValueConverterRegistry.ResetForTest();
             }
         }
 

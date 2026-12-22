@@ -205,7 +205,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(TokenConverterEntity)));
 
             Assert.Contains("同时声明了 IsConcurrencyToken、ConverterType", ex.Message);
-            Assert.Contains("列级开关至多其一", ex.Message);
+            Assert.Contains("至多声明一个", ex.Message);
         }
 
         [Fact]
@@ -215,7 +215,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(TokenEnumStringEntity)));
 
             Assert.Contains("同时声明了 IsConcurrencyToken、EnumAsString", ex.Message);
-            Assert.Contains("列级开关至多其一", ex.Message);
+            Assert.Contains("至多声明一个", ex.Message);
         }
     }
 }

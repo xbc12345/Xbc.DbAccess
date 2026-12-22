@@ -40,7 +40,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var property = typeof(TestEntity).GetProperty(propertyName);
             var config = new ColumnMetadataConfig { PropertyInfo = property };
             configure?.Invoke(config);
-            return ColumnMetadataBuilder.Build(typeof(TestEntity), config, null);
+            return ColumnMetadataBuilder.Build(typeof(TestEntity), null, config);
         }
 
         /// <summary>
@@ -51,7 +51,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var property = typeof(EnumEntity).GetProperty("Status");
             var config = new ColumnMetadataConfig { PropertyInfo = property };
             configure?.Invoke(config);
-            return ColumnMetadataBuilder.Build(typeof(EnumEntity), config, null);
+            return ColumnMetadataBuilder.Build(typeof(EnumEntity), null, config);
         }
 
         #endregion

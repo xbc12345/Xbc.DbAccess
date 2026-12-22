@@ -50,14 +50,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             // 串行集合内先行重置（清空并解冻），避免前序测试残留；
             // 注册表冻结后变更不再联动失效映射缓存，已编译委托固化了转换器分支，须显式清空
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
             EntityMapperCache.ClearAllCache();
         }
 
         public void Dispose()
         {
             // 兜底重置，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
             EntityMapperCache.ClearAllCache();
         }
 
@@ -85,7 +85,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Reset();
+                DbValueConverterRegistry.ResetForTest();
             }
         }
 
@@ -104,7 +104,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Reset();
+                DbValueConverterRegistry.ResetForTest();
             }
         }
 
@@ -123,7 +123,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             }
             finally
             {
-                DbValueConverterRegistry.Reset();
+                DbValueConverterRegistry.ResetForTest();
             }
         }
 

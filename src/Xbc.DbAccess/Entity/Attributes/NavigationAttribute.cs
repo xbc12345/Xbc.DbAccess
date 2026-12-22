@@ -1,9 +1,10 @@
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 导航特性，标记实体间的关联属性（1:N 集合与 1:1 引用，不支持多对多）。
+    /// 导航特性，标记实体间的关联属性（1:N 集合与 1:1 引用）。
     /// <para>1:N 集合的属性类型为 <see cref="List{T}"/> 或可接受其赋值的泛型接口（如 <see cref="IList{T}"/>、<see cref="ICollection{T}"/>），本方持有多个对方实体（如 <c>Customer.Orders</c>）；
     /// 1:1 引用的属性类型为单个实体类，本方持有一个对方实体引用。</para>
+    /// <para>不支持多对多，需要时可通过中间实体与两个 1:N 导航属性表达。</para>
     /// <para>注意：不能与 <see cref="PrimaryKeyAttribute"/>、<see cref="ColumnAttribute"/> 或 <see cref="NotMappedAttribute"/> 同时标记，
     /// 否则在构建元数据时抛出 <see cref="InvalidOperationException"/>。</para>
     /// </summary>

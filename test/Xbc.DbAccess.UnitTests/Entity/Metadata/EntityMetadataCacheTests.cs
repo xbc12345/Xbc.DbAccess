@@ -578,7 +578,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NotMappedColumnConflictEntity)));
 
             Assert.Contains("同时声明了 [Column]、[NotMapped]", ex.Message);
-            Assert.Contains("属性级映射特性至多声明一个", ex.Message);
+            Assert.Contains("至多声明一个", ex.Message);
             Assert.Contains("NotMappedColumnConflictEntity.TempData", ex.Message);
         }
 
@@ -589,7 +589,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NotMappedNavigationConflictEntity)));
 
             Assert.Contains("同时声明了 [Navigation]、[NotMapped]", ex.Message);
-            Assert.Contains("属性级映射特性至多声明一个", ex.Message);
+            Assert.Contains("至多声明一个", ex.Message);
             Assert.Contains("NotMappedNavigationConflictEntity.Category", ex.Message);
         }
 
@@ -600,7 +600,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(IdentityConverterConflictEntity)));
 
             Assert.Contains("同时声明了 IsIdentity、ConverterType", ex.Message);
-            Assert.Contains("列级开关至多其一", ex.Message);
+            Assert.Contains("至多声明一个", ex.Message);
         }
 
         [Fact]
@@ -610,7 +610,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(IdentityEnumStringConflictEntity)));
 
             Assert.Contains("同时声明了 IsIdentity、EnumAsString", ex.Message);
-            Assert.Contains("列级开关至多其一", ex.Message);
+            Assert.Contains("至多声明一个", ex.Message);
         }
 
         [Fact]
@@ -697,7 +697,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(BadConvertFromEntity)));
 
             Assert.Contains("BadConvertFromEntity.Count", ex.Message);
-            Assert.Contains("未实现 IDbValueConverter<Int32>", ex.Message);
+            Assert.Contains("未实现与属性类型匹配的 IDbValueConverter<Int32>", ex.Message);
         }
 
         [Fact]

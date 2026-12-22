@@ -733,7 +733,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ConverterNoInterfaceEntity)));
 
-            Assert.Contains("未实现 IDbValueConverter<String>", ex.Message);
+            Assert.Contains("未实现与属性类型匹配的 IDbValueConverter<String>", ex.Message);
             Assert.Contains("NoInterfaceConverter", ex.Message);
             Assert.Contains("ConverterNoInterfaceEntity.Token", ex.Message);
         }

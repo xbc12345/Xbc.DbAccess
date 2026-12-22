@@ -53,13 +53,13 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public DbValueConverterRegistryTests()
         {
             // 每个测试前重置注册表（清空并解冻），隔离串行集合内前序测试与查询类测试留下的冻结状态
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
         }
 
         public void Dispose()
         {
             // 类结束后兜底重置，避免污染其他测试类（如 ColumnMetadataTests 读取全局转换器）
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
         }
 
         #region Register<T>(IDbValueConverter<T>) 测试
@@ -411,7 +411,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void Reset_冻结后重置_应解冻并可重新注册()
         {
             DbValueConverterRegistry.GetFromDbValueConverter(typeof(Guid));
-            DbValueConverterRegistry.Reset();
+            DbValueConverterRegistry.ResetForTest();
 
             DbValueConverterRegistry.Register(new GuidStringConverter());
 
