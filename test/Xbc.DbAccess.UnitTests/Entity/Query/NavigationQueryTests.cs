@@ -727,7 +727,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => DbAccess.FromSql<NavMismatchParent>("SELECT * FROM NavMismatchParents").Include(p => p.Children));
 
-            Assert.Contains("键类型不匹配", ex.Message);
+            Assert.Contains("类型不匹配", ex.Message);
             Assert.Contains("ParentId", ex.Message);
         }
 

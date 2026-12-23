@@ -3,8 +3,7 @@ using System.Linq.Expressions;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体的不可变映射元数据，承载表名、架构、列集合与主键/自增列/并发令牌列/导航属性。
-    /// <para>由 <see cref="EntityMetadataCache"/> 构造半成品实例，构建过程中分步注入列与导航，完成后对外只读。</para>
+    /// 实体的不可变映射元数据，承载表名、架构、列集合与主键/自增/并发令牌列及导航属性。构建过程中列与导航分步注入，完成后只读。
     /// </summary>
     internal sealed class EntityMetadata
     {
@@ -39,39 +38,36 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 自增列。
         /// </summary>
-        public ColumnMetadata IdentityColumn { get; }
+        public ColumnMetadata Identity { get; }
 
         /// <summary>
         /// 乐观并发令牌列。
         /// </summary>
-        public ColumnMetadata ConcurrencyTokenColumn { get; }
+        public ColumnMetadata ConcurrencyToken { get; }
 
         /// <summary>
         /// 全部导航属性，顺序与属性声明顺序一致。
         /// </summary>
         public IReadOnlyList<NavigationMetadata> Navigations { get; private set; }
 
-        /// <summary>
-        /// 全量装配构造，由缓存层在解析备齐后调用（出生即完整：表信息与特殊列齐备，列集合与导航由 SetColumns/SetNavigations 分步注入）。
-        /// </summary>
         internal EntityMetadata(
             Type entityType,
             string tableName,
             string schema,
             ColumnMetadata primaryKey,
-            ColumnMetadata identityColumn,
-            ColumnMetadata concurrencyTokenColumn)
+            ColumnMetadata identity,
+            ColumnMetadata concurrencyToken)
         {
             EntityType = entityType;
             TableName = tableName;
             Schema = schema;
             PrimaryKey = primaryKey;
-            IdentityColumn = identityColumn;
-            ConcurrencyTokenColumn = concurrencyTokenColumn;
+            Identity = identity;
+            ConcurrencyToken = concurrencyToken;
         }
 
         /// <summary>
-        /// 设置列集合并建立属性名查找字典，构建过程中由 <see cref="EntityMetadataCache"/> 调用。
+        /// 设置列集合并建立属性名查找字典。
         /// </summary>
         internal void SetColumns(List<ColumnMetadata> columns)
         {
@@ -87,7 +83,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 设置导航属性集合，构建过程中由 <see cref="EntityMetadataCache"/> 调用。
+        /// 设置导航属性集合。
         /// </summary>
         internal void SetNavigations(List<NavigationMetadata> navigations)
         {
@@ -99,23 +95,18 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         public ColumnMetadata GetColumn(string propertyName)
         {
-            // 属性名为 null 时无匹配（不抛异常）；列尚未设置时（构建中）同样返回 null
-            if (string.IsNullOrEmpty(propertyName))
-                return null;
-
+            // columnMap 为 null 表示构建中（自引用导航递归查找），返回 null
             return columnMap?.TryGetValue(propertyName, out var column) == true ? column : null;
         }
 
         /// <summary>
-        /// 解析列选择器表达式为映射列，非单级属性访问或非映射列时抛出异常，供排序键、聚合列与投影列解析共用。
+        /// 解析列选择器表达式为映射列，多级路径或非映射列时抛出异常。
         /// </summary>
-        internal ColumnMetadata ResolveColumn(LambdaExpression selector)
+        public ColumnMetadata ResolveColumn(LambdaExpression selector)
         {
-            Guard.ThrowIfNull(selector, nameof(selector));
-
             var accessor = MemberAccessor.Create(selector);
             if (accessor.IsDeepPath)
-                throw new ArgumentException($"列选择器不支持多级访问路径 '{accessor.MemberPath}'，请使用单级属性访问。", nameof(selector));
+                throw new ArgumentException($"列选择器不支持多级访问路径 '{accessor.MemberPath}'。", nameof(selector));
 
             // ResolveColumn 仅在元数据完整构建后（查询解析路径）被调用，columnMap 已就绪，无需构建中空值防护
             if (!columnMap.TryGetValue(accessor.MemberName, out var column))
@@ -129,9 +120,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         public NavigationMetadata GetNavigation(string propertyName)
         {
-            if (string.IsNullOrEmpty(propertyName))
-                return null;
-
+            // Navigations 为 null 表示构建中（自引用导航递归查找），返回 null
             return Navigations?.FirstOrDefault(n => n.PropertyName == propertyName);
         }
 
@@ -140,24 +129,21 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         public NavigationMetadata ResolveNavigation(LambdaExpression selector)
         {
-            Guard.ThrowIfNull(selector, nameof(selector));
-
             var accessor = MemberAccessor.Create(selector);
             if (accessor.IsDeepPath)
-                throw new ArgumentException($"导航属性选择器不支持多级访问路径 '{accessor.MemberPath}'，请使用单级导航属性访问。", nameof(selector));
+                throw new ArgumentException($"导航属性选择器不支持多级访问路径 '{accessor.MemberPath}'。", nameof(selector));
 
             var navigation = Navigations.FirstOrDefault(n => n.PropertyName == accessor.MemberName);
             if (navigation == null)
-                throw new InvalidOperationException($"未能在实体 '{EntityType}' 中找到导航属性 '{accessor.MemberName}'，请使用 [Navigation] 特性标记。");
+                throw new InvalidOperationException($"未能在实体 '{EntityType}' 中找到导航属性 '{accessor.MemberName}'。");
 
             return navigation;
         }
 
         /// <summary>
-        /// 生成全部映射列的方言引用列名清单（顺序与 Columns 一致），用作 SELECT 的显式列清单以替代 SELECT *，未映射列不进入框架 SQL。
+        /// 生成全部映射列的方言引用列名清单，用作 SELECT 的显式列清单以替代 SELECT *。
         /// </summary>
-        /// <param name="sqlDialect">SQL 方言（标识符引用）。</param>
-        internal List<string> GetQuotedColumnNames(ISqlDialect sqlDialect)
+        public List<string> GetQuotedColumnNames(ISqlDialect sqlDialect)
         {
             return Columns
                 .Select(c => sqlDialect.QuoteIdentifier(c.ColumnName))

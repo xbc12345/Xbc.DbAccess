@@ -929,7 +929,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavKeyJsonOwnerEntity)));
 
-            Assert.Contains("JSON 值无键语义", ex.Message);
+            Assert.Contains("以 JSON 文本存储复杂类型", ex.Message);
+            Assert.Contains("不能作为导航键", ex.Message);
             Assert.Contains("OtherKey 'OwnerId'", ex.Message);
         }
 
@@ -941,7 +942,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavKeyTokenOwnerEntity)));
 
             Assert.Contains("是并发令牌列", ex.Message);
-            Assert.Contains("无键语义", ex.Message);
+            Assert.Contains("不能作为导航键", ex.Message);
             Assert.Contains("OtherKey 'RowVersion'", ex.Message);
         }
 
@@ -957,7 +958,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavThisKeyMissingEntity)));
 
             Assert.Contains("ThisKey 'NoSuchColumn'", ex.Message);
-            Assert.Contains("未找到对应的属性", ex.Message);
+            Assert.Contains("在本方实体中未找到", ex.Message);
         }
 
         [Fact]
@@ -968,7 +969,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOtherKeyMissingEntity)));
 
             Assert.Contains("OtherKey 'NoSuchColumn'", ex.Message);
-            Assert.Contains("未找到对应的属性", ex.Message);
+            Assert.Contains("在对方实体", ex.Message);
         }
 
         [Fact]
@@ -978,7 +979,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOneToManyNoPkOwnerEntity)));
 
-            Assert.Contains("为 1:N 集合，但本方实体", ex.Message);
+            Assert.Contains("（1:N 集合）约定以本方主键作为 ThisKey", ex.Message);
             Assert.Contains("未定义主键", ex.Message);
         }
 
@@ -989,7 +990,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOneToOneInferEntity)));
 
-            Assert.Contains("1:1 引用外键属性 'ChildId' 未找到", ex.Message);
+            Assert.Contains("约定的 ThisKey 'ChildId'", ex.Message);
+            Assert.Contains("在本方实体中未找到", ex.Message);
         }
 
         [Fact]
@@ -999,7 +1001,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavCollectionInferEntity)));
 
-            Assert.Contains("1:N 集合外键属性", ex.Message);
+            Assert.Contains("约定的 OtherKey", ex.Message);
             Assert.Contains("NavCollectionInferEntityId", ex.Message);
             Assert.Contains("未找到", ex.Message);
         }
@@ -1011,7 +1013,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavOneToOneTargetNoPkEntity)));
 
-            Assert.Contains("为 1:1 引用，但对方实体", ex.Message);
+            Assert.Contains("（1:1 引用）约定以对方主键作为 OtherKey", ex.Message);
             Assert.Contains("未定义主键", ex.Message);
         }
 

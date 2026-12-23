@@ -1,7 +1,7 @@
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 导航关系形态。
+    /// 导航关系类型。
     /// </summary>
     internal enum NavigationType
     {

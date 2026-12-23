@@ -153,11 +153,11 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(TokenUserEntity));
 
-            Assert.NotNull(metadata.ConcurrencyTokenColumn);
-            Assert.True(metadata.ConcurrencyTokenColumn.IsConcurrencyToken);
-            Assert.Equal("RowVersion", metadata.ConcurrencyTokenColumn.ColumnName);
-            Assert.False(metadata.ConcurrencyTokenColumn.IsPrimaryKey);
-            Assert.False(metadata.ConcurrencyTokenColumn.IsIdentity);
+            Assert.NotNull(metadata.ConcurrencyToken);
+            Assert.True(metadata.ConcurrencyToken.IsConcurrencyToken);
+            Assert.Equal("RowVersion", metadata.ConcurrencyToken.ColumnName);
+            Assert.False(metadata.ConcurrencyToken.IsPrimaryKey);
+            Assert.False(metadata.ConcurrencyToken.IsIdentity);
         }
 
         [Fact]
@@ -165,8 +165,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(TokenNamedEntity));
 
-            Assert.NotNull(metadata.ConcurrencyTokenColumn);
-            Assert.Equal("Version", metadata.ConcurrencyTokenColumn.ColumnName);
+            Assert.NotNull(metadata.ConcurrencyToken);
+            Assert.Equal("Version", metadata.ConcurrencyToken.ColumnName);
         }
 
         [Fact]
@@ -174,7 +174,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         {
             var metadata = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(PlainUserEntity));
 
-            Assert.Null(metadata.ConcurrencyTokenColumn);
+            Assert.Null(metadata.ConcurrencyToken);
         }
 
         [Fact]

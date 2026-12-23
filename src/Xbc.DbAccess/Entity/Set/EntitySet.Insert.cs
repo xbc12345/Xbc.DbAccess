@@ -22,7 +22,7 @@ namespace Xbc.DbAccess.Entity
             EnsureConcurrencyToken(entity);
 
             int affectedRows;
-            var identityColumn = entityMetadata.IdentityColumn;
+            var identityColumn = entityMetadata.Identity;
 
             // 无自增列或自增列带显式值：全部映射列按值写入，单语句直接执行（SQL Server 上显式值需调用方自行开启 IDENTITY_INSERT）
             if (identityColumn == null || !identityColumn.IsDefaultValue(entity))
@@ -82,7 +82,7 @@ namespace Xbc.DbAccess.Entity
                     {
                         // 输出子句：从结果集第一行第一列取回 ID
                         object id = await ExecuteScalarAsync(template.Sql, template.Parameters, insertCommand, cancellationToken).ConfigureAwait(false);
-                        entityMetadata.IdentityColumn.BackfillIdentity(entity, id);
+                        entityMetadata.Identity.BackfillIdentity(entity, id);
                         return 1;
                     }
                 case InsertIdentityMode.ReturningInto:
@@ -92,7 +92,7 @@ namespace Xbc.DbAccess.Entity
                         if (affectedRows <= 0)
                             return affectedRows;
 
-                        entityMetadata.IdentityColumn.BackfillIdentity(entity, template.IdentityOutputParameter.Value);
+                        entityMetadata.Identity.BackfillIdentity(entity, template.IdentityOutputParameter.Value);
                         return affectedRows;
                     }
                 case InsertIdentityMode.SelectLastInsertId:
@@ -103,7 +103,7 @@ namespace Xbc.DbAccess.Entity
                             return affectedRows;
 
                         var id = await ExecuteScalarAsync(template.GetIdSql, null, insertCommand, cancellationToken).ConfigureAwait(false);
-                        entityMetadata.IdentityColumn.BackfillIdentity(entity, id);
+                        entityMetadata.Identity.BackfillIdentity(entity, id);
                         return affectedRows;
                     }
                 default:
@@ -121,7 +121,7 @@ namespace Xbc.DbAccess.Entity
                 return await InsertAsync(entityList[0], cancellationToken).ConfigureAwait(false);
 
             // 有自增列：逐条插入，默认值由数据库生成并回填
-            if (entityMetadata.IdentityColumn != null)
+            if (entityMetadata.Identity != null)
                 return await InsertRangeWithIdentityAsync(entityList, cancellationToken).ConfigureAwait(false);
 
             // 无自增列且方言启用逐条策略（如 SQLite）：逐条插入并复用参数
@@ -156,7 +156,7 @@ namespace Xbc.DbAccess.Entity
                     SyncOneToOneForeignKeys(entity);
                     EnsureConcurrencyToken(entity);
 
-                    if (entityMetadata.IdentityColumn.IsDefaultValue(entity))
+                    if (entityMetadata.Identity.IsDefaultValue(entity))
                     {
                         // 默认值：由数据库生成并回填，模板首遇构建一次
                         template ??= BuildIdentityInsertTemplate(mode);
@@ -344,7 +344,7 @@ namespace Xbc.DbAccess.Entity
             var valueSlots = new List<string>(entityMetadata.Columns.Count);
             var parameterList = new List<DbParameter>(entityMetadata.Columns.Count);
             var insertColumns = new List<ColumnMetadata>(entityMetadata.Columns.Count);
-            var quotedIdentityColumn = sqlDialect.QuoteIdentifier(entityMetadata.IdentityColumn.ColumnName);
+            var quotedIdentityColumn = sqlDialect.QuoteIdentifier(entityMetadata.Identity.ColumnName);
 
             foreach (var column in entityMetadata.Columns)
             {
@@ -379,9 +379,9 @@ namespace Xbc.DbAccess.Entity
                     // 自增 ID 输出参数随 INSERT 参数一并注册（末尾），参数名经分配器分配（out_ 前缀与输入列参数区分，冲突时自动让位）；
                     // RETURNING INTO 子句由参数名生成
                     identityOutputParameter = parameterBuilder.CreateParameter(
-                        allocator.Allocate("out_" + entityMetadata.IdentityColumn.ColumnName),
+                        allocator.Allocate("out_" + entityMetadata.Identity.ColumnName),
                         DBNull.Value,
-                        entityMetadata.IdentityColumn.DbType,
+                        entityMetadata.Identity.DbType,
                         ParameterDirection.Output);
                     parameterList.Add(identityOutputParameter);
                     sql = sqlBuilder.InsertUpsert.BuildInsertSql(quotedTableName, quotedColumns, valueSlots, quotedIdentityColumn, identityOutputParameter.ParameterName);

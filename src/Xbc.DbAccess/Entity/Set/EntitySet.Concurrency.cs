@@ -15,7 +15,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         private void EnsureConcurrencyToken(T entity)
         {
-            var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+            var tokenColumn = entityMetadata.ConcurrencyToken;
             if (tokenColumn == null)
                 return;
 
@@ -38,7 +38,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         private byte[] GetRequiredConcurrencyToken(T entity)
         {
-            var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+            var tokenColumn = entityMetadata.ConcurrencyToken;
             var token = tokenColumn.GetValue(entity) as byte[];
 
             if (token == null || token.Length == 0)
@@ -54,7 +54,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         private void ThrowIfConcurrencyConflict(int affectedRows)
         {
-            if (affectedRows != 0 || entityMetadata.ConcurrencyTokenColumn == null)
+            if (affectedRows != 0 || entityMetadata.ConcurrencyToken == null)
                 return;
 
             throw new DbConcurrencyException($"表 '{entityMetadata.TableName}' 的乐观并发校验失败，影响行数为 0，目标行不存在或并发令牌已被其他操作修改，两种原因不可区分，请重新查询实体后重试。");
@@ -68,7 +68,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="newTokenParameter">新令牌参数（已写入生成值），由调用方追加进参数组。</param>
         private string BuildConcurrencyTokenSetClause(ParameterNameAllocator allocator, out DbParameter newTokenParameter)
         {
-            var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+            var tokenColumn = entityMetadata.ConcurrencyToken;
             var newToken = GenerateConcurrencyToken();
             newTokenParameter = tokenColumn.CreateParameterForDbValue(parameterBuilder, allocator, newToken);
             return $"{sqlDialect.QuoteIdentifier(tokenColumn.ColumnName)} = {newTokenParameter.ParameterName}";
@@ -84,7 +84,7 @@ namespace Xbc.DbAccess.Entity
         /// <param name="oldTokenParameter">旧令牌等值参数，由调用方追加进参数组。</param>
         private string BuildConcurrencyTokenCondition(T entity, ParameterNameAllocator allocator, out DbParameter oldTokenParameter)
         {
-            var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+            var tokenColumn = entityMetadata.ConcurrencyToken;
             var oldToken = GetRequiredConcurrencyToken(entity);
             oldTokenParameter = tokenColumn.CreateParameterForDbValue(
                 parameterBuilder,

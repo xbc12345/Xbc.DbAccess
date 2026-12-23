@@ -19,7 +19,7 @@ namespace Xbc.DbAccess.Entity
 
             // 乐观并发令牌换发（无令牌列跳过）：总是生成新值设到实体上，构建语句时自然进入插入列（即更新列），
             // 插入路径成为新行初始令牌、更新路径使旧令牌失效；失败时恢复旧令牌（首次调用可能为 null）
-            var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+            var tokenColumn = entityMetadata.ConcurrencyToken;
             byte[] oldToken = null;
             if (tokenColumn != null)
             {
@@ -48,7 +48,7 @@ namespace Xbc.DbAccess.Entity
         /// </summary>
         private async Task<int> UpsertCoreAsync(T entity, CancellationToken cancellationToken)
         {
-            var identityColumn = entityMetadata.IdentityColumn;
+            var identityColumn = entityMetadata.Identity;
 
             // 无自增列，或自增列带显式值（按值写入、参与冲突判定，无需回填；SQL Server 上显式值需调用方自行开启 IDENTITY_INSERT）
             if (identityColumn == null || !identityColumn.IsDefaultValue(entity))

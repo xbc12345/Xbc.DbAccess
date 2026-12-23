@@ -50,7 +50,7 @@ namespace Xbc.DbAccess.Entity
 
             // 配置令牌列时更新成功后回填新令牌（构建时已写入参数），失败时实体保留旧令牌
             if (newTokenParameter != null)
-                entityMetadata.ConcurrencyTokenColumn?.SetValue(entity, (byte[])newTokenParameter.Value);
+                entityMetadata.ConcurrencyToken?.SetValue(entity, (byte[])newTokenParameter.Value);
 
             // 更新完成后同步 1:N 集合导航键列
             SyncOneToManyForeignKeys(entity);
@@ -71,7 +71,7 @@ namespace Xbc.DbAccess.Entity
                     out var pkParameter, out var newTokenParameter, out var oldTokenParameter);
 
                 // 记录各实体旧令牌，任一失败整体回滚后恢复，避免已回填的新令牌与数据库旧令牌不一致导致后续更新误报冲突
-                var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+                var tokenColumn = entityMetadata.ConcurrencyToken;
                 var tokenRollbacks = tokenColumn != null ? new List<KeyValuePair<T, byte[]>>() : null;
 
                 try
@@ -161,7 +161,7 @@ namespace Xbc.DbAccess.Entity
             }
 
             // 条件更新同样换发新令牌进 SET（无实体引用不回填），旧令牌失效使持有旧令牌的实体在后续实体版更新中检出冲突
-            var tokenColumn = entityMetadata.ConcurrencyTokenColumn;
+            var tokenColumn = entityMetadata.ConcurrencyToken;
             if (tokenColumn != null)
             {
                 var p = tokenColumn.CreateParameterForDbValue(parameterBuilder, allocator, GenerateConcurrencyToken());
@@ -225,7 +225,7 @@ namespace Xbc.DbAccess.Entity
             parameterList.Add(pkParameter);
 
             // 乐观并发：配置令牌列时生成的新令牌进 SET，旧令牌进 WHERE（值的生成/读取内聚在两个构建方法内）
-            if (entityMetadata.ConcurrencyTokenColumn != null)
+            if (entityMetadata.ConcurrencyToken != null)
             {
                 setClauses.Add(BuildConcurrencyTokenSetClause(allocator, out newTokenParameter));
                 parameterList.Add(newTokenParameter);

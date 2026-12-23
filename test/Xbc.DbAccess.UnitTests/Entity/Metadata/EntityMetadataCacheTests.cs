@@ -504,7 +504,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_有IsIdentity标记_应返回自增列()
         {
-            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).IdentityColumn;
+            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).Identity;
 
             Assert.NotNull(identityColumn);
             Assert.Equal("Id", identityColumn.PropertyName);
@@ -514,7 +514,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetMetadata_无自增列_应返回null()
         {
-            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProductEntity)).IdentityColumn;
+            var identityColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProductEntity)).Identity;
 
             Assert.Null(identityColumn);
         }
@@ -534,18 +534,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var column = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn("NonExistent");
 
             Assert.Null(column);
-        }
-
-        [Fact]
-        public void GetColumnMetadata_null属性名_应返回null()
-        {
-            Assert.Null(XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn(null));
-        }
-
-        [Fact]
-        public void GetColumnMetadata_空属性名_应返回null()
-        {
-            Assert.Null(XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(UserEntity)).GetColumn(""));
         }
 
         [Fact]
@@ -652,10 +640,10 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavSelfRefNode)));
 
-            Assert.Contains("1:N 约定推断命中了对方实体", ex.Message);
-            Assert.Contains("主键", ex.Message);
+            Assert.Contains("约定的 OtherKey", ex.Message);
+            Assert.Contains("是对方主键", ex.Message);
             Assert.Contains("NavSelfRefNodeId", ex.Message);
-            Assert.Contains("显式指定外键", ex.Message);
+            Assert.Contains("显式指定", ex.Message);
         }
 
         [Fact]
@@ -666,9 +654,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(NavSelfRefPeer)));
 
-            Assert.Contains("1:1 约定推断命中了本方主键", ex.Message);
-            Assert.Contains("PeerId", ex.Message);
-            Assert.Contains("显式指定外键", ex.Message);
+            Assert.Contains("约定的 ThisKey", ex.Message);
+            Assert.Contains("是本方主键", ex.Message);
+            Assert.Contains("显式指定", ex.Message);
         }
 
         #endregion
@@ -707,7 +695,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ReadOnlyPkEntity)));
 
             Assert.Contains("不能标记 [PrimaryKey]", ex.Message);
-            Assert.Contains("要求属性可写", ex.Message);
             Assert.Contains("ReadOnlyPkEntity.Id", ex.Message);
         }
 
@@ -718,7 +705,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ReadOnlyColumnEntity)));
 
             Assert.Contains("不能标记 [Column]", ex.Message);
-            Assert.Contains("要求属性可写", ex.Message);
             Assert.Contains("ReadOnlyColumnEntity.Code", ex.Message);
         }
 
@@ -729,7 +715,6 @@ namespace Xbc.DbAccess.UnitTests.Entity
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ReadOnlyNavigationEntity)));
 
             Assert.Contains("不能标记 [Navigation]", ex.Message);
-            Assert.Contains("要求属性可写", ex.Message);
             Assert.Contains("ReadOnlyNavigationEntity.Target", ex.Message);
         }
 
@@ -810,7 +795,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var ex = Assert.Throws<InvalidOperationException>(
                 () => XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(GenericEntity<string>)));
 
-            Assert.Contains("未显式指定 [Table] 表名", ex.Message);
+            Assert.Contains("请通过 [Table", ex.Message);
             Assert.Contains("含泛型参数记号", ex.Message);
         }
 

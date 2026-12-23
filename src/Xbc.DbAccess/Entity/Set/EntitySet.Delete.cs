@@ -30,7 +30,7 @@ namespace Xbc.DbAccess.Entity
                 return await DeleteEntityAsync(entityList[0], cancellationToken).ConfigureAwait(false);
 
             // 配置了令牌列时 IN 删除没法逐行校验令牌，退化为逐条删除
-            if (entityMetadata.ConcurrencyTokenColumn != null)
+            if (entityMetadata.ConcurrencyToken != null)
                 return await DeleteRangeWithConcurrencyTokenAsync(entityList, cancellationToken).ConfigureAwait(false);
 
             // 每行只占 1 个参数，一批装得下就不用事务
@@ -147,7 +147,7 @@ namespace Xbc.DbAccess.Entity
             parameterList.Add(pkParameter);
 
             // 乐观并发，WHERE 附带旧令牌等值条件（旧令牌由构建方法内从实体读取）
-            if (entityMetadata.ConcurrencyTokenColumn != null)
+            if (entityMetadata.ConcurrencyToken != null)
             {
                 whereConditions.Add(BuildConcurrencyTokenCondition(entity, allocator, out tokenParameter));
                 parameterList.Add(tokenParameter);
