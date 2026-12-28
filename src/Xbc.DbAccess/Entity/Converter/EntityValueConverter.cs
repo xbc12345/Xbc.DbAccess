@@ -1,39 +1,30 @@
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体值转换器，承载实体管道两侧的值转换（属性赋值、谓词条件值、写路径参数对齐），与纯标量转换引擎 <see cref="DbValueConvert"/> 划界。
+    /// 实体值转换器，实体管道的运行时值转换入口（查询标量通道 FromDbValue + 写路径参数对齐 ToDbValue）。
     /// <para>两方向有损策略相反：读取侧 FromDbValue 显式失败（值已离开数据库，无处保持原值）；
-    /// 写入侧 ToDbValue 保持原值交存储层裁决（值尚未进入存储，如 int 列 = 3.7 自然不命中、超范围报错语义不变）。</para>
+    /// 写入侧 ToDbValue 保持原值交存储层裁决（值尚未进入存储，如 int 列 = 3.7 自然不命中、超范围报错语义不变）。
+    /// 委托内表达式树兜底不经此类，直连纯标量转换引擎 <see cref="DbValueConvert"/>.ChangeType。</para>
     /// </summary>
     internal static class EntityValueConverter
     {
         /// <summary>
-        /// 将数据库值转换为目标类型，非泛型重载的便捷入口。
+        /// 将数据库值转换为目标类型，运行时直调场景（查询标量聚合结果）的小数源到整数族目标带无损守卫，有损映射显式失败。
+        /// <para>小数源（double/float/decimal）带非零小数部分映射到整数族目标时抛出 <see cref="InvalidCastException"/>，
+        /// 拒绝 DbValueConvert.ChangeType 的静默截断与舍入；会抛异常的转换（如小数装箱值到 char）不做预检，直接裸抛。</para>
         /// </summary>
         /// <typeparam name="T">目标类型。</typeparam>
         /// <param name="dbValue">数据库值。</param>
         public static T FromDbValue<T>(object dbValue)
         {
-            return (T)FromDbValue(dbValue, typeof(T));
-        }
-
-        /// <summary>
-        /// 将数据库值转换为目标类型，小数源到整数族/char 目标带无损守卫，有损映射显式失败。
-        /// <para>小数源（double/float/decimal）带非零小数部分映射到整数族/char 目标时抛出 <see cref="InvalidOperationException"/>，
-        /// 拒绝 DbValueConvert.ChangeType 的静默四舍五入。</para>
-        /// </summary>
-        /// <param name="dbValue">数据库值。</param>
-        /// <param name="targetType">目标类型。</param>
-        public static object FromDbValue(object dbValue, Type targetType)
-        {
             var valueType = dbValue.GetType();
-            targetType = Nullable.GetUnderlyingType(targetType) ?? targetType;
+            var targetType = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
 
             // 有损舍入，显式失败
             if (IsLossyFractionalConversion(targetType, dbValue))
-                throw new InvalidOperationException($"数据库值 '{dbValue}'（{valueType}）带非零小数部分，无法无损映射到目标类型 '{targetType}'。");
+                throw new InvalidCastException($"数据库值 '{dbValue}'（{valueType}）带非零小数部分，无法无损映射到目标类型 '{targetType}'。");
 
-            return DbValueConvert.ChangeType(dbValue, targetType);
+            return DbValueConvert.ChangeType<T>(dbValue);
         }
 
         /// <summary>
@@ -64,6 +55,11 @@ namespace Xbc.DbAccess.Entity
                     catch (OverflowException)
                     {
                         // 窄化超范围：保持原值，报错语义交还存储层
+                        return value;
+                    }
+                    catch (InvalidCastException)
+                    {
+                        // 无内建转换（如 decimal 装箱值到 char）：保持原值，报错语义交还存储层
                         return value;
                     }
                 }
@@ -106,13 +102,14 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 判断数值映射是否为有损舍入，目标为整数族/char 且源为小数源（double/float/decimal）带非零小数部分时返回 true。
+        /// 判断数值映射是否为静默有损，目标为整数族且源为小数源（double/float/decimal）带非零小数部分时返回 true。
+        /// <para>仅拦截 ChangeType 不抛异常的静默截断与舍入；会抛异常的转换（如小数装箱值到 char）不在此列，交由调用方自然处理。</para>
         /// </summary>
         /// <param name="targetType">目标类型。</param>
         /// <param name="value">源值。</param>
         private static bool IsLossyFractionalConversion(Type targetType, object value)
         {
-            if (!(TypeHelper.IsInteger(targetType, includeNullable: false) || targetType == typeof(char)))
+            if (!TypeHelper.IsInteger(targetType, includeNullable: false))
                 return false;
 
             // 非小数源（整数装箱值等）不匹配任何分支，恒为无损

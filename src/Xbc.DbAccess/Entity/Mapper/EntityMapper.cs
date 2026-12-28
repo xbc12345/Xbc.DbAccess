@@ -7,7 +7,9 @@ namespace Xbc.DbAccess.Entity
     /// </summary>
     internal static class EntityMapper
     {
-        /// <summary>读取单条数据并映射为 T 实例，未读取到数据时为 null。</summary>
+        /// <summary>
+        /// 读取单条数据并映射为类型 <typeparamref name="T"/> 的实例，未读取到数据时为 null。
+        /// </summary>
         public static async Task<T> MapAsync<T>(DbDataReader reader, CancellationToken cancellationToken = default) where T : class
         {
             var mapper = (Func<DbDataReader, T>)EntityMapperCore.GetOrAddMapper(typeof(T), reader);
@@ -17,7 +19,9 @@ namespace Xbc.DbAccess.Entity
             return null;
         }
 
-        /// <summary>读取全部数据行并映射为 T 实例列表，无数据时为空列表。</summary>
+        /// <summary>
+        /// 读取全部数据并映射为类型 <typeparamref name="T"/> 的实例列表，无数据时为空列表。
+        /// </summary>
         public static async Task<List<T>> MapListAsync<T>(DbDataReader reader, CancellationToken cancellationToken = default) where T : class
         {
             var result = new List<T>();
@@ -31,7 +35,9 @@ namespace Xbc.DbAccess.Entity
             return result;
         }
 
-        /// <summary>读取单条数据并映射为指定实体类型的实例（实体类型运行期确定时的入口），未读取到数据时为 null。</summary>
+        /// <summary>
+        /// 读取单条数据并映射为指定实体类型的实例（实体类型运行期确定时的入口），未读取到数据时为 null。
+        /// </summary>
         public static async Task<object> MapAsync(Type entityType, DbDataReader reader, CancellationToken cancellationToken = default)
         {
             var mapper = (Func<DbDataReader, object>)EntityMapperCore.GetOrAddMapper(entityType, reader);
@@ -41,7 +47,9 @@ namespace Xbc.DbAccess.Entity
             return null;
         }
 
-        /// <summary>读取全部数据行并映射为指定实体类型的实例列表（实体类型运行期确定时的入口），无数据时为空列表。</summary>
+        /// <summary>
+        /// 读取全部数据并映射为指定实体类型的实例列表（实体类型运行期确定时的入口），无数据时为空列表。
+        /// </summary>
         public static async Task<List<object>> MapListAsync(Type entityType, DbDataReader reader, CancellationToken cancellationToken = default)
         {
             var result = new List<object>();

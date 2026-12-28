@@ -16,8 +16,8 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void ConvertFrom_FractionalDoubleToInteger_Throws()
         {
             // double 3.7 映射 int 目标带非零小数部分：ChangeType 会静默四舍五入产生错数据，读取侧显式失败
-            var ex = Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityValueConverter.FromDbValue(3.7, typeof(int)));
+            var ex = Assert.Throws<InvalidCastException>(
+                () => XbcDbEntity.EntityValueConverter.FromDbValue<int>(3.7));
 
             Assert.Contains("3.7", ex.Message);
             Assert.Contains("非零小数部分", ex.Message);
@@ -27,16 +27,24 @@ namespace Xbc.DbAccess.UnitTests.Entity
         public void ConvertFrom_FractionalDecimalToLong_Throws()
         {
             // decimal 与 double/float 同为小数源：带非零小数部分映射整数族同样显式失败
-            Assert.Throws<InvalidOperationException>(
-                () => XbcDbEntity.EntityValueConverter.FromDbValue(3.5m, typeof(long)));
+            Assert.Throws<InvalidCastException>(
+                () => XbcDbEntity.EntityValueConverter.FromDbValue<long>(3.5m));
         }
 
         [Fact]
         public void ConvertFrom_ZeroFractionalValue_MapsWithoutLoss()
         {
             // 整数值的小数源（3.0）为无损形态，应正常映射而非误拒
-            Assert.Equal(3, (int)XbcDbEntity.EntityValueConverter.FromDbValue(3.0, typeof(int)));
-            Assert.Equal(3L, (long)XbcDbEntity.EntityValueConverter.FromDbValue(3.0m, typeof(long)));
+            Assert.Equal(3, XbcDbEntity.EntityValueConverter.FromDbValue<int>(3.0));
+            Assert.Equal(3L, XbcDbEntity.EntityValueConverter.FromDbValue<long>(3.0m));
+        }
+
+        [Fact]
+        public void ConvertFrom_FractionalDecimalToChar_ThrowsInvalidCastException()
+        {
+            // 小数装箱值到 char 无内建转换（Decimal.ToChar 直接抛）：非静默形态不做预检，裸抛 InvalidCastException
+            Assert.Throws<InvalidCastException>(
+                () => XbcDbEntity.EntityValueConverter.FromDbValue<char>(3.7m));
         }
 
         #endregion
@@ -90,6 +98,15 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var result = XbcDbEntity.EntityValueConverter.ToDbValue(77, typeof(char));
 
             Assert.Equal('M', (char)result);
+        }
+
+        [Fact]
+        public void ConvertTo_DecimalIntegralValueToChar_KeepsOriginalValue()
+        {
+            // decimal 装箱值（65m）到 char 列无内建转换：InvalidCastException 归入保持原值，交存储层裁决
+            var result = XbcDbEntity.EntityValueConverter.ToDbValue(65m, typeof(char));
+
+            Assert.Equal(65m, (decimal)result);
         }
 
         #endregion

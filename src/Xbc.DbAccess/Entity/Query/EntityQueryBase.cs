@@ -750,7 +750,7 @@ namespace Xbc.DbAccess.Entity
             if (result == null || result == DBNull.Value)
                 return null;
 
-            return (TResult?)EntityValueConverter.FromDbValue(result, typeof(TResult));
+            return (TResult?)EntityValueConverter.FromDbValue<TResult>(result);
         }
         #endregion
 

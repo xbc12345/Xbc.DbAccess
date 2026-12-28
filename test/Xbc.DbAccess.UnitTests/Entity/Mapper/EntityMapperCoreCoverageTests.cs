@@ -201,13 +201,14 @@ namespace Xbc.DbAccess.UnitTests.Entity
         [Fact]
         public void GetOrAddProjectionMapper_ScalarPlanWithTupleResult_Throws()
         {
-            // 形态与结果类型一致性守卫：Scalar 计划配元组结果 → 显式失败
+            // 脱节组合（Scalar 计划配元组结果）在形态守卫删除后由下游兜住：
+            // Expression.Convert(int → ValueTuple) 构建期无法转换，包装为 NotSupportedException 显式失败，不产出静默错位委托
             var ageColumn = XbcDbEntity.EntityMetadataCache.GetMetadata(typeof(ProbeEntity)).GetColumn(nameof(ProbeEntity.Age));
 
-            var ex = Assert.Throws<InvalidOperationException>(
+            var ex = Assert.Throws<NotSupportedException>(
                 () => CallProjection(CreateSingleColumnReader("Age", typeof(int)).Object, XbcDbEntity.ProjectionPlan.Scalar(ageColumn), typeof(ProbeEntity), ValueTuple.Create(0)));
 
-            Assert.Contains("不一致", ex.Message);
+            Assert.Contains("无法转换", ex.Message);
         }
 
         [Fact]

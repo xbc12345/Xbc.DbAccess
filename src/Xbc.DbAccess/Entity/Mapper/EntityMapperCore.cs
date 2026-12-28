@@ -5,8 +5,7 @@ using Xbc.DbAccess.Diagnostics;
 namespace Xbc.DbAccess.Entity
 {
     /// <summary>
-    /// 实体映射委托构建层：构建表达式树（new TEntity → 逐列赋值 → 返回实体）并编译为 DbDataReader 到实体的映射委托。
-    /// <para>仅 <see cref="EntityMapper"/> 门面可调用，框架其余层经门面进入。</para>
+    /// 实体映射委托构建层，构建表达式树（new TEntity → 逐列赋值 → 返回实体）并编译为 DbDataReader 到实体的映射委托。
     /// </summary>
     internal static class EntityMapperCore
     {
@@ -54,23 +53,23 @@ namespace Xbc.DbAccess.Entity
         {
             var columnMapping = CreateColumnIndexMapping(entityType, reader);
 
-            // 动态创建泛型委托类型 Func<DbDataReader, TEntity>；
-            // 实体为引用类型时，该委托可经协变强转为 Func<DbDataReader, object>（非泛型门面调用点内联强转），无需单独编译对象版本。
+            // 动态创建泛型委托类型 Func<DbDataReader, TEntity>，该委托可经协变强转为 Func<DbDataReader, object>（非泛型门面调用点内联强转），无需单独编译对象版本。
             // 最终生成表达式树（C# 伪代码）：reader => {
-            //                                  var entity = new T();
+            //                                  var entity = new TEntity();
             //                                  entity.Id = reader.GetInt32(0);
-            //                                  entity.Name = reader.GetString(1);
+            //                                  entity.Name = !reader.IsDBNull(1) ? reader.GetString(1) : null;
             //                                  return entity; }
             var readerParam = Expression.Parameter(typeof(DbDataReader), "reader");
             var entityVar = Expression.Variable(entityType, "entity");
             var statements = new List<Expression>
             {
-                Expression.Assign(entityVar, Expression.New(entityType))
+                Expression.Assign(entityVar, Expression.New(entityType))// var entity = new TEntity()
             };
 
             // 逐列生成赋值语句，getter 按读取器实际字段类型选择，兼容聚合列等字段类型与属性类型不一致的场景
             foreach (var mapping in columnMapping)
             {
+                // entity.Property = reader.GetXxx(columnIndex)
                 int columnIndex = mapping.Key;
                 statements.Add(CreateAssignmentExpression(
                     readerParam,
@@ -80,7 +79,7 @@ namespace Xbc.DbAccess.Entity
                     reader.GetFieldType(columnIndex)));
             }
 
-            statements.Add(entityVar);// 返回 entityVar 变量值
+            statements.Add(entityVar);// 返回 entityVar
 
             // 组装为表达式块并编译为可执行委托
             var delegateType = typeof(Func<,>).MakeGenericType(typeof(DbDataReader), entityType);
@@ -89,34 +88,31 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 按列名匹配实体属性，生成列索引到列元数据的映射。
-        /// <para>未匹配列输出警告不抛异常（允许额外列）；同一属性被多列匹配时输出警告，后列赋值覆盖前列。</para>
+        /// 按结果集列名匹配实体列，生成列索引到列元数据的映射。
+        /// <para>未匹配到实体列时输出警告不抛异常（允许额外列）；同一实体列被多个结果集列匹配时也输出警告，后列赋值覆盖前列。</para>
         /// </summary>
         private static Dictionary<int, ColumnMetadata> CreateColumnIndexMapping(Type entityType, DbDataReader reader)
         {
-            // 构建列名到列元数据的映射；列名唯一性由元数据构建时的判重保证（忽略大小写）
             var entityMetadata = EntityMetadataCache.GetMetadata(entityType);
-            var propertyMap = new Dictionary<string, ColumnMetadata>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var column in entityMetadata.Columns)
-            {
-                propertyMap[column.ColumnName] = column;
-            }
-
             var columnMapping = new Dictionary<int, ColumnMetadata>();
-            var firstMappedIndex = new Dictionary<ColumnMetadata, int>();// 各属性首个映射索引（结果集重复列检测，元数据为引用身份）
+            var firstMappedIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);// 各列名首个映射索引（结果集重复列检测）
 
             for (int i = 0; i < reader.FieldCount; i++)
             {
                 var columnName = reader.GetName(i);// 列名
-                if (propertyMap.TryGetValue(columnName, out var columnMetadata))
+                var columnMetadata = entityMetadata.GetColumn(columnName);
+                if (columnMetadata != null)
                 {
-                    if (firstMappedIndex.TryGetValue(columnMetadata, out var firstIndex))
+                    if (firstMappedIndex.TryGetValue(columnName, out var firstIndex))
+                    {
                         DbAccessDiagnosticLog.Warn(nameof(EntityMapperCore),
-                            "查询结果中的第 {Index} 列 '{ColumnName}' 与第 {FirstIndex} 列重复映射到实体类型 '{EntityType}' 的属性 '{PropertyName}'，后列赋值将覆盖前列，若非有意重复请核对 SELECT 列。",
-                            i, columnName, firstIndex, entityType, columnMetadata.PropertyName);
+                          "查询结果中的第 {Index} 列 '{ColumnName}' 与第 {FirstIndex} 列重复映射到实体类型 '{EntityType}' 的属性 '{PropertyName}'，后列赋值将覆盖前列。",
+                          i, columnName, firstIndex, entityType, columnMetadata.PropertyName);
+                    }
                     else
-                        firstMappedIndex[columnMetadata] = i;
+                    {
+                        firstMappedIndex[columnName] = i;
+                    }
 
                     columnMapping[i] = columnMetadata;
                 }
@@ -142,11 +138,12 @@ namespace Xbc.DbAccess.Entity
             var propertyName = columnMetadata.PropertyName;
             var propertyAccess = Expression.Property(entityVar, propertyName);// 生成：entity.Id
 
-            // 创建列值读取表达式（策略分派入口：列转换器/JSON/全局转换器/强类型直读/通用兜底）
-            var columnReadExpr = ColumnReadExpressionBuilder.CreateColumnReadExpression(
-                readerParam, columnIndex, columnMetadata, fieldType);
+            // 创建列值读取表达式，策略分派：EnumAsString → JSON → 列级转换器 → 全局转换器 → 取值（强类型直读或通用转换兜底）
+            var columnReadExpr = ColumnReadExpressionBuilder.CreateColumnReadExpression(readerParam, columnIndex, columnMetadata, fieldType);
 
-            // 根据 DBNull 处理策略（元数据构建期已解析）生成 NULL 分支
+            // 根据 DBNull 处理策略（元数据构建期已解析）生成 NULL 分支，三策略共用同一赋值表达式
+            var assignExpr = Expression.Assign(propertyAccess, columnReadExpr);
+
             var dbNullHandling = columnMetadata.DbNullHandling;
             switch (dbNullHandling)
             {
@@ -155,21 +152,19 @@ namespace Xbc.DbAccess.Entity
                         // 遇 NULL 抛 InvalidCastException，生成：if (reader.IsDBNull(i)) throw new InvalidCastException(...); else entity.Prop = read
                         var isDbNullCall = ColumnReadExpressionBuilder.CreateIsDbNullCheck(readerParam, columnIndex);
                         var throwExpr = ColumnReadExpressionBuilder.CreateThrowInvalidCastExceptionExpression($"{entityVar.Type}.{propertyName}");
-                        var assignExpr = Expression.Assign(propertyAccess, columnReadExpr);
                         return Expression.IfThenElse(isDbNullCall, throwExpr, assignExpr);
                     }
                 case DbNullHandling.SkipAssignment:
                     {
                         // 遇 NULL 跳过赋值，生成：if (!reader.IsDBNull(i)) entity.Prop = read
                         var isDbNullCall = ColumnReadExpressionBuilder.CreateIsDbNullCheck(readerParam, columnIndex);
-                        var assignExpr = Expression.Assign(propertyAccess, columnReadExpr);
                         return Expression.IfThen(Expression.Not(isDbNullCall), assignExpr);
                     }
                 case DbNullHandling.ProviderException:
                     {
                         // 不查 NULL 直接赋值，NULL 由读取通道决定失败形态，生成：entity.Prop = read
                         // reader.GetValue 通道提供程序本身不抛错，是否异常取决于后续转换链（兜底链对非可空值类型抛框架异常，引用类型静默赋 null）
-                        return Expression.Assign(propertyAccess, columnReadExpr);
+                        return assignExpr;
                     }
                 default:
                     throw new NotSupportedException($"不支持的 DbNullHandling 值 {dbNullHandling}。");

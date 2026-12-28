@@ -7,7 +7,9 @@ namespace Xbc.DbAccess.Entity
     /// </summary>
     internal static class ProjectionMapper
     {
-        /// <summary>读取单行并映射为投影实例，以标志位区分空结果集与「首行列值为 NULL」的映射结果（均为 default(TResult)）。</summary>
+        /// <summary>
+        /// 读取单行并映射为投影实例，以标志位区分空结果集与「首行列值为 NULL」的映射结果（均为 default(TResult)）。
+        /// </summary>
         public static async Task<(bool HasRow, TResult Value)> MapAsync<TEntity, TResult>(
             ProjectionPlan plan,
             DbDataReader reader,
@@ -21,7 +23,9 @@ namespace Xbc.DbAccess.Entity
             return (false, default);
         }
 
-        /// <summary>读取全部数据行并映射为投影实例列表，无数据时为空列表。</summary>
+        /// <summary>
+        /// 读取全部数据行并映射为投影实例列表，无数据时为空列表。
+        /// </summary>
         public static async Task<List<TResult>> MapListAsync<TEntity, TResult>(
             ProjectionPlan plan,
             DbDataReader reader,
