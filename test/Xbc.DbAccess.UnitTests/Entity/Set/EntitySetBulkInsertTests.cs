@@ -203,7 +203,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             var exception = await Assert.ThrowsAsync<NotSupportedException>(
                 () => DbAccess.Set<BulkAllIdentityEntity>().BulkInsertAsync(entities));
 
-            Assert.Contains("全部为自增列", exception.Message);
+            Assert.Contains("没有可插入的列", exception.Message);
         }
 
         [Theory]

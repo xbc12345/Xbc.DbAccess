@@ -72,7 +72,7 @@ namespace Xbc.DbAccess.Entity
             if (pkType.IsInstanceOfType(pkValue))
                 return pkValue;
 
-            // 主键类型全集限定见 ColumnMetadataBuilder.IsValidPrimaryKeyType（int/uint/long/ulong/string/Guid），仅数值主键接受可转换值
+            // 主键类型全集限定（int/uint/long/ulong/string/Guid，见 ColumnMetadataBuilder 主键校验），仅数值主键接受可转换值
             Exception convertError = null;
             if (IsNumericPrimaryKeyType(pkType) && pkValue is IConvertible)
             {

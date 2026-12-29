@@ -88,7 +88,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 物化集合并校验，要求非 null、非空且不含 null 元素，返回物化后的列表。
-        /// <para>用于需要先物化延迟执行的 IEnumerable 再校验的调用方，避免多次枚举；传入的已是 List 时直接复用，不复制。</para>
+        /// <para>先物化 IEnumerable 再校验，避免源集合被多次枚举；已是 List 时直接复用，不复制。</para>
         /// </summary>
         /// <typeparam name="T">元素类型。</typeparam>
         /// <param name="items">集合参数。</param>

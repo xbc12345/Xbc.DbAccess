@@ -102,7 +102,7 @@ namespace Xbc.DbAccess.Entity
         /// 列的存储值是否经转换器变换（列级 <c>[Column(ConverterType)]</c> 或全局注册），此时存储值与属性值不同。
         /// </summary>
         public bool HasConverterTransform => ConverterType != null
-            || DbValueConverterRegistry.GetToDbValueConverter(UnderlyingType ?? PropertyType) != null;
+            || DbValueConverterRegistry.GetToDbValueConverter(PropertyType) != null;
 
         internal ColumnMetadata(PropertyInfo propertyInfo,
             Type underlyingType,
@@ -177,17 +177,17 @@ namespace Xbc.DbAccess.Entity
         /// <summary>
         /// 将自增 ID 回填到实体，数值类型间兼容转换后直接赋值，不走转换器链。
         /// </summary>
-        public void BackfillIdentity(object entity, object initialValue)
+        public void BackfillIdentity(object entity, object identityValue)
         {
             // 取回失败显式抛出，避免 null 写入实体
-            if (initialValue == null || initialValue == DBNull.Value)
+            if (identityValue == null || identityValue == DBNull.Value)
                 throw new InvalidOperationException($"自增列 '{ColumnName}' 的取回结果为空，无法回填自增 ID。");
 
             // 自增 ID 读取类型与属性类型可能不一致（如 SQLite 恒返回 Int64），数值间兼容转换后赋值
-            if (!PropertyType.IsInstanceOfType(initialValue) && initialValue is IConvertible)
-                initialValue = Convert.ChangeType(initialValue, UnderlyingType ?? PropertyType);
+            if (!PropertyType.IsInstanceOfType(identityValue) && identityValue is IConvertible)
+                identityValue = Convert.ChangeType(identityValue, UnderlyingType ?? PropertyType);
 
-            setValueFunc(entity, initialValue);
+            setValueFunc(entity, identityValue);
         }
 
         /// <summary>
@@ -248,8 +248,8 @@ namespace Xbc.DbAccess.Entity
             if (ConvertToFunc != null)
                 return ConvertToFunc(propertyValue);
 
-            // 全局转换器（可空列按底层类型匹配）
-            var globalConverter = DbValueConverterRegistry.GetToDbValueConverter(UnderlyingType ?? PropertyType);
+            // 全局转换器（可空列由注册表解包基础类型匹配）
+            var globalConverter = DbValueConverterRegistry.GetToDbValueConverter(PropertyType);
             if (globalConverter != null)
                 return globalConverter(propertyValue);
 

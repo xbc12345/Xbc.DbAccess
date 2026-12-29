@@ -250,14 +250,19 @@ namespace Xbc.DbAccess.Entity
 
             if (fieldType == effectiveType)
             {
-                readExpr = GetterMethods.TryGetValue(fieldType, out var getterMethod)
-                    ? Expression.Call(readerParam, getterMethod, Expression.Constant(columnIndex))
-                    : null;
+                // 无专用 getter（如 DateTimeOffset 表外类型）返回 null，交由上层走通用转换兜底
+                if (!GetterMethods.TryGetValue(fieldType, out var getterMethod))
+                    return null;
+
+                readExpr = Expression.Call(readerParam, getterMethod, Expression.Constant(columnIndex));
             }
             else if (TypeHelper.IsNumeric(fieldType, includeNullable: false)
-                && TypeHelper.IsNumeric(effectiveType, includeNullable: false)
-                && GetterMethods.TryGetValue(fieldType, out var numericGetter))
+                && TypeHelper.IsNumeric(effectiveType, includeNullable: false))
             {
+                // 数值族跨型：按字段类型选 getter 再转换到属性基础类型，无 getter 返回 null 交由上层走通用转换兜底
+                if (!GetterMethods.TryGetValue(fieldType, out var numericGetter))
+                    return null;
+
                 var numericGetterCall = Expression.Call(readerParam, numericGetter, Expression.Constant(columnIndex));
                 readExpr = CreateNumericConversionExpression(numericGetterCall, effectiveType);
             }
@@ -266,7 +271,8 @@ namespace Xbc.DbAccess.Entity
                 return null;
             }
 
-            return propertyType == effectiveType
+            // byte[] 的 getter 是 GetValue（返回 object，GetterMethods 表唯一读取类型与键不一致的条目），统一按读取类型对齐声明类型
+            return readExpr.Type == propertyType
                 ? readExpr
                 : Expression.Convert(readExpr, propertyType);
         }

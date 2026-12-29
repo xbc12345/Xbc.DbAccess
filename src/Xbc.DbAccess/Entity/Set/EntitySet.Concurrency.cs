@@ -3,15 +3,16 @@ using System.Data.Common;
 namespace Xbc.DbAccess.Entity
 {
     /// <content>
-    /// 乐观并发令牌的生成与校验辅助（令牌列经 <c>[Column(IsConcurrencyToken = true)]</c> 声明）。
-    /// <para>插入时生成初始令牌；实体版更新/删除校验令牌，0 行命中时抛 <see cref="DbConcurrencyException"/>，
-    /// 更新成功后换发回填新令牌，删除无换发；条件更新/删除与 Upsert 不校验令牌。</para>
+    /// EntitySet.Concurrency.cs 实现乐观并发令牌的生成与校验（令牌列经 <c>[Column(IsConcurrencyToken = true)]</c> 声明）。
+    /// <para>插入（单条/批量）：生成初始令牌，实体已有值时不覆盖。</para>
+    /// <para>更新/删除：WHERE 校验旧令牌，0 行命中时抛 <see cref="DbConcurrencyException"/>；更新成功后换发新令牌并回填实体，删除无换发。</para>
+    /// <para>条件更新/删除：不校验旧令牌，条件更新换发新令牌进 SET（无实体引用不回填，旧令牌失效使旧版本持有者在后续操作中检出冲突），条件删除无换发。</para>
+    /// <para>Upsert：不校验旧令牌，总是换发新令牌到实体（插入路径成为新行初始令牌，更新路径使旧令牌失效），失败恢复旧令牌。</para>
     /// </content>
     internal sealed partial class EntitySet<T>
     {
         /// <summary>
-        /// 确保实体持有初始并发令牌，未配置令牌列时直接返回，值为 null 或空数组时生成初始 Guid 字节并写入实体，已有值时不动（调用方显式设置的令牌被尊重）。
-        /// <para>供纯插入路径在构建 SQL 前调用；更新类路径的令牌作为版本号须前进，直接生成新值（<see cref="GenerateConcurrencyToken"/>），不经本方法。</para>
+        /// 确保实体持有初始并发令牌，为 null 或空数组时生成初始 Guid 字节写入实体，已有值时不覆盖；未配置令牌列时直接返回。
         /// </summary>
         private void EnsureConcurrencyToken(T entity)
         {
@@ -34,7 +35,7 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 读取实体的当前并发令牌用于 WHERE 等值条件，调用方须已确认实体配置了令牌列。
+        /// 读取实体当前的并发令牌用于 WHERE 等值条件，调用方须已确认实体配置了令牌列。
         /// </summary>
         private byte[] GetRequiredConcurrencyToken(T entity)
         {
@@ -42,30 +43,25 @@ namespace Xbc.DbAccess.Entity
             var token = tokenColumn.GetValue(entity) as byte[];
 
             if (token == null || token.Length == 0)
-                throw new InvalidOperationException(
-                    $"实体表 '{entityMetadata.TableName}' 的并发令牌列 '{tokenColumn.ColumnName}' 值为空，" +
-                    "无法执行乐观并发校验，请通过完整查询加载实体或先设置令牌值。");
+                throw new InvalidOperationException("实体的并发令牌值为空，无法执行乐观并发校验，请通过查询加载实体（令牌随查询返回），或显式设置数据库当前行的令牌值。");
 
             return token;
         }
 
         /// <summary>
-        /// 实体版更新/删除影响行数为 0 时判定并发冲突，配置令牌列时抛出 <see cref="DbConcurrencyException"/>。
+        /// 若配置了乐观并发令牌列，且实体更新/删除时受影响的行数为 0，则判定并发冲突并抛出 <see cref="DbConcurrencyException"/>。
         /// </summary>
         private void ThrowIfConcurrencyConflict(int affectedRows)
         {
             if (affectedRows != 0 || entityMetadata.ConcurrencyToken == null)
                 return;
 
-            throw new DbConcurrencyException($"表 '{entityMetadata.TableName}' 的乐观并发校验失败，影响行数为 0，目标行不存在或并发令牌已被其他操作修改，两种原因不可区分，请重新查询实体后重试。");
+            throw new DbConcurrencyException("乐观并发校验失败，影响行数为 0，可能是目标行不存在或令牌已被其他操作修改（两种原因不可区分）。");
         }
 
         /// <summary>
-        /// 构建并发令牌列的 SET 子句项（UPDATE 路径换发新令牌，如 <c>[RowVersion] = @RowVersion</c>），新令牌在方法内生成，
-        /// 参数名经 allocator 分配，与同语句其他参数互不冲突。调用方须已确认实体配置了令牌列。
+        /// 构建并发令牌列的 SET 子句项（如 <c>[RowVersion] = @RowVersion</c>），新令牌在方法内生成，调用方须已确认实体配置了令牌列。
         /// </summary>
-        /// <param name="allocator">参数名分配器。</param>
-        /// <param name="newTokenParameter">新令牌参数（已写入生成值），由调用方追加进参数组。</param>
         private string BuildConcurrencyTokenSetClause(ParameterNameAllocator allocator, out DbParameter newTokenParameter)
         {
             var tokenColumn = entityMetadata.ConcurrencyToken;
@@ -75,13 +71,8 @@ namespace Xbc.DbAccess.Entity
         }
 
         /// <summary>
-        /// 构建并发令牌列的 WHERE 等值条件（更新/删除路径，如 <c>[RowVersion] = @RowVersion_Old</c>），与旧令牌等值做乐观并发校验，
-        /// 旧令牌由方法内从实体读取（空令牌抛 <see cref="InvalidOperationException"/>），参数名以 <c>_Old</c> 后缀与 SET 侧新值区分，
-        /// 与其他参数名冲突时由分配器自动让位。调用方须已确认实体配置了令牌列。
+        /// 构建并发令牌列的 WHERE 等值条件（如 <c>[RowVersion] = @RowVersion_Old</c>），参数名以 <c>_Old</c> 后缀与 SET 侧新值区分，调用方须已确认实体配置了令牌列。
         /// </summary>
-        /// <param name="entity">实体（读取当前令牌）。</param>
-        /// <param name="allocator">参数名分配器。</param>
-        /// <param name="oldTokenParameter">旧令牌等值参数，由调用方追加进参数组。</param>
         private string BuildConcurrencyTokenCondition(T entity, ParameterNameAllocator allocator, out DbParameter oldTokenParameter)
         {
             var tokenColumn = entityMetadata.ConcurrencyToken;

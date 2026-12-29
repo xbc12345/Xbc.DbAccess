@@ -22,7 +22,13 @@ namespace Xbc.DbAccess.SqlServer
 
         /// <inheritdoc />
         /// <remarks>MERGE 主键匹配时更新、不匹配时插入（要求 SQL Server 2008+）；目标表存在启用的 DML 触发器时 OUTPUT 子句被拒绝执行（与 INSERT 路径一致）；自增 ID 以尾部 OUTPUT INSERTED 取回。</remarks>
-        protected override string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, string identityColumn = null)
+        protected override string BuildUpsertSqlCore(
+            string tableName,
+            List<string> insertColumns,
+            List<string> insertValues,
+            string conflictKey,
+            List<string> updateColumns,
+            string identityColumn = null)
         {
             // 更新赋值清单：目标列 = 源表列
             var updateAssignments = new List<string>(updateColumns.Count);

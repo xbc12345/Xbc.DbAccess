@@ -52,9 +52,9 @@ namespace Xbc.DbAccess.UnitTests.Entity
 
             var record = Assert.Single(OracleFakeDbCommand.ExecutedCommands);
             Assert.Contains("INSERT INTO \"OracleReturning\"", record.Sql);
-            Assert.Contains("RETURNING \"Id\" INTO :out_Id", record.Sql);
+            Assert.Contains("RETURNING \"Id\" INTO :Id_Out", record.Sql);
 
-            var outputParameter = record.Parameters.Single(p => p.ParameterName == ":out_Id");
+            var outputParameter = record.Parameters.Single(p => p.ParameterName == ":Id_Out");
             Assert.Equal(ParameterDirection.Output, outputParameter.Direction);
 
             var nameParameter = record.Parameters.Single(p => p.ParameterName == ":Name");
@@ -78,7 +78,7 @@ namespace Xbc.DbAccess.UnitTests.Entity
             Assert.Equal(2, affectedRows);
             Assert.All(entities, e => Assert.Equal(123, e.Id));
             Assert.Equal(2, OracleFakeDbCommand.ExecutedCommands.Count);
-            Assert.All(OracleFakeDbCommand.ExecutedCommands, r => Assert.Contains("RETURNING \"Id\" INTO :out_Id", r.Sql));
+            Assert.All(OracleFakeDbCommand.ExecutedCommands, r => Assert.Contains("RETURNING \"Id\" INTO :Id_Out", r.Sql));
 
             // 批量路径由外层事务保证原子性
             Assert.Equal(1, OracleFakeDbTransaction.BeginCount);

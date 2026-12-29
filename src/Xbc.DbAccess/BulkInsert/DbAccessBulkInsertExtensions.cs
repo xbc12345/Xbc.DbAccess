@@ -15,7 +15,7 @@ namespace Xbc.DbAccess
 
         /// <summary>
         /// 批量插入数据，返回受影响的行数。
-        /// <para>提供程序有原生批量 API 时走原生路径，否则回退批量 INSERT。</para>
+        /// <para>提供程序有原生批量 API 时走原生路径，否则回退多值或逐条 INSERT。</para>
         /// </summary>
         public static Task<long> BulkInsertAsync(
             this IDbAccess dbAccess,

@@ -22,7 +22,13 @@ namespace Xbc.DbAccess.Sqlite
 
         /// <inheritdoc />
         /// <remarks>仅主键冲突触发更新，其他唯一索引冲突直接抛出约束异常（要求 SQLite 3.24.0+）；自增 ID 以 RETURNING 子句在语句尾部取回。</remarks>
-        protected override string BuildUpsertSqlCore(string tableName, List<string> insertColumns, List<string> insertValues, string conflictKey, List<string> updateColumns, string identityColumn = null)
+        protected override string BuildUpsertSqlCore(
+            string tableName,
+            List<string> insertColumns,
+            List<string> insertValues,
+            string conflictKey,
+            List<string> updateColumns,
+            string identityColumn = null)
         {
             // 更新赋值清单：列 = EXCLUDED.列
             var updateAssignments = new List<string>(updateColumns.Count);
